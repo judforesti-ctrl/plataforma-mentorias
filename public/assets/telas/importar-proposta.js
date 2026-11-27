@@ -115,6 +115,8 @@ export async function render(ctx, el, params = []) {
   el.innerHTML = `
     <div class="cab"><div><p class="peq apagado"><a href="#/turmas">← Turmas</a></p><h1>${oportunidadeId ? 'Criar turma pela proposta' : 'Importar proposta'}</h1>
       <p class="sub">A plataforma lê a proposta (empresa, turmas, perfil e módulos, com o objetivo, a entrega prática e os tópicos de cada módulo) e você confere tudo antes de criar.</p></div></div>
+    ${oportunidadeId ? '' : `<div class="aviso" style="max-width:760px;margin-bottom:14px">Só quer guardar no pipeline uma proposta que <b>já foi enviada</b> e ainda está em análise, <b>sem criar turma</b>?
+      <a class="btn peq pri" href="#/vendas/subir-propostas" style="margin-left:6px">📄 Subir propostas enviadas</a></div>`}
     <div class="cartao" style="max-width:760px">
       ${oportunidadeId && !daOportunidade ? '<div class="aviso">Esta venda não tem a proposta guardada na plataforma (PDF, PowerPoint ou gerada pela IA). Envie o arquivo da proposta aqui embaixo.</div>' : ''}
       ${enviadas.length && !daOportunidade ? `<h3>1. Escolha a proposta enviada ao cliente</h3>
@@ -219,7 +221,7 @@ export async function render(ctx, el, params = []) {
 // Se não der (pasta sem o script 20, arquivo grande), a importação segue: o arquivo pode ser anexado na hora de enviar.
 const TIPO_PROPOSTA = { pdf: 'application/pdf', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 export const nomeSeguroArquivo = (n) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').slice(-90);
-async function guardarOriginal(arq, importacaoId) {
+export async function guardarOriginal(arq, importacaoId) {
   const ext = (arq.name.split('.').pop() || '').toLowerCase();
   if (!TIPO_PROPOSTA[ext] || arq.size > 26214400) return null;
   const caminho = `importadas/${importacaoId}/${nomeSeguroArquivo(arq.name)}`;
@@ -276,9 +278,14 @@ function revisar(ctx, box, r, empresas, { importacaoId = null, oportunidadeId = 
           <div class="campo" style="grid-column:1/-1"><label>Recomendações da aula</label><textarea data-m="recomendacoes" style="min-height:60px">${esc(m.recomendacoes || '')}</textarea></div>
         </div></div>`).join('') || '<p class="apagado">A proposta não tinha módulos identificáveis. Cadastre-os depois, na turma.</p>'}</div>
     </div>`).join('') || '<div class="vazio">Não encontrei turmas nesta proposta.</div>'}
-    ${turmas.length ? '<div class="linha mt2" style="max-width:980px"><button class="btn pri" id="criar">Criar turma' + (turmas.length > 1 ? 's' : '') + '</button><span class="peq apagado">Depois, na turma, você define os mentores, o link da sala e envia os slides.</span></div>' : ''}`;
+    <div class="linha mt2" style="max-width:980px">${turmas.length ? `<button class="btn pri" id="criar">Criar turma${turmas.length > 1 ? 's' : ''}</button>` : ''}
+      ${oportunidadeId ? '' : '<button class="btn" type="button" id="so-pipeline">Não criar turma agora: só guardar no pipeline</button>'}
+      <span class="peq apagado">${turmas.length ? 'Depois, na turma, você define os mentores, o link da sala e envia os slides.' : ''}</span></div>`;
 
   box.querySelector('#r-emp').addEventListener('change', (ev) => { box.querySelector('#r-emp-nome').disabled = ev.target.value !== 'nova'; });
+  // pedido da Cintia (27/11/2026): a proposta ainda está em análise, a turma fica para quando o cliente fechar. A importação já pôs
+  // a proposta em Vendas (servidor, criarOportunidade): aqui só se diz se ela já foi enviada e vai para a oportunidade.
+  box.querySelector('#so-pipeline')?.addEventListener('click', () => soNoPipeline(ctx, importacaoId));
   // ao escolher como a turma vai ser, os módulos acompanham (no "parte de cada", escolha módulo a módulo)
   box.querySelectorAll('[data-formato]').forEach((r) => r.addEventListener('change', () => {
     const cx = r.closest('[data-turma]');
@@ -364,5 +371,45 @@ function revisar(ctx, box, r, empresas, { importacaoId = null, oportunidadeId = 
       }
       ctx.irPara(destino);
     } catch (e) { avisar(explicarErro(e), true); btn.disabled = false; }
+  });
+}
+
+// "Não criar turma agora": acha a proposta que a importação criou em Vendas (o servidor grava logo depois da leitura) e pergunta
+// se ela já foi enviada ao cliente. Já enviada = etapa "Proposta enviada" + retorno na agenda; ainda não = fica "pronta para enviar".
+async function soNoPipeline(ctx, importacaoId) {
+  let prop = null;
+  for (let i = 0; i < 8 && !prop; i++) {
+    const { data } = await sb.from('propostas').select('id, versao, valor, oportunidade_id, oportunidade:oportunidades(id, etapa, responsavel_id, empresa:empresas(nome))').eq('importacao_id', importacaoId).limit(1);
+    prop = (data || [])[0] || null;
+    if (!prop) await new Promise((ok) => setTimeout(ok, 1500));
+  }
+  if (!prop) { avisar('A proposta ainda não apareceu em Vendas. Espere alguns segundos e clique de novo.', true); return; }
+  const { janela } = await import('./agenda-dados.js');
+  const { ANTES_DA_PROPOSTA } = await import('./vendas.js');
+  const { diaDoRetorno } = await import('./propostas-enviadas.js');
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const j = janela('Guardar no pipeline, sem turma', `<div class="grade" style="gap:12px">
+    <p>A proposta já está em Vendas, na oportunidade de <b>${esc((prop.oportunidade && prop.oportunidade.empresa && prop.oportunidade.empresa.nome) || '')}</b>. Ela já foi enviada ao cliente?</p>
+    <div class="grade g2" style="gap:10px"><div class="campo"><label for="sp-env">Enviada em</label><input type="date" id="sp-env" value="${hoje}" max="${hoje}"></div>
+      <div class="campo"><label for="sp-ret">Retorno (próximo contato)</label><input type="date" id="sp-ret" value="${diaDoRetorno(hoje)}"></div></div>
+    <div class="linha"><button class="btn pri" type="button" id="sp-sim">Sim, já foi enviada</button><button class="btn" type="button" id="sp-nao">Ainda não: deixar pronta para enviar</button></div></div>`, { largura: 560 });
+  const ir = () => { j.fechar(); ctx.irPara(`#/vendas/oportunidade/${prop.oportunidade_id}`); };
+  j.corpo.querySelector('#sp-env').addEventListener('input', (ev) => { j.corpo.querySelector('#sp-ret').value = diaDoRetorno(ev.target.value); });
+  j.corpo.querySelector('#sp-nao').addEventListener('click', ir);
+  j.corpo.querySelector('#sp-sim').addEventListener('click', async () => {
+    const env = j.corpo.querySelector('#sp-env').value || hoje, ret = j.corpo.querySelector('#sp-ret').value || diaDoRetorno(env);
+    try {
+      const r1 = await sb.from('propostas').update({ status: 'enviada', enviada_em: env, enviada_por: ctx.perfil.id }).eq('id', prop.id);
+      if (r1.error) throw r1.error;
+      const o = prop.oportunidade || {};
+      const mud = { proximo_contato_em: new Date(`${ret}T09:00:00-03:00`).toISOString(), proximo_contato_obs: 'Retorno da proposta: saber se aprovaram e tirar dúvidas', proximo_contato_por: o.responsavel_id || ctx.perfil.id };
+      if (ANTES_DA_PROPOSTA.includes(o.etapa)) { mud.etapa = 'proposta'; mud.chance = null; }
+      const r2 = await sb.from('oportunidades').update(mud).eq('id', prop.oportunidade_id);
+      if (r2.error) throw r2.error;
+      await sb.from('interacoes').insert({ oportunidade_id: prop.oportunidade_id, tipo: 'proposta', quando: new Date(`${env}T12:00:00-03:00`).toISOString(), texto: `Proposta enviada em ${dataBR(`${env}T12:00:00-03:00`)} (versão ${prop.versao || 1}). Turma: só quando o cliente fechar.` });
+      import('./agenda-dados.js').then(({ limparCache, avisarGoogle }) => { limparCache(); avisarGoogle(); });
+      avisar('Guardada em Proposta enviada, com o retorno na agenda. Sem turma.');
+      ir();
+    } catch (e) { avisar(explicarErro(e), true); }
   });
 }

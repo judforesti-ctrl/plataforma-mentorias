@@ -19,7 +19,7 @@ const MOTIVOS = { preco: 'Preço', momento: 'Momento / sem verba agora', concorr
 const ORIGENS = ['Indicação', 'LinkedIn', 'Instagram', 'Evento', 'Radar da Liderança', 'Cliente antigo', 'Site', 'Lista de prospecção', 'Outro'];
 const TIPOS_INTERACAO = { email: 'E-mail', whatsapp: 'WhatsApp', reuniao: 'Reunião marcada', apresentacao: 'Apresentação feita', ligacao: 'Ligação', nota: 'Anotação', proposta: 'Proposta', etapa: 'Etapa', sistema: 'Sistema' };
 const ICONE = { email: '✉', whatsapp: '💬', reuniao: '📅', apresentacao: '🎯', ligacao: '📞', nota: '📝', proposta: '📄', etapa: '➜', sistema: '⚙' };
-const ABAS = [['pipeline', 'Pipeline'], ['prospeccao', 'Prospecção'], ['clientes', 'Clientes'], ['pessoa-fisica', 'Pessoa física'], ['funis', 'Funis de e-mail'], ['relatorios', 'Relatórios'], ['modelos', 'Modelos de mensagem']];
+const ABAS = [['hoje', 'Meu dia'], ['pipeline', 'Pipeline'], ['prospeccao', 'Prospecção'], ['clientes', 'Clientes'], ['pessoa-fisica', 'Pessoa física'], ['funis', 'Funis de e-mail'], ['relatorios', 'Relatórios'], ['modelos', 'Modelos de mensagem']];
 // empresas(*): os campos do script 23 (sistema, central, telefone, e-mail, situação) vêm junto quando existem
 const SEL_OP = '*, empresa:empresas(*), contato:contatos(id, nome, email, whatsapp), responsavel:perfis!oportunidades_responsavel_id_fkey(id, nome, foto_url)';
 
@@ -34,17 +34,21 @@ const TEMP = { quente: ['Quente', 'selo', '🔥'], morno: ['Morno', 'selo neutro
 const seloTemp = (o) => { const t = temperatura(o); return t ? `<span class="${TEMP[t][1]}" title="Última interação há ${diasDesde(o.ultima_interacao_em)} dias">${TEMP[t][2]} ${TEMP[t][0]}</span>` : ''; };
 const chanceDe = (o) => (o.chance == null ? CHANCE[o.etapa] : o.chance);
 export const atrasado = (o) => aberta(o) && o.proximo_contato_em && new Date(o.proximo_contato_em).getTime() < Date.now();
-// Situação da empresa: a escolhida à mão na ficha vale; sem escolha, a plataforma decide: programa ou turma em andamento
-// (ou venda fechada / nota fiscal há menos de 1 ano) = cliente ativo; já teve programa, turma, venda ou nota = cliente inativo
-// (no banco continua 'ex_cliente'); senão, nunca foi.
+// Situação da empresa: a escolhida à mão na ficha vale; sem escolha, a plataforma decide. Desde o script 84 (27/11/2026) a conta
+// é do banco (rpc situacao_clientes, em empresa.situacao_auto): comprou nos últimos 90 dias (nota fiscal, nota emitida no
+// Financeiro, aula de turma, venda fechada) ou tem programa em andamento = cliente ativo; já comprou = cliente inativo (no banco
+// continua 'ex_cliente'); senão, nunca foi. Sem o script 84, a mesma ideia com o que a tela tem.
 export const SITUACOES = { ativa: ['Cliente ativo', 'selo ok'], ex_cliente: ['Cliente inativo', 'selo alerta'], nunca: ['Nunca foi cliente', 'selo neutro'] };
 const PLURAL_SITUACAO = { ativa: 'Clientes ativos', ex_cliente: 'Clientes inativos', nunca: 'Nunca foram clientes' };
+export const DIAS_ATIVO = 90;
 export function situacaoAuto(empresaId, d) {
+  const emp = d.empresas.find((e) => e.id === empresaId);
+  if (emp && emp.situacao_auto) return emp.situacao_auto;
   const progs = d.programas.filter((p) => p.empresa_id === empresaId), turms = d.turmas.filter((t) => t.empresa_id === empresaId);
   const fechadas = d.oportunidades.filter((o) => o.empresa_id === empresaId && o.etapa === 'fechado');
-  const ultNota = (d.empresas.find((e) => e.id === empresaId) || {}).ultima_nota_em;
-  if (progs.some((p) => p.status !== 'concluido') || turms.some((t) => t.status !== 'concluida') || fechadas.some((o) => diasDesde(o.fechado_em) <= 365)
-    || (ultNota && diasDesde(ultNota) <= 365)) return 'ativa';
+  const ultNota = (emp || {}).ultima_nota_em;
+  if (progs.some((p) => p.status !== 'concluido') || turms.some((t) => t.status !== 'concluida') || fechadas.some((o) => diasDesde(o.fechado_em) <= DIAS_ATIVO)
+    || (ultNota && diasDesde(ultNota) <= DIAS_ATIVO)) return 'ativa';
   return progs.length || turms.length || fechadas.length || ultNota ? 'ex_cliente' : 'nunca';
 }
 export const situacaoDe = (e, d) => (e && e.situacao) || situacaoAuto(e.id, d);
@@ -67,7 +71,7 @@ const est = { texto: '', responsavel: '', servico: '', soAbertas: true };
 
 // ---------- dados ----------
 // O Supabase entrega no máximo 1000 linhas por pedido: com as listas de prospecção, lê em páginas.
-async function lerTudo(consulta) {
+export async function lerTudo(consulta) {
   const todas = [];
   for (let de = 0; ; de += 1000) {
     const r = await consulta().range(de, de + 999);
@@ -101,6 +105,15 @@ export async function carregar() {
   if (con.error && faltaScript(con.error)) return { falta: true };
   for (const r of [emp, con, ops, eq]) if (r.error) throw r.error;
   await juntarNotas([...(emp.data || []), ...(ops.data || []).map((o) => o.empresa)]);
+  // situação automática calculada no banco (script 84); sem ele, a tela calcula (situacaoAuto)
+  const sit = await sb.rpc('situacao_clientes');
+  if (!sit.error) {
+    const por = new Map((sit.data || []).map((x) => [x.empresa_id, x]));
+    for (const e of [...(emp.data || []), ...(ops.data || []).map((o) => o.empresa)]) {
+      const x = e && por.get(e.id);
+      if (x) { e.situacao_auto = x.situacao; e.ultima_compra_em = x.ultima_compra; }
+    }
+  }
   return { falta: false, falta23: !!(s23.error && faltaScript(s23.error)), empresas: emp.data || [], contatos: con.data || [], oportunidades: ops.data || [], equipe: eq.data || [],
     programas: prog.data || [], turmas: turm.data || [] };
 }
@@ -111,21 +124,24 @@ export async function render(ctx, el, params) {
   if (params[0] === 'oportunidade' && params[1]) return paginaOportunidade(ctx, el, params[1]);
   if (params[0] === 'empresa' && params[1]) return paginaEmpresa(ctx, el, params[1]);
   if (params[0] === 'proposta' && params[1]) return (await import('./proposta.js')).paginaProposta(ctx, el, params[1]);
-  const aba = ABAS.some(([k]) => k === params[0]) ? params[0] : 'pipeline';
+  const aba = ABAS.some(([k]) => k === params[0]) ? params[0] : 'hoje';
   const d = await carregar();
   const recarregar = () => ctx.irPara(`#/vendas/${aba}`);
   el.innerHTML = `
-    <div class="cab"><div><h1>Vendas</h1><p class="sub">Propostas, clientes, próximos contatos e resultados. Toda proposta importada entra aqui sozinha.</p></div>
-      <div class="acoes"><button class="btn escuro" type="button" id="enviar-pdf">✉ Enviar proposta (PDF)</button><a class="btn" href="#/importar-proposta">Importar proposta</a><button class="btn pri" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
+    <div class="cab"><div><h1>Vendas</h1><p class="sub">Sua lista do dia, propostas, clientes, próximos contatos e resultados.</p></div>
+      <div class="acoes"><button class="btn" type="button" id="subir-enviadas" title="Guardar no pipeline propostas que já foram mandadas ao cliente e estão em análise. Não cria turma.">📄 Subir propostas enviadas</button><button class="btn escuro" type="button" id="enviar-pdf">✉ Enviar proposta (PDF)</button><button class="btn pri" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
     ${d.falta ? AVISO_SCRIPT : ''}
     <nav class="abas" aria-label="Partes de vendas">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}" class="${k === aba ? 'atual' : ''}">${t}</button>`).join('')}</nav>
     <div id="conteudo"></div>`;
   el.querySelector('.abas').addEventListener('click', (ev) => { const b = ev.target.closest('[data-aba]'); if (b) location.hash = `#/vendas/${b.dataset.aba}`; });
   el.querySelector('#nova-op').addEventListener('click', () => { if (d.falta) { avisar('Rode o script 19 no Supabase primeiro.', true); return; } formOportunidade(ctx, d, {}, (o) => ctx.irPara(`#/vendas/oportunidade/${o.id}`)); });
   el.querySelector('#enviar-pdf').addEventListener('click', () => { if (d.falta) { avisar('Rode o script 19 no Supabase primeiro.', true); return; } janelaPropostaPdf(ctx, d); });
+  el.querySelector('#subir-enviadas').addEventListener('click', async () => { if (d.falta) { avisar('Rode o script 19 no Supabase primeiro.', true); return; } (await import('./propostas-enviadas.js')).janelaPropostasEnviadas(ctx, d, {}, recarregar); });
   if (d.falta) return;
   if (params[0] === 'enviar-proposta') janelaPropostaPdf(ctx, d);   // atalho da tela de Turmas
+  if (params[0] === 'subir-propostas') (await import('./propostas-enviadas.js')).janelaPropostasEnviadas(ctx, d, {}, () => ctx.irPara('#/vendas/pipeline'));   // atalho de Importar proposta
   const alvo = el.querySelector('#conteudo');
+  if (aba === 'hoje') return (await import('./vendas-dia.js')).abaMeuDia(ctx, alvo, d, recarregar);
   if (aba === 'prospeccao') return (await import('./prospeccao.js')).abaProspeccao(ctx, alvo, d, recarregar, params[1] ? decodeURIComponent(params[1]) : null);
   if (aba === 'clientes') return abaClientes(ctx, alvo, d, recarregar);
   if (aba === 'pessoa-fisica') return (await import('./pessoa-fisica.js')).abaPessoaFisica(ctx, alvo, recarregar);
@@ -423,7 +439,7 @@ async function paginaOportunidade(ctx, el, id) {
           <a class="btn peq mt" href="#/vendas/empresa/${o.empresa_id}">Abrir ficha da empresa</a></div>
       </div>
       <div class="grade" style="gap:14px">
-        <div class="cartao"><div class="linha" style="flex-wrap:wrap"><h3 style="flex:1">Propostas</h3>${aberta(o) ? '<button class="btn peq pri" type="button" id="gerar-prop">✨ Gerar com a IA</button>' : ''}<button class="btn peq" type="button" id="nova-prop">+ Registrar proposta</button><a class="btn peq" href="#/importar-proposta">Importar PDF</a></div>
+        <div class="cartao"><div class="linha" style="flex-wrap:wrap"><h3 style="flex:1">Propostas</h3>${aberta(o) ? '<button class="btn peq pri" type="button" id="gerar-prop">✨ Gerar com a IA</button>' : ''}<button class="btn peq" type="button" id="nova-prop">+ Registrar proposta</button><button class="btn peq" type="button" id="subir-prop" title="Guardar o PDF de uma proposta que já foi mandada ao cliente">📄 Subir a proposta enviada</button></div>
           <div class="lista mt">${(props.data || []).length ? props.data.map((p) => `<div class="ag-bloco"><div class="linha" style="justify-content:space-between"><div><b>Versão ${p.versao}</b> · ${dinheiro(p.valor)}${p.enviada_em ? ` · enviada ${dataBR(p.enviada_em)}` : ''}${p.validade ? ` · vale até ${dataBR(p.validade)}` : ''} ${seloProposta(p)}</div>
             ${p.status ? `<a class="btn peq${p.status === 'aprovada' ? ' pri' : ''}" href="#/vendas/proposta/${p.id}">${p.status === 'rascunho' ? 'Revisar e enviar' : p.status === 'aprovada' ? '✉ Enviar' : p.status === 'gerando' ? 'Acompanhar' : 'Abrir'}</a>` : ''}</div>
             ${p.arquivo ? `<span class="peq apagado">${esc(p.arquivo)}</span>` : ''}${p.resumo ? `<p class="peq mt" style="white-space:pre-wrap">${esc(p.resumo)}</p>` : ''}</div>`).join('') : '<p class="apagado">Nenhuma proposta ainda. Clique em <b>Gerar com a IA</b> e cole o pedido: a proposta sai nos moldes do PowerPoint da Mentorei.</p>'}</div></div>
@@ -445,6 +461,7 @@ async function paginaOportunidade(ctx, el, id) {
   });
   el.querySelector('#novo-contato').addEventListener('click', () => formContato(ctx, { empresaId: o.empresa_id }, recarregar));
   el.querySelector('#nova-prop').addEventListener('click', () => formProposta(ctx, o, (props.data || []).length, recarregar));
+  el.querySelector('#subir-prop').addEventListener('click', async () => (await import('./propostas-enviadas.js')).janelaPropostasEnviadas(ctx, d, { oportunidade: o }, recarregar));
   el.querySelector('#gerar-prop')?.addEventListener('click', async () => {
     const { janelaGerar } = await import('./proposta.js');
     janelaGerar(ctx, o, (props.data || []).length, (pid) => ctx.irPara(`#/vendas/proposta/${pid}`));
@@ -670,7 +687,7 @@ async function paginaEmpresa(ctx, el, id) {
             <div class="campo"><label for="em-central">Central</label><input type="text" id="em-central" value="${esc(e.central || '')}"></div>
             <div class="campo"><label for="em-situacao">Situação</label><select id="em-situacao">
               <option value="">Automática: ${SITUACOES[auto][0].toLowerCase()}</option>${Object.entries(SITUACOES).map(([k, [n]]) => `<option value="${k}"${k === e.situacao ? ' selected' : ''}>${n}</option>`).join('')}</select>
-              <small>Automática = pelas turmas, programas, vendas fechadas e notas fiscais (nota há menos de 1 ano = ativo).</small></div></div>
+              <small>Automática = comprou nos últimos 90 dias (nota fiscal, turma, programa em andamento ou venda fechada) = ativo; já comprou antes = inativo.</small></div></div>
           ${comNotas ? `<div class="grade" style="gap:10px;grid-template-columns:3fr 1fr">
             <div class="campo"><label for="em-endereco">Endereço</label><input type="text" id="em-endereco" value="${esc(e.endereco || '')}"></div>
             <div class="campo"><label for="em-cep">CEP</label><input type="text" id="em-cep" value="${esc(e.cep || '')}"></div></div>` : ''}
@@ -869,7 +886,7 @@ export async function cartaoVendas(ctx, el) {
   const pend = ops.concat(rp.data || []).filter((o) => o.proximo_contato_em && new Date(o.proximo_contato_em).getTime() <= fimHoje).sort((a, b) => a.proximo_contato_em.localeCompare(b.proximo_contato_em));
   const sem = ops.filter((o) => !o.proximo_contato_em);
   const soma = ops.reduce((a, o) => a + Number(o.valor || 0), 0);
-  el.innerHTML = `<div class="cartao destaque"><div class="linha"><h3 style="flex:1">Vendas: contatos para fazer ${pend.length ? `<span class="selo ${pend.some(atrasado) ? 'erro' : 'neutro'}">${pend.length}</span>` : ''}</h3><a class="btn peq" href="#/vendas">Abrir o pipeline</a></div>
+  el.innerHTML = `<div class="cartao destaque"><div class="linha"><h3 style="flex:1">Vendas: contatos para fazer ${pend.length ? `<span class="selo ${pend.some(atrasado) ? 'erro' : 'neutro'}">${pend.length}</span>` : ''}</h3><a class="btn peq" href="#/vendas/hoje">Abrir meu dia de vendas</a></div>
     <p class="peq apagado">${ops.length} oportunidade(s) em aberto · ${dinheiro(soma)} · 🔥 ${ops.filter((o) => temperatura(o) === 'quente').length} quentes · ❄ ${ops.filter((o) => temperatura(o) === 'esfriando').length} esfriando${sem.length ? ` · <span style="color:var(--erro)">${sem.length} sem próximo contato marcado</span>` : ''}</p>
     ${pend.length ? `<div class="lista mt">${pend.slice(0, 8).map((o) => `<a class="pend" href="#/vendas/oportunidade/${o.id}"><b style="${atrasado(o) ? 'color:var(--erro)' : ''}">${dataBR(o.proximo_contato_em)}</b><span>${esc(o.empresa ? o.empresa.nome : '')} · ${esc(o.proximo_contato_obs || o.titulo)}${o.quem ? ` · ${esc(primeiroNome(o.quem.nome))}` : ''}</span></a>`).join('')}${pend.length > 8 ? `<p class="peq apagado">e mais ${pend.length - 8}.</p>` : ''}</div>` : '<p class="peq apagado mt">Nenhum contato de venda para hoje.</p>'}</div>`;
 }

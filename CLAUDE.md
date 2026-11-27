@@ -225,6 +225,53 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   WhatsApp por wa.me; reunião pelo botão da agenda (convidados pré-preenchidos). `vendas-lembrete` (agendada, 8h): e-mail dos
   contatos do dia por responsável + cria "Renovação ·" para programa/turma terminados (30 dias depois, responsável = 1º admin).
 
+- MEU DIA DO VENDEDOR E CLIENTES INATIVOS (2026-11-27, script 84 rodado pelo conector no mesmo dia; pedido da Juliana: vai
+  entrar uma pessoa em vendas e "todos os dias ela abre a plataforma e tem a lista dos contatos do pipeline, dos clientes inativos e
+  da prospecção das cooperativas"). Vendas abre na aba nova "Meu dia" (`#/vendas/hoje`, `telas/vendas-dia.js`; o Painel e o e-mail
+  das 8h levam para lá). Três partes: 1) retornos do pipeline (próximo contato vencido ou de hoje de quem está na lista, + bloco
+  "Sem próximo passo marcado"); 2) Clientes inativos (etapa prospectar, lista 'Clientes inativos', situação ≠ ativa; quem mais
+  comprou primeiro; mostra quanto comprou, a última nota e o que comprou); 3) Prospecção (etapa prospectar, sem lista, empresa que
+  nunca comprou; nota = estado com clientes da Mentorei +2, porte Grande +2 / Central +1, e-mail +0,5, telefone +0,5). As partes 2 e 3
+  têm META POR DIA (`configuracoes.vendas_dia` {padrao {inativos 5, prospeccao 10}, pessoas {<perfil>: {...}}, responsavel_inativos};
+  botão "Metas do dia"; escolher quem cuida dos inativos passa para ela os que estão sem responsável). A lista do dia fica parada: o
+  feito hoje (qualquer interação que não seja sistema/etapa, inclusive tentativa e "Adiar") continua com ✓ e conta na meta; retornos
+  vencidos entram sempre; quem foi tocado nos últimos 7 dias ou tem próximo contato no futuro descansa. "Lista de" = a pessoa (padrão:
+  quem entrou) ou toda a equipe; item de lista sem responsável aparece para todos. Ações: 📞 Liguei (`janelaLiguei`, exportada de
+  prospeccao.js), WhatsApp, E-mail, 📅 Próximo passo (atalhos amanhã/3 dias/1 semana/15 dias/1 mês, dia útil 9h) e ⏭ Adiar
+  (volta em 1 semana a 3 meses, com motivo; na prospecção dá para tirar da lista = Perdido "sem perfil"). Números da semana no alto.
+  Regras puras `montarDia`/`numerosDaSemana` testadas no Node (fora do git: /home/claude/teste-vendas/scripts/regras.mjs; telas no
+  Chromium sem janela: tela.mjs e subir.mjs com web/teste.html e supabase-falso.js).
+  REGRA DOS 90 DIAS (decisão dela, 27/11; antes era 1 ano): `situacao_clientes()` (security definer; admin ou servidor) = situação
+  automática no banco: ATIVO = nota fiscal, nota emitida no Financeiro (fin_receber.nota_emitida_em pela empresa do plano), aula de
+  turma (nos últimos 90 dias ou marcada para frente) ou venda fechada nos últimos 90 dias, OU programa não concluído/desligado/suspenso,
+  OU turma não concluída sem nenhuma data; INATIVO = já comprou; senão NUNCA. A situação manual da ficha vale por cima. As telas leem
+  em `empresa.situacao_auto` (carregar() de vendas.js; sem o 84, `situacaoAuto` com 90 dias). `atualizar_clientes_inativos()`: inativo
+  sem conversa aberta → "A prospectar" na lista "Clientes inativos" (muda a lista se já estava em A prospectar por outra lista; cria
+  'Nova contratação' com histórico "sem compra nos últimos 90 dias…" se não tinha nada); quem voltou a comprar sai (só o que ninguém
+  mexeu). "Cliente sem nome%" fica de fora; lista 'Cadastro repetido' não é mexida. Roda às 8h (vendas-lembrete), ao abrir o Meu dia
+  (uma vez por dia por aparelho, localStorage 'mentorei.inativosEm') e depois de importar notas. `importar_notas_fiscais` (84) agora,
+  quando a planilha é importada de novo, COMPLETA o que faltava nas notas já gravadas (descrição, impostos, código, endereço).
+  NOTAS IMPORTADAS EM 27/11 pelo Claude (planilha Notas_Fiscais_Mentorei_2019_2026_Atualizada_1.xlsx, 537 notas de 13/02/2019 a
+  02/10/2026, 79 clientes, só o CNPJ principal FSK): por tamanho, entrou o ESSENCIAL (número, data, valor, valor líquido, CNPJ e razão
+  da nota, UF e a descrição só da ÚLTIMA nota de cada cliente); importar a mesma planilha pelo botão "Importar notas fiscais" completa o
+  resto. Ligados à mão (sem CNPJ na plataforma): Crefaz, Isidorus Flores (Johannes T. J. Kortstee), Sicoob Confederação, PRC, Veiling,
+  Sicoob Unique (Unique BR), Unicred (Integração), Cresol Grandes Lagos (o cadastro com a turma; o da lista do BC tem o mesmo CNPJ) e
+  Sicoob Cooprem (Jataí e Região). Resultado: 27 ativos, 62 inativos (58 na lista Clientes inativos; antes era 0), o maior é
+  "Cooperativa de Crédito de Livre Admissão do Centro Norte Brasileiro" (R$ 1,98 mi, última nota 15/07/2026).
+- SUBIR PROPOSTAS ENVIADAS (2026-11-27, pedido da Cintia: "Importar proposta vai para criar turma e não deixa não criar; quero só
+  subir os PDFs das propostas em análise e criar a turma quando fechar"). Sem script novo. Vendas → "📄 Subir propostas enviadas"
+  (no lugar do link "Importar proposta" do alto de Vendas; `#/vendas/subir-propostas`; na oportunidade, "📄 Subir a proposta enviada"
+  no lugar de "Importar PDF"), `telas/propostas-enviadas.js`: VÁRIOS arquivos (PDF/.pptx até 25 MB); para cada um o navegador lê o
+  texto, guarda o original em `propostas/importadas/<importação>/` (`guardarOriginal`, exportada de importar-proposta.js) e chama
+  `/api/proposta` com `sem_vendas` (a IA só lê, não cria nada); a tela preenche cliente, o que foi proposto (1ª turma), serviço, valor,
+  contato, condições e validade sem trocar o que a pessoa já digitou (pode guardar antes da IA terminar). Guardar: cliente
+  (`acharEmpresa`: nome igual, senão o único contido) ou novo; contato sem repetir; a oportunidade aberta mais adiantada do cliente
+  (inclusive a de A prospectar / Clientes inativos) ou nova; proposta `status 'enviada'` com `enviada_em`, arquivo, `importacao_id`;
+  `proposta_envios` canal 'outro'; etapa → Proposta enviada; retorno = 4 dias depois do envio em dia útil 9h (`diaDoRetorno`; se já
+  passou, o próximo dia útil); interação 'proposta' com a data do envio. NADA de turma: ao fechar, "Criar turma a partir da proposta"
+  usa a mesma leitura (fonte 'importacao', sem IA de novo). Em Importar proposta (Turmas): aviso no alto com o atalho e, na revisão,
+  "Não criar turma agora: só guardar no pipeline" (`soNoPipeline`: acha a proposta que a importação pôs em Vendas e pergunta se já foi
+  enviada → enviada + retorno, ou fica pronta para enviar).
 - Propostas geradas pela IA (2026-10-08, script 20, `telas/proposta.js`, rota `#/vendas/proposta/<id>`): na ficha da oportunidade,
   "✨ Gerar com a IA" → cola o pedido (briefing) → `/api/proposta-gerar` (background; Claude com json_schema) escreve o conteúdo
   nos moldes do PowerPoint da Mentorei e monta o .pptx → status gerando → rascunho (tela revisa/edita, pede ajustes à IA,
@@ -1497,8 +1544,13 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   na pasta `tutorial-videos/` do worktree mentor-platform-tutorial-46c2fc, fora do git). Até lá a página avisa e a caixinha do convite
   não aparece. Próximas séries: mentorado, RH, administração. Assinatura do contrato: recomendado manter na plataforma + código por
   e-mail + PDF por e-mail (não feito).
-- NOTAS FISCAIS DOS CLIENTES: o script 32 já foi rodado (tabelas notas_fiscais e empresa_notas existem em 09/11), mas NENHUMA nota
-  importada (as duas vazias): falta "Importar notas fiscais" em Vendas → Clientes com a planilha das notas (o 62 NÃO precisa).
+- NOTAS FISCAIS DOS CLIENTES: importadas em 27/11/2026 pelo Claude (537 notas, só o essencial; ver "MEU DIA DO VENDEDOR"). Opcional:
+  importar a mesma planilha pelo botão "Importar notas fiscais" para completar descrições e impostos de todas as notas.
+  ACERTOS QUE FICARAM ESPERANDO A JULIANA (27/11: o conector pediu confirmação de um delete e a pergunta ficou sem resposta):
+  (1) "ADS P08 Comercio de Roupas e Artigos Esportivos" (criada pela importação, 5 notas, CNPJ 28.782.591/0001-15) é o franqueado
+  que paga a Adidas / Hope: passar as notas para "Adidas / Hope", copiar CNPJ/razão e apagar o cadastro vazio; (2) a oportunidade de
+  A prospectar de "Cresol Grandes Lagos PR/SP" (lista do BC, mesmo CNPJ do cliente "Cresol Grandes Lagos") → lista 'Cadastro repetido';
+  (3) nomes mais fáceis para clientes antigos criados pela importação (Ocepar, Funpar, Funcamp, Sebrae/SC, Sicoob Unirondônia...).
   Quem vê o quê: ela conferir quem é administração com
   `select nome, email, papel, tambem_mentor from perfis where papel = 'admin' and ativo order by nome;` (devem ser só Cintia,
   Juliana, Viviane e Cláudia).

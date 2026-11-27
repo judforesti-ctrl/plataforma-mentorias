@@ -1,5 +1,5 @@
 // Prospecção (Vendas → aba Prospecção, script 23): listas de cooperativas por sistema (ex.: lista do Banco Central) que ainda
-// não viraram conversa, e a lista "Clientes inativos" (script 32: já compraram, sem nota fiscal há mais de 1 ano). Importar a lista (.xlsx) conferindo as que já estão cadastradas, responsável por sistema, funil por
+// não viraram conversa, e a lista "Clientes inativos" (scripts 32 e 84: já compraram e estão sem compra há mais de 90 dias). Importar a lista (.xlsx) conferindo as que já estão cadastradas, responsável por sistema, funil por
 // sistema e o dia a dia: "Liguei", e-mail e ficha. O funil anda sozinho pelo histórico (trigger do script 23).
 import { sb, esc, dataBR, dataHoraBR, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';
 import { janela, primeiroNome, faltaScript } from './agenda-dados.js';
@@ -146,7 +146,7 @@ function linha(o, d) {
 }
 
 // ---------- "Liguei": registra a ligação, a pessoa com quem falou e o próximo passo ----------
-function janelaLiguei(ctx, o, d, aoSalvar) {
+export function janelaLiguei(ctx, o, d, aoSalvar) {
   const e = o.empresa || {};
   const naProspeccao = o.etapa === 'prospectar';
   const html = `<form id="f-l" class="grade" style="gap:12px" novalidate>
