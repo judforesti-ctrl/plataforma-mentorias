@@ -8,7 +8,8 @@
 // (rpc atualizar_clientes_inativos) uma vez por dia ao abrir esta tela, além das 8h (vendas-lembrete).
 import { sb, esc, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';
 import { janela, primeiroNome } from './agenda-dados.js';
-import { NOME_ETAPA, noFunil, dinheiro, norm, limparFone, lerTudo, janelaEmail, janelaWhats, linkWhats, situacaoAuto, carregar } from './vendas.js';
+import { NOME_ETAPA, noFunil, dinheiro, norm, limparFone, lerTudo, janelaEmail, janelaWhats, linkWhats, situacaoAuto, carregar, gravarOportunidade } from './vendas.js';
+import { janelaRoteiro } from './vendas-roteiros.js';
 
 export const LISTA_INATIVOS = 'Clientes inativos';
 export const PADRAO_METAS = { inativos: 5, prospeccao: 10 };
@@ -201,6 +202,7 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
       ${ult ? `<div class="peq apagado mt">Último registro (${dataBR(ult.quando)}): ${esc(String(ult.texto || '').replace(/\s+/g, ' ').slice(0, 160))}</div>` : ''}
       ${feito && o.proximo_contato_em && diaDe(o.proximo_contato_em) <= hoje && tipo === 'pipeline' ? '<div class="peq kb-atraso mt">⚠ Falta marcar o próximo passo.</div>' : ''}
       <div class="linha vd-acoes">
+        <button class="btn peq" type="button" data-acao="roteiro" data-op="${o.id}" title="O que falar na ligação, com o nome da empresa e do contato">📋 Roteiro</button>
         <button class="btn peq${feito ? '' : ' pri'}" type="button" data-acao="liguei" data-op="${o.id}">📞 Liguei</button>
         ${zap ? `<button class="btn peq" type="button" data-acao="whats" data-op="${o.id}">💬 WhatsApp</button>` : ''}
         <button class="btn peq" type="button" data-acao="email" data-op="${o.id}">✉ E-mail</button>
@@ -216,6 +218,7 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
     const o = d.oportunidades.find((x) => x.id === b.dataset.op); if (!o) return;
     const cs = contatosDe(o.empresa_id);
     if (b.dataset.acao === 'liguei') return (await import('./prospeccao.js')).janelaLiguei(ctx, o, d, recarregar);
+    if (b.dataset.acao === 'roteiro') return janelaRoteiro(ctx, o, cs, async () => (await import('./prospeccao.js')).janelaLiguei(ctx, o, d, recarregar));
     if (b.dataset.acao === 'whats') return janelaWhats(ctx, o, cs, cs.find((c) => c.id === o.contato_id) || null, recarregar);
     if (b.dataset.acao === 'email') {
       if (!(o.empresa && o.empresa.email) && !cs.some((c) => c.email)) { avisar('Sem e-mail cadastrado. Ligue, peça o e-mail da pessoa certa (RH ou diretoria) e registre no 📞 Liguei.', true); return; }
@@ -269,7 +272,7 @@ function janelaAdiar(ctx, o, aoSalvar) {
     const tirar = f.querySelector('#ad-tirar') && f.querySelector('#ad-tirar').checked;
     try {
       if (tirar) {
-        const r = await sb.from('oportunidades').update({ etapa: 'perdido', perdido_em: new Date().toISOString(), motivo_perda: 'outro', motivo_perda_texto: `Sem perfil para a Mentorei${texto ? `: ${texto}` : ''}` }).eq('id', o.id);
+        const r = await gravarOportunidade(o.id, { etapa: 'perdido', perdido_em: new Date().toISOString(), motivo_perda: 'sem_perfil', motivo_perda_texto: texto || null });
         if (r.error) throw r.error;
         await sb.from('interacoes').insert({ oportunidade_id: o.id, tipo: 'nota', texto: `Tirada da lista: sem perfil para a Mentorei.${texto ? ` ${texto}` : ''}` });
         avisar('Tirada da lista.'); j.fechar(); if (aoSalvar) aoSalvar(); return;

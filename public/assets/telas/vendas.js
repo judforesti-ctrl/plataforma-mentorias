@@ -3,6 +3,7 @@
 // clientes (empresas e contatos), pessoa física (contatos das ferramentas abertas por QR code, telas/pessoa-fisica.js), funis de e-mail (telas/funis.js, script 34), relatórios e modelos de mensagem. Só a administração entra (scripts 19 e 23).
 import { sb, esc, avatar, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';
 import { janela, api, primeiroNome, faltaScript } from './agenda-dados.js';
+import { opcoesModelos, escolherModelo, modelosDoCanal, janelaRoteiro, PUBLICOS, CANAIS, ROTEIROS_PADRAO, salvarModelo } from './vendas-roteiros.js';
 
 // "A prospectar" = lista de prospecção, ainda sem conversa (fica na aba Prospecção, fora das colunas e das contas do pipeline).
 // "Contato novo" (script 70): quem pediu os 20 minutos pelo formulário do site (/api/contato-site) cai aqui.
@@ -15,11 +16,50 @@ export const NOME_ETAPA = Object.fromEntries(ETAPAS.map(([k, n]) => [k, n]));
 export const ANTES_DA_PROPOSTA = ['prospectar', 'novo', 'contato', 'reuniao', 'apresentacao'];
 const CHANCE = Object.fromEntries(ETAPAS.map(([k, , c]) => [k, c]));
 export const SERVICOS = { palestra: 'Palestra', treinamento: 'Treinamento', workshop: 'Workshop', mentoria_grupo: 'Mentoria em grupo', mentoria_individual: 'Mentoria individual', diagnostico: 'Diagnóstico', outro: 'Outro' };
-const MOTIVOS = { preco: 'Preço', momento: 'Momento / sem verba agora', concorrente: 'Fechou com outro', sem_resposta: 'Sem resposta', outro: 'Outro' };
+// Motivo da perda: obrigatório desde o script 85 (27/11/2026). Antes de o banco aceitar os motivos novos, a perda é gravada como
+// "Outro" com o nome do motivo no começo do texto; motivoDe() lê de volta o motivo certo (relatório de conversão).
+export const MOTIVOS = { preco: 'Preço acima do orçamento', momento: 'Não é o momento (sem verba agora)', concorrente: 'Fechou com outra empresa', interno: 'Vão fazer com a equipe interna',
+  escopo: 'A proposta não era o que precisavam', decisor: 'Não chegamos em quem decide', sem_resposta: 'Parou de responder', cancelado: 'O projeto foi cancelado', sem_perfil: 'Sem perfil para a Mentorei', outro: 'Outro motivo' };
+export function motivoDe(o) {
+  if (!o || !o.motivo_perda) return null;
+  if (o.motivo_perda !== 'outro') return o.motivo_perda;
+  const t = String(o.motivo_perda_texto || '');
+  const k = Object.keys(MOTIVOS).find((x) => x !== 'outro' && (t === MOTIVOS[x] || t.startsWith(`${MOTIVOS[x]}: `)));
+  return k || 'outro';
+}
+export const textoPerda = (o) => {
+  const k = motivoDe(o); if (!k) return '';
+  const t = String(o.motivo_perda_texto || ''), rotulo = MOTIVOS[k];
+  const resto = o.motivo_perda === 'outro' && k !== 'outro' ? t.slice(rotulo.length).replace(/^:\s*/, '') : t;
+  return `${rotulo}${resto ? `: ${resto}` : ''}`;
+};
+// campos "motivo + detalhe" (janela de perdida e formulário da oportunidade)
+export const camposMotivo = (p, inicial = '') => `<div class="campo"><label for="${p}-motivo">Motivo da perda *</label><select id="${p}-motivo"><option value="">Escolha o motivo…</option>${Object.entries(MOTIVOS).map(([k, n]) => `<option value="${k}"${k === inicial ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+  <div class="campo"><label for="${p}-mtexto">Detalhes <span id="${p}-mobrig">(opcional)</span></label><textarea id="${p}-mtexto" placeholder="O que o cliente disse. Ex.: orçamento de 2027 já fechado, voltar em março"></textarea></div>`;
+export function lerMotivo(raiz, p) {
+  const motivo = raiz.querySelector(`#${p}-motivo`).value, texto = raiz.querySelector(`#${p}-mtexto`).value.trim();
+  if (!motivo) throw new Error('Escolha o motivo da perda: é ele que mostra no relatório de conversão por que as vendas não fecham.');
+  if (motivo === 'outro' && !texto) throw new Error('Em "Outro motivo", escreva qual foi.');
+  return { motivo_perda: motivo, motivo_perda_texto: texto || null };
+}
+export function ligarMotivo(raiz, p) {
+  const s = raiz.querySelector(`#${p}-motivo`);
+  s.addEventListener('input', () => { raiz.querySelector(`#${p}-mobrig`).textContent = s.value === 'outro' ? '*' : '(opcional)'; });
+}
+// Grava na oportunidade; se o banco ainda não conhece o motivo novo, guarda como "Outro" com o nome do motivo no texto.
+export async function gravarOportunidade(id, corpo) {
+  const q = (c) => (id ? sb.from('oportunidades').update(c).eq('id', id).select('id').single() : sb.from('oportunidades').insert(c).select('id').single());
+  let r = await q(corpo);
+  if (r.error && corpo.motivo_perda && /motivo_perda_check/.test(r.error.message || '')) {
+    r = await q({ ...corpo, motivo_perda: 'outro', motivo_perda_texto: [MOTIVOS[corpo.motivo_perda], corpo.motivo_perda_texto].filter(Boolean).join(': ') });
+  }
+  if (r.error && /escolha o motivo/i.test(r.error.message || '')) r.error = new Error('Para marcar como perdida, escolha o motivo da perda.');
+  return r;
+}
 const ORIGENS = ['Indicação', 'LinkedIn', 'Instagram', 'Evento', 'Radar da Liderança', 'Cliente antigo', 'Site', 'Lista de prospecção', 'Outro'];
 const TIPOS_INTERACAO = { email: 'E-mail', whatsapp: 'WhatsApp', reuniao: 'Reunião marcada', apresentacao: 'Apresentação feita', ligacao: 'Ligação', nota: 'Anotação', proposta: 'Proposta', etapa: 'Etapa', sistema: 'Sistema' };
 const ICONE = { email: '✉', whatsapp: '💬', reuniao: '📅', apresentacao: '🎯', ligacao: '📞', nota: '📝', proposta: '📄', etapa: '➜', sistema: '⚙' };
-const ABAS = [['hoje', 'Meu dia'], ['pipeline', 'Pipeline'], ['prospeccao', 'Prospecção'], ['clientes', 'Clientes'], ['pessoa-fisica', 'Pessoa física'], ['funis', 'Funis de e-mail'], ['relatorios', 'Relatórios'], ['modelos', 'Modelos de mensagem']];
+const ABAS = [['hoje', 'Meu dia'], ['pipeline', 'Pipeline'], ['metas', 'Metas do mês'], ['prospeccao', 'Prospecção'], ['clientes', 'Clientes'], ['pessoa-fisica', 'Pessoa física'], ['funis', 'Funis de e-mail'], ['relatorios', 'Relatórios'], ['modelos', 'Modelos de mensagem']];
 // empresas(*): os campos do script 23 (sistema, central, telefone, e-mail, situação) vêm junto quando existem
 const SEL_OP = '*, empresa:empresas(*), contato:contatos(id, nome, email, whatsapp), responsavel:perfis!oportunidades_responsavel_id_fkey(id, nome, foto_url)';
 
@@ -146,7 +186,8 @@ export async function render(ctx, el, params) {
   if (aba === 'clientes') return abaClientes(ctx, alvo, d, recarregar);
   if (aba === 'pessoa-fisica') return (await import('./pessoa-fisica.js')).abaPessoaFisica(ctx, alvo, recarregar);
   if (aba === 'funis') return (await import('./funis.js')).abaFunis(ctx, alvo, d, params.slice(1));
-  if (aba === 'relatorios') return abaRelatorios(ctx, alvo, d);
+  if (aba === 'relatorios') return abaRelatorios(ctx, alvo, d, params[1] || 'conversao');
+  if (aba === 'metas') return (await import('./vendas-metas.js')).abaMetas(ctx, alvo, d, params[1] || null);
   if (aba === 'modelos') return abaModelos(ctx, alvo, recarregar);
   return abaPipeline(ctx, alvo, d, recarregar);
 }
@@ -214,18 +255,19 @@ export async function mudarEtapa(ctx, o, etapa, recarregar) {
     if (etapa === 'fechado') { corpo.fechado_em = new Date().toISOString(); corpo.chance = 100; }
     if (etapa === 'perdido') corpo.perdido_em = new Date().toISOString();
     if (etapa !== 'fechado' && etapa !== 'perdido') { corpo.fechado_em = null; corpo.perdido_em = null; corpo.motivo_perda = null; corpo.motivo_perda_texto = null; }
-    const { error } = await sb.from('oportunidades').update(corpo).eq('id', o.id);
+    const { error } = await gravarOportunidade(o.id, corpo);
     if (error) { avisar(explicarErro(error), true); return false; }
     await sb.from('interacoes').insert({ oportunidade_id: o.id, tipo: 'etapa', texto: `${NOME_ETAPA[o.etapa]} → ${NOME_ETAPA[etapa]}${textoHist ? ` · ${textoHist}` : ''}` });
     return true;
   };
   if (etapa === 'perdido') {
-    const j = janela('Não fechou: por quê?', `<div class="campo"><label for="p-motivo">Motivo</label><select id="p-motivo">${Object.entries(MOTIVOS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
-      <div class="campo mt"><label for="p-texto">Detalhes (opcional)</label><textarea id="p-texto" placeholder="O que o cliente disse"></textarea></div>
-      <div class="linha mt2"><button class="btn pri" type="button" id="p-ok">Marcar como perdida</button><button class="btn" type="button" data-fechar>Desistir</button></div>`, { largura: 520, aoFechar: recarregar });
+    const j = janela('Não fechou: por quê?', `<div class="grade" style="gap:12px">${camposMotivo('p')}</div>
+      <p class="peq apagado mt">O motivo é obrigatório: é ele que mostra, no relatório de conversão, por que as vendas não fecham.</p>
+      <div class="linha mt2"><button class="btn pri" type="button" id="p-ok">Marcar como perdida</button><button class="btn" type="button" data-fechar>Desistir</button></div>`, { largura: 560, aoFechar: recarregar });
+    ligarMotivo(j.corpo, 'p');
     j.corpo.querySelector('#p-ok').addEventListener('click', async () => {
-      const motivo = j.corpo.querySelector('#p-motivo').value, txt = j.corpo.querySelector('#p-texto').value.trim();
-      if (await gravar({ motivo_perda: motivo, motivo_perda_texto: txt || null }, `${MOTIVOS[motivo]}${txt ? `: ${txt}` : ''}`)) { avisar('Oportunidade marcada como perdida.'); j.fechar(); }
+      let m; try { m = lerMotivo(j.corpo, 'p'); } catch (e) { avisar(e.message, true); return; }
+      if (await gravar(m, `${MOTIVOS[m.motivo_perda]}${m.motivo_perda_texto ? `: ${m.motivo_perda_texto}` : ''}`)) { avisar('Oportunidade marcada como perdida.'); j.fechar(); }
     });
     return;
   }
@@ -257,11 +299,16 @@ function formOportunidade(ctx, d, { oportunidade = null, empresaId = null } = {}
       <div class="campo"><label for="o-resp">Responsável</label><select id="o-resp"><option value="">—</option>${d.equipe.map((p) => `<option value="${p.id}"${p.id === (o.responsavel_id || (oportunidade ? '' : ctx.perfil.id)) ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>
       <div class="campo"><label for="o-origem">Como chegou</label><select id="o-origem"><option value="">—</option>${ORIGENS.map((x) => `<option${x === o.origem ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
       <div class="campo"><label for="o-prev">Previsão de fechar</label><input type="date" id="o-prev" value="${o.fechamento_previsto || ''}"></div></div>
+    <div class="grade g2" id="o-perda" style="gap:10px" hidden>${camposMotivo('o', o.motivo_perda || '')}</div>
     <div class="campo"><label for="o-obs">Observações</label><textarea id="o-obs" placeholder="Condições, contexto, o que o cliente pediu">${esc(o.observacoes || '')}</textarea></div>
     <div class="linha"><button class="btn pri" type="submit">${oportunidade ? 'Salvar' : 'Criar oportunidade'}</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`;
   const j = janela(oportunidade ? 'Editar oportunidade' : 'Nova oportunidade', html, { largura: 640 });
   const f = j.corpo.querySelector('#f-op');
   f.querySelector('#o-emp').addEventListener('input', (ev) => { f.querySelector('#o-emp-nome').hidden = ev.target.value !== 'nova'; });
+  // perder pelo formulário também pede o motivo (obrigatório)
+  const pedeMotivo = () => f.querySelector('#o-etapa').value === 'perdido' && (o.etapa !== 'perdido' || !o.motivo_perda);
+  const mostrarMotivo = () => { f.querySelector('#o-perda').hidden = !pedeMotivo(); };
+  f.querySelector('#o-etapa').addEventListener('input', mostrarMotivo); ligarMotivo(f, 'o'); mostrarMotivo();
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
@@ -279,10 +326,11 @@ function formOportunidade(ctx, d, { oportunidade = null, empresaId = null } = {}
         responsavel_id: f.querySelector('#o-resp').value || null, origem: f.querySelector('#o-origem').value || null, fechamento_previsto: f.querySelector('#o-prev').value || null, observacoes: f.querySelector('#o-obs').value.trim() || null };
       if (corpo.etapa === 'fechado' && !o.fechado_em) corpo.fechado_em = new Date().toISOString();
       if (corpo.etapa === 'perdido' && !o.perdido_em) corpo.perdido_em = new Date().toISOString();
+      if (pedeMotivo()) Object.assign(corpo, lerMotivo(f, 'o'));
       let salvo;
-      if (oportunidade) { const r = await sb.from('oportunidades').update(corpo).eq('id', o.id).select('id').single(); if (r.error) throw r.error; salvo = r.data; }
+      if (oportunidade) { const r = await gravarOportunidade(o.id, corpo); if (r.error) throw r.error; salvo = r.data; }
       else {
-        const r = await sb.from('oportunidades').insert({ ...corpo, proximo_contato_por: corpo.responsavel_id }).select('id').single(); if (r.error) throw r.error; salvo = r.data;
+        const r = await gravarOportunidade(null, { ...corpo, proximo_contato_por: corpo.responsavel_id }); if (r.error) throw r.error; salvo = r.data;
         await sb.from('interacoes').insert({ oportunidade_id: salvo.id, tipo: 'sistema', texto: 'Oportunidade criada.' });
       }
       avisar(oportunidade ? 'Salvo.' : 'Oportunidade criada.'); j.fechar(); if (aoSalvar) aoSalvar(salvo);
@@ -415,13 +463,13 @@ async function paginaOportunidade(ctx, el, id) {
         ${o.fechamento_previsto ? ` · previsão ${dataBR(o.fechamento_previsto)}` : ''}</p></div>
       <div class="acoes"><span class="selo ${o.etapa === 'fechado' ? '' : o.etapa === 'perdido' ? 'erro' : 'escuro'}">${NOME_ETAPA[o.etapa]} · ${chanceDe(o)}%</span>${seloTemp(o)}
         <button class="btn" type="button" id="editar">Editar</button></div></div>
-    ${o.etapa === 'perdido' ? `<div class="aviso erro" style="margin-bottom:14px">Perdida em ${dataBR(o.perdido_em)}${o.motivo_perda ? ` · ${MOTIVOS[o.motivo_perda]}` : ''}${o.motivo_perda_texto ? `: ${esc(o.motivo_perda_texto)}` : ''}. <button class="btn peq" type="button" data-etapa="negociacao">Reabrir</button></div>` : ''}
+    ${o.etapa === 'perdido' ? `<div class="aviso erro" style="margin-bottom:14px">Perdida em ${dataBR(o.perdido_em)}${o.motivo_perda ? ` · ${esc(textoPerda(o))}` : `${o.motivo_perda_texto ? ` · ${esc(o.motivo_perda_texto)}` : ''} · <b>sem motivo registrado</b> <button class="btn peq" type="button" id="dar-motivo">Escolher o motivo</button>`}. <button class="btn peq" type="button" data-etapa="negociacao">Reabrir</button></div>` : ''}
     ${o.etapa === 'fechado' ? `<div class="aviso ok" style="margin-bottom:14px">Fechada em ${dataBR(o.fechado_em)}${o.turma_id ? ` · <a href="#/turma/${o.turma_id}">ver a turma</a>` : o.programa_id ? ` · <a href="#/painel/programa/${o.programa_id}">ver o programa</a>` : ` · <a href="#/importar-proposta/${o.id}">criar a turma pela proposta</a>`}.</div>` : ''}
     <div class="linha" style="margin-bottom:14px;gap:8px">
       <span class="peq apagado">Etapa:</span>${ETAPAS.map(([k, n]) => `<button class="btn peq${k === o.etapa ? ' pri' : ''}" type="button" data-etapa="${k}"${k === o.etapa ? ' disabled' : ''}>${n}</button>`).join('')}</div>
     <div class="linha" style="margin-bottom:18px;gap:8px">
       <button class="btn escuro" type="button" data-acao="email">✉ E-mail</button><button class="btn escuro" type="button" data-acao="whats">💬 WhatsApp</button>
-      <button class="btn escuro" type="button" data-acao="reuniao">📅 Agendar reunião</button><button class="btn" type="button" data-acao="registrar">📝 Registrar ligação, reunião ou anotação</button></div>
+      <button class="btn escuro" type="button" data-acao="reuniao">📅 Agendar reunião</button><button class="btn" type="button" data-acao="roteiro">📋 Roteiro da ligação</button><button class="btn" type="button" data-acao="registrar">📝 Registrar ligação, reunião ou anotação</button></div>
     ${ANTES_DA_PROPOSTA.includes(o.etapa) ? '<p class="peq apagado" style="margin:-8px 0 16px">O funil anda sozinho: ligação, e-mail ou WhatsApp → Primeiro contato · reunião agendada → Reunião marcada · reunião registrada como feita → Apresentação feita.</p>' : ''}
     <div class="grade g2" style="align-items:start">
       <div class="grade" style="gap:14px">
@@ -451,6 +499,7 @@ async function paginaOportunidade(ctx, el, id) {
 
   el.querySelector('#editar').addEventListener('click', () => formOportunidade(ctx, d, { oportunidade: o }, recarregar));
   el.querySelectorAll('[data-etapa]').forEach((b) => b.addEventListener('click', () => mudarEtapa(ctx, o, b.dataset.etapa, recarregar)));
+  el.querySelector('#dar-motivo')?.addEventListener('click', async () => (await import('./vendas-conversao.js')).janelaCompletarMotivos(ctx, [o], recarregar));
   el.querySelector('#pc-salvar')?.addEventListener('click', async () => {
     const quando = el.querySelector('#pc-quando').value, quem = el.querySelector('#pc-quem').value, obs = el.querySelector('#pc-obs').value.trim();
     const { error } = await sb.from('oportunidades').update({ proximo_contato_em: localParaISO(quando), proximo_contato_por: quem || null, proximo_contato_obs: obs || null }).eq('id', id);
@@ -479,6 +528,7 @@ async function paginaOportunidade(ctx, el, id) {
     if (b.dataset.acao === 'email') return janelaEmail(ctx, o, contatos, principal, recarregar);
     if (b.dataset.acao === 'whats') return janelaWhats(ctx, o, contatos, principal, recarregar);
     if (b.dataset.acao === 'registrar') return janelaRegistrar(ctx, o, contatos, recarregar);
+    if (b.dataset.acao === 'roteiro') return janelaRoteiro(ctx, o, contatos, () => janelaRegistrar(ctx, o, contatos, recarregar, 'ligacao'));
     if (b.dataset.acao === 'reuniao') {
       const { carregarAgenda } = await import('./agenda-dados.js');
       const { abrirFormReuniao } = await import('./agenda-semana.js');
@@ -560,10 +610,7 @@ function formProposta(ctx, o, quantas, aoSalvar) {
 }
 
 // ---------- e-mail, WhatsApp e registro ----------
-async function modelos(canal) {
-  const { data } = await sb.from('modelos_mensagem').select('*').eq('canal', canal).order('ordem');
-  return data || [];
-}
+const modelos = (canal) => modelosDoCanal(canal);
 // Sem pessoa (e-mail geral da empresa), "Olá, {contato}!" vira "Olá!".
 export const preencher = (texto, o, c, ctx) => {
   const nome = c && !c.geral ? primeiroNome(c.nome) : '';
@@ -579,9 +626,10 @@ export async function janelaEmail(ctx, o, contatos, inicial, aoEnviar) {
   if (!comEmail.length) { avisar('Nenhum contato com e-mail. Adicione o e-mail no contato.', true); return; }
   if (!inicial || !inicial.email) inicial = comEmail[0];
   const ms = await modelos('email');
+  const indicado = escolherModelo(ms, o);
   const html = `<form id="f-e" class="grade" style="gap:12px" novalidate>
     <div class="grade g2" style="gap:10px"><div class="campo"><label for="e-para">Para</label><select id="e-para">${comEmail.map((c) => `<option value="${c.id}"${inicial && c.id === inicial.id ? ' selected' : ''}>${esc(c.nome)} · ${esc(c.email)}</option>`).join('')}</select></div>
-      <div class="campo"><label for="e-modelo">Modelo</label><select id="e-modelo"><option value="">Escrever do zero</option>${ms.map((m) => `<option value="${m.id}">${esc(m.nome)}</option>`).join('')}</select></div></div>
+      <div class="campo"><label for="e-modelo">Modelo</label><select id="e-modelo">${opcoesModelos(ms, o, indicado ? indicado.id : '')}</select></div></div>
     <div class="campo"><label for="e-assunto">Assunto *</label><input type="text" id="e-assunto" maxlength="200"></div>
     <div class="campo"><label for="e-texto">Mensagem *</label><textarea id="e-texto" style="min-height:200px"></textarea><small>Sai de contato@mentorei.com.br, com o visual da Mentorei. As respostas chegam nessa caixa.</small></div>
     <div class="linha"><button class="btn pri" type="submit">Enviar e-mail</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`;
@@ -591,6 +639,7 @@ export async function janelaEmail(ctx, o, contatos, inicial, aoEnviar) {
   const aplicar = () => { const m = ms.find((x) => x.id === f.querySelector('#e-modelo').value); if (!m) return; f.querySelector('#e-assunto').value = preencher(m.assunto, o, contatoSel(), ctx); f.querySelector('#e-texto').value = preencher(m.texto, o, contatoSel(), ctx); };
   f.querySelector('#e-modelo').addEventListener('input', aplicar);
   f.querySelector('#e-para').addEventListener('input', () => { if (f.querySelector('#e-modelo').value) aplicar(); });
+  if (indicado) aplicar();
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const c = contatoSel(), assunto = f.querySelector('#e-assunto').value.trim(), texto = f.querySelector('#e-texto').value.trim();
@@ -607,9 +656,10 @@ export async function janelaWhats(ctx, o, contatos, inicial, aoEnviar) {
   const comFone = contatos.filter((c) => limparFone(c.whatsapp).length >= 10);
   if (!comFone.length) { avisar('Nenhum contato com WhatsApp. Adicione o número no contato.', true); return; }
   const ms = await modelos('whatsapp');
+  const indicado = escolherModelo(ms, o);
   const html = `<form id="f-w" class="grade" style="gap:12px" novalidate>
     <div class="grade g2" style="gap:10px"><div class="campo"><label for="w-para">Para</label><select id="w-para">${comFone.map((c) => `<option value="${c.id}"${inicial && c.id === inicial.id ? ' selected' : ''}>${esc(c.nome)} · ${esc(c.whatsapp)}</option>`).join('')}</select></div>
-      <div class="campo"><label for="w-modelo">Modelo</label><select id="w-modelo"><option value="">Escrever do zero</option>${ms.map((m) => `<option value="${m.id}">${esc(m.nome)}</option>`).join('')}</select></div></div>
+      <div class="campo"><label for="w-modelo">Modelo</label><select id="w-modelo">${opcoesModelos(ms, o, indicado ? indicado.id : '')}</select></div></div>
     <div class="campo"><label for="w-texto">Mensagem *</label><textarea id="w-texto" style="min-height:140px"></textarea><small>Abre o WhatsApp com a mensagem pronta; você confere e aperta enviar lá.</small></div>
     <div class="linha"><button class="btn pri" type="submit">Abrir no WhatsApp</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`;
   const j = janela('WhatsApp para o cliente', html, { largura: 620 });
@@ -618,6 +668,7 @@ export async function janelaWhats(ctx, o, contatos, inicial, aoEnviar) {
   const aplicar = () => { const m = ms.find((x) => x.id === f.querySelector('#w-modelo').value); if (m) f.querySelector('#w-texto').value = preencher(m.texto, o, contatoSel(), ctx); };
   f.querySelector('#w-modelo').addEventListener('input', aplicar);
   f.querySelector('#w-para').addEventListener('input', () => { if (f.querySelector('#w-modelo').value) aplicar(); });
+  if (indicado) aplicar();
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const c = contatoSel(), texto = f.querySelector('#w-texto').value.trim();
@@ -784,7 +835,10 @@ function abaClientes(ctx, el, d, recarregar) {
 }
 
 // ---------- relatórios ----------
-async function abaRelatorios(ctx, el, d) {
+async function abaRelatorios(ctx, raiz, d, sub = 'conversao') {
+  raiz.innerHTML = `<div class="chips" style="margin-bottom:14px">${[['conversao', 'Conversão de vendas'], ['geral', 'Pipeline e resultados']].map(([k, n]) => `<a class="btn peq${k === sub ? ' escuro' : ''}" href="#/vendas/relatorios/${k}">${n}</a>`).join('')}</div><div id="rel-corpo"></div>`;
+  const el = raiz.querySelector('#rel-corpo');
+  if (sub === 'conversao') return (await import('./vendas-conversao.js')).secaoConversao(ctx, el, d);
   const ops = d.oportunidades;
   const h = hojeISO(), mes = h.slice(0, 7), ano = h.slice(0, 4);
   const soma = (l) => l.reduce((a, o) => a + Number(o.valor || 0), 0);
@@ -817,11 +871,11 @@ async function abaRelatorios(ctx, el, d) {
       <div class="cartao numero"><b>${abertas.filter((o) => temperatura(o) === 'esfriando').length}</b><span>❄ esfriando (mais de 3 meses sem interação) · ${dinheiro(soma(abertas.filter((o) => temperatura(o) === 'esfriando')))}</span></div>
       <div class="cartao numero"><b>${ticket == null ? '—' : dinheiro(ticket)}</b><span>ticket médio das fechadas</span></div>
       <div class="cartao numero"><b>${tempoMedio == null ? '—' : `${tempoMedio} dias`}</b><span>tempo médio para fechar</span></div></div>
-    <div class="cartao mt"><div class="linha"><h3 style="flex:1">Meta do mês</h3><input type="number" id="meta-valor" min="0" step="100" placeholder="R$" value="${meta ? meta.valor : ''}" style="width:160px"><button class="btn peq" type="button" id="meta-salvar">Salvar meta de ${nomeMes(mes)}</button></div></div>
+    <div class="cartao mt"><div class="linha"><h3 style="flex:1">Meta da Mentorei no mês</h3><input type="number" id="meta-valor" min="0" step="100" placeholder="R$" value="${meta ? meta.valor : ''}" style="width:160px"><button class="btn peq" type="button" id="meta-salvar">Salvar meta de ${nomeMes(mes)}</button><a class="btn peq" href="#/vendas/metas">Metas por pessoa e comissão →</a></div></div>
     ${funilSistemas}
     <div class="grade g2 mt" style="align-items:start">
       ${tabela('Por etapa (em aberto)', ETAPAS.filter(([k]) => noFunil({ etapa: k })).map(([k, n]) => [n, abertas.filter((o) => o.etapa === k)]))}
-      ${tabela('Perdidas: por que não fechou', agrupar(perdidas, (o) => MOTIVOS[o.motivo_perda] || 'Sem motivo'))}
+      ${tabela('Perdidas: por que não fechou', agrupar(perdidas, (o) => MOTIVOS[motivoDe(o)] || 'Sem motivo registrado'))}
       ${tabela('Por responsável (em aberto)', agrupar(abertas, (o) => (o.responsavel && o.responsavel.nome) || 'Sem responsável'))}
       ${tabela('Fechadas no ano, por responsável', agrupar(fechAno, (o) => (o.responsavel && o.responsavel.nome) || 'Sem responsável'))}
       ${tabela('Por serviço (em aberto)', agrupar(abertas, (o) => SERVICOS[o.servico]))}
@@ -834,41 +888,50 @@ async function abaRelatorios(ctx, el, d) {
     if (v === '') { avisar('Escreva o valor da meta.', true); return; }
     const { error } = await sb.from('metas_vendas').upsert({ mes: `${mes}-01`, valor: Number(v), atualizado_em: new Date().toISOString() });
     if (error) { avisar(explicarErro(error), true); return; }
-    avisar('Meta salva.'); ctx.irPara('#/vendas/relatorios');
+    avisar('Meta salva.'); ctx.irPara('#/vendas/relatorios/geral');
   });
 }
 
 // ---------- modelos de mensagem ----------
+// E-mail, WhatsApp e roteiros de ligação (script 85). Cada modelo diz para quem é (público): nas janelas de e-mail, WhatsApp e
+// roteiro, os do mesmo tipo do contato aparecem primeiro e o primeiro deles já vem escolhido.
 async function abaModelos(ctx, el, recarregar) {
   const { data, error } = await sb.from('modelos_mensagem').select('*').order('ordem');
   if (error) { el.innerHTML = `<div class="aviso erro">${esc(explicarErro(error))}</div>`; return; }
-  const ms = data || [];
-  const bloco = (canal, titulo) => `<div class="cartao"><div class="linha"><h3 style="flex:1">${titulo}</h3><button class="btn peq" type="button" data-novo="${canal}">+ Modelo</button></div>
-    <div class="lista mt">${ms.filter((m) => m.canal === canal).map((m) => `<button type="button" class="item" data-editar="${m.id}" style="grid-template-columns:1fr auto;text-align:left;font:inherit;cursor:pointer"><span><span class="nome">${esc(m.nome)}</span>${m.etapa ? ` <span class="selo neutro">${NOME_ETAPA[m.etapa] || m.etapa}</span>` : ''}<br><span class="info">${esc((m.assunto ? `${m.assunto} · ` : '') + m.texto.slice(0, 110))}…</span></span><span class="peq apagado">Editar</span></button>`).join('') || '<p class="apagado">Nenhum modelo.</p>'}</div></div>`;
-  el.innerHTML = `<p class="peq apagado" style="margin-bottom:12px">Use {contato}, {empresa}, {responsavel}, {servico} e {valor}: a plataforma troca pelos dados da oportunidade na hora de enviar.</p>
-    <div class="grade g2" style="align-items:start">${bloco('email', 'E-mail')}${bloco('whatsapp', 'WhatsApp')}</div>`;
+  const ms = [...(data || []), ...ROTEIROS_PADRAO.filter((p) => !(data || []).some((m) => m.canal === 'ligacao' && m.nome === p.nome))];
+  const seloPub = (m) => (m.publico && m.publico !== 'geral' ? ` <span class="selo">${PUBLICOS[m.publico]}</span>` : '');
+  const bloco = (canal, titulo, ajuda) => `<div class="cartao"><div class="linha"><h3 style="flex:1">${titulo}</h3><button class="btn peq" type="button" data-novo="${canal}">+ ${canal === 'ligacao' ? 'Roteiro' : 'Modelo'}</button></div>
+    <p class="peq apagado">${ajuda}</p>
+    <div class="lista mt">${ms.filter((m) => m.canal === canal).sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map((m) => `<button type="button" class="item" data-editar="${m.id}" style="grid-template-columns:1fr auto;text-align:left;font:inherit;cursor:pointer"><span><span class="nome">${esc(m.nome)}</span>${seloPub(m)}${m.etapa ? ` <span class="selo neutro">${NOME_ETAPA[m.etapa] || m.etapa}</span>` : ''}<br><span class="info">${esc((m.assunto ? `${m.assunto} · ` : '') + String(m.texto || '').replace(/\s+/g, ' ').slice(0, 110))}…</span></span><span class="peq apagado">Editar</span></button>`).join('') || '<p class="apagado">Nenhum modelo.</p>'}</div></div>`;
+  el.innerHTML = `<p class="peq apagado" style="margin-bottom:12px">Use {contato}, {empresa}, {responsavel}, {servico} e {valor}: a plataforma troca pelos dados da oportunidade na hora de usar. Os modelos marcados como <b>Cliente inativo</b>, <b>Cooperativa (prospecção)</b> ou <b>Retorno de proposta</b> já vêm escolhidos quando o contato é desse tipo.</p>
+    <div class="grade g2" style="align-items:start">${bloco('email', 'E-mail', 'Sai de contato@mentorei.com.br com o visual da Mentorei.')}${bloco('whatsapp', 'WhatsApp', 'Abre o WhatsApp com a mensagem pronta.')}</div>
+    <div class="mt">${bloco('ligacao', '📋 Roteiros de ligação', 'Aparecem no botão "📋 Roteiro" do Meu dia e da oportunidade, com os nomes já trocados.')}</div>`;
   const form = (m) => {
     const html = `<form id="f-m" class="grade" style="gap:12px" novalidate>
-      <div class="grade g3" style="gap:10px"><div class="campo"><label for="m-nome">Nome *</label><input type="text" id="m-nome" value="${esc(m.nome || '')}"></div>
-        <div class="campo"><label for="m-canal">Canal</label><select id="m-canal"><option value="email"${m.canal === 'email' ? ' selected' : ''}>E-mail</option><option value="whatsapp"${m.canal === 'whatsapp' ? ' selected' : ''}>WhatsApp</option></select></div>
+      <div class="grade g2" style="gap:10px"><div class="campo"><label for="m-nome">Nome *</label><input type="text" id="m-nome" value="${esc(m.nome || '')}"></div>
+        <div class="campo"><label for="m-canal">Tipo</label><select id="m-canal">${Object.entries(CANAIS).map(([k, n]) => `<option value="${k}"${m.canal === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>
+      <div class="grade g2" style="gap:10px"><div class="campo"><label for="m-publico">Para quem</label><select id="m-publico">${Object.entries(PUBLICOS).map(([k, n]) => `<option value="${k}"${k === (m.publico || 'geral') ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="campo"><label for="m-etapa">Etapa (opcional)</label><select id="m-etapa"><option value="">—</option>${ETAPAS.map(([k, n]) => `<option value="${k}"${k === m.etapa ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>
-      <div class="campo"><label for="m-assunto">Assunto (e-mail)</label><input type="text" id="m-assunto" value="${esc(m.assunto || '')}"></div>
-      <div class="campo"><label for="m-texto">Texto *</label><textarea id="m-texto" style="min-height:180px">${esc(m.texto || '')}</textarea></div>
-      <div class="linha"><button class="btn pri" type="submit">Salvar</button>${m.id ? '<button class="btn perigo" type="button" id="m-apagar">Apagar</button>' : ''}<button class="btn" type="button" data-fechar>Desistir</button></div></form>`;
-    const j = janela(m.id ? 'Editar modelo' : 'Novo modelo', html, { largura: 640 });
+      <div class="campo" id="m-assunto-c"><label for="m-assunto">Assunto (e-mail)</label><input type="text" id="m-assunto" value="${esc(m.assunto || '')}"></div>
+      <div class="campo"><label for="m-texto">Texto *</label><textarea id="m-texto" style="min-height:${m.canal === 'ligacao' ? 340 : 180}px">${esc(m.texto || '')}</textarea></div>
+      ${m.padrao ? '<p class="peq apagado">Este é um roteiro padrão da plataforma. Ao salvar, ele passa a ser o seu, do jeito que você deixar.</p>' : ''}
+      <div class="linha"><button class="btn pri" type="submit">Salvar</button>${m.id && !m.padrao ? '<button class="btn perigo" type="button" id="m-apagar">Apagar</button>' : ''}<button class="btn" type="button" data-fechar>Desistir</button></div></form>`;
+    const j = janela(m.id ? (m.canal === 'ligacao' ? 'Editar roteiro' : 'Editar modelo') : (m.canal === 'ligacao' ? 'Novo roteiro de ligação' : 'Novo modelo'), html, { largura: 720 });
     const f = j.corpo.querySelector('#f-m');
+    const mostrarAssunto = () => { f.querySelector('#m-assunto-c').hidden = f.querySelector('#m-canal').value !== 'email'; };
+    f.querySelector('#m-canal').addEventListener('input', mostrarAssunto); mostrarAssunto();
     f.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      const corpo = { nome: f.querySelector('#m-nome').value.trim(), canal: f.querySelector('#m-canal').value, etapa: f.querySelector('#m-etapa').value || null, assunto: f.querySelector('#m-assunto').value.trim() || null, texto: f.querySelector('#m-texto').value.trim() };
+      const canal = f.querySelector('#m-canal').value;
+      const corpo = { nome: f.querySelector('#m-nome').value.trim(), canal, publico: f.querySelector('#m-publico').value, etapa: f.querySelector('#m-etapa').value || null,
+        assunto: canal === 'email' ? (f.querySelector('#m-assunto').value.trim() || null) : null, texto: f.querySelector('#m-texto').value.trim() };
       if (!corpo.nome || !corpo.texto) { avisar('Preencha nome e texto.', true); return; }
-      const r = m.id ? await sb.from('modelos_mensagem').update(corpo).eq('id', m.id) : await sb.from('modelos_mensagem').insert({ ...corpo, ordem: ms.length + 1 });
-      if (r.error) { avisar(explicarErro(r.error), true); return; }
-      avisar('Modelo salvo.'); j.fechar(); recarregar();
+      if (await salvarModelo(m.id, corpo, m.ordem || ms.length + 1)) { avisar('Salvo.'); j.fechar(); recarregar(); }
     });
     f.querySelector('#m-apagar')?.addEventListener('click', async () => { if (!window.confirm('Apagar este modelo?')) return; await sb.from('modelos_mensagem').delete().eq('id', m.id); j.fechar(); recarregar(); });
   };
   el.addEventListener('click', (ev) => {
-    const n = ev.target.closest('[data-novo]'); if (n) { form({ canal: n.dataset.novo }); return; }
+    const n = ev.target.closest('[data-novo]'); if (n) { form({ canal: n.dataset.novo, publico: 'geral' }); return; }
     const e = ev.target.closest('[data-editar]'); if (e) form(ms.find((m) => m.id === e.dataset.editar));
   });
 }

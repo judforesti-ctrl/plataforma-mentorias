@@ -272,6 +272,40 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   usa a mesma leitura (fonte 'importacao', sem IA de novo). Em Importar proposta (Turmas): aviso no alto com o atalho e, na revisão,
   "Não criar turma agora: só guardar no pipeline" (`soNoPipeline`: acha a proposta que a importação pôs em Vendas e pergunta se já foi
   enviada → enviada + retorno, ou fica pronta para enviar).
+- VENDAS PROFISSIONAL, 2ª PARTE (2026-11-27, script 85; pedido da Juliana). DECISÃO DELA: o login/perfil da pessoa de vendas NÃO
+  foi criado: "quando eu contratar, eu venho e falo para você". Por enquanto vendem as sócias e a Cintia (administração).
+  MOTIVO DA PERDA OBRIGATÓRIO: gatilho `oportunidades_exigir_motivo` (função exigir_motivo_perda: virar 'perdido' sem motivo_perda =
+  erro 23514; as perdidas antigas continuam). Motivos (MOTIVOS em vendas.js): preco, momento, concorrente, interno, escopo, decisor,
+  sem_resposta, cancelado, sem_perfil, outro (outro exige texto). Janela de perdida e Editar da oportunidade pedem o motivo
+  (`camposMotivo`/`lerMotivo`). `gravarOportunidade` grava; se o banco ainda recusar o motivo novo (check antigo), grava 'outro' com
+  "<nome do motivo>: <texto>" e `motivoDe`/`textoPerda` leem de volta. "Tirar da lista" do Meu dia = sem_perfil.
+  CONVERSÃO (Vendas › Relatórios abre em "Conversão de vendas", `#/vendas/relatorios/conversao`; o antigo virou "Pipeline e
+  resultados" `/geral`; botão também em Relatórios do menu): `telas/vendas-conversao.js` + contas puras em
+  `public/assets/conversao-regras.js` (testadas no Node: /home/claude/teste-vendas/scripts/conversao.mjs). Alcance de cada oportunidade
+  = maior entre etapa atual, etapas do histórico ("A → B"), registros (ligação/e-mail/WhatsApp = conversa, reunião, apresentação,
+  proposta) e propostas enviadas. Período: decididas pela data de fechar/perder; abertas pela criação. Conversão = fechadas ÷
+  (fechadas + perdidas com conversa); tirada da lista sem conversa só entra nos motivos. Cartões, funil, por que perdemos, em que etapa
+  perdemos, por serviço/origem/responsável, mês a mês, e "Completar os motivos" (`janelaCompletarMotivos`, também no botão "Escolher o
+  motivo" da oportunidade perdida sem motivo). As 26 propostas perdidas importadas pela Cintia em 27/11 ("Não aprovada (planilha de
+  controle de propostas 2026)") estão sem motivo: ela completa por ali.
+  MODELOS E ROTEIROS: `modelos_mensagem.publico` (geral, inativo, prospeccao, retorno) e canal 'ligacao' (roteiro). `telas/vendas-roteiros.js`:
+  `publicoDe(o)` (proposta/negociação = retorno; lista Clientes inativos = inativo; A prospectar = prospecção), e-mail e WhatsApp já
+  abrem com o modelo indicado (grupo "Indicados para este contato"), botão "📋 Roteiro" no Meu dia e "📋 Roteiro da ligação" na
+  oportunidade (`janelaRoteiro`, com "Registrar como foi a ligação"). Gravados: e-mail e WhatsApp para inativo, cooperativa e retorno
+  de proposta. Os 3 roteiros de ligação ficam em ROTEIROS_PADRAO (código) até o banco aceitar o canal 'ligacao'; aba Modelos mostra o
+  bloco "Roteiros de ligação" e permite criar e mudar modelos (Para quem, Tipo).
+  METAS DO MÊS (aba nova `#/vendas/metas[/AAAA-MM]`, `telas/vendas-metas.js`, tabela `vendas_metas_pessoa` (mes, pessoa = perfil ou
+  'vendedor1', meta, comissao_pct; só admin)): sócias, Cintia, quem fechou no mês e a linha "Vendedor 1 (a contratar)" (só meta e %
+  guardados; quando houver login, passar para o perfil dela). Fechado pelo responsável da oportunidade; comissão = % × fechado no mês;
+  propostas enviadas (enviada_em no mês, responsável da oportunidade); reuniões e contatos pelo `por` do histórico; conversão do mês;
+  pipeline em aberto; "Copiar as metas do mês anterior"; meta da Mentorei (metas_vendas) no mesmo lugar; últimos 6 meses.
+  FUNIL "Clientes inativos: voltar a conversar" (id ac6fcab2-52ad-4804-9112-a3e50020a3c3, publico clientes, ter a qui, 9h a 12h)
+  criado PARADO com 4 e-mails (dias 0, 4, 5, 7) e 40 contatos de 40 das 59 empresas da lista (as outras 19 não têm e-mail). Ela
+  revisa em Vendas › Funis de e-mail e liga.
+  FALTA (o conector pediu confirmação para trocar as regras do banco e ninguém respondeu em 27/11): rodar a parte 1 do script 85 (trocar
+  oportunidades_motivo_perda_check pelos 10 motivos) e a parte 2 (modelos_mensagem_canal_check com 'ligacao' + inserir os 3 roteiros).
+  O resto do 85 já foi rodado (gatilho, coluna publico, vendas_metas_pessoa, modelos de e-mail e WhatsApp, funil). Testes das telas:
+  /home/claude/teste-vendas/scripts/tela2.mjs (Chromium sem janela, web/teste.html com __CHECAR que imita o banco antigo).
 - Propostas geradas pela IA (2026-10-08, script 20, `telas/proposta.js`, rota `#/vendas/proposta/<id>`): na ficha da oportunidade,
   "✨ Gerar com a IA" → cola o pedido (briefing) → `/api/proposta-gerar` (background; Claude com json_schema) escreve o conteúdo
   nos moldes do PowerPoint da Mentorei e monta o .pptx → status gerando → rascunho (tela revisa/edita, pede ajustes à IA,
@@ -1546,11 +1580,14 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   e-mail + PDF por e-mail (não feito).
 - NOTAS FISCAIS DOS CLIENTES: importadas em 27/11/2026 pelo Claude (537 notas, só o essencial; ver "MEU DIA DO VENDEDOR"). Opcional:
   importar a mesma planilha pelo botão "Importar notas fiscais" para completar descrições e impostos de todas as notas.
-  ACERTOS QUE FICARAM ESPERANDO A JULIANA (27/11: o conector pediu confirmação de um delete e a pergunta ficou sem resposta):
-  (1) "ADS P08 Comercio de Roupas e Artigos Esportivos" (criada pela importação, 5 notas, CNPJ 28.782.591/0001-15) é o franqueado
-  que paga a Adidas / Hope: passar as notas para "Adidas / Hope", copiar CNPJ/razão e apagar o cadastro vazio; (2) a oportunidade de
-  A prospectar de "Cresol Grandes Lagos PR/SP" (lista do BC, mesmo CNPJ do cliente "Cresol Grandes Lagos") → lista 'Cadastro repetido';
-  (3) nomes mais fáceis para clientes antigos criados pela importação (Ocepar, Funpar, Funcamp, Sebrae/SC, Sicoob Unirondônia...).
+  ACERTOS FEITOS em 27/11 (ela aprovou): notas do franqueado "ADS P08" passaram para "Adidas / Hope" (com CNPJ 28.782.591/0001-15,
+  razão e endereço) e o cadastro vazio foi apagado; A prospectar de "Cresol Grandes Lagos PR/SP" → lista 'Cadastro repetido'; 20
+  clientes antigos com nome mais fácil (Ocepar, Funpar, Funcamp, Sebrae/SC, Sicoob Unirondônia, StartSe, Cresol Instituto...).
+  CADASTROS QUE PARECEM REPETIDOS (27/11, mostrados a ela; nada mexido): "Sicoob Centro Norte" (sem CNPJ, contatos Eduardo e Denise,
+  criado em 27/11) = provavelmente "Cooperativa de Crédito de Livre Admissão do Centro Norte Brasileiro"; "Sicoob Prudente" (André);
+  "Sicoob União" e "Sicredi Tradição" (vazios); "Sicredi (cooperativa não informada)" (Beth, Simony); "Cresol/Sicoob (cooperativa
+  não informada)" e "Cliente não informado" (propostas perdidas importadas pela Cintia); "Mais Delivery" × "Box Delivery";
+  produtores de Holambra com CNPJ próprio ("Gradus ... Kortstee e Outros", "Jean Filipe Kortstee Ferreira") × Isidorus Flores.
   Quem vê o quê: ela conferir quem é administração com
   `select nome, email, papel, tambem_mentor from perfis where papel = 'admin' and ativo order by nome;` (devem ser só Cintia,
   Juliana, Viviane e Cláudia).
