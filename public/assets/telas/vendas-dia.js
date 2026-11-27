@@ -8,7 +8,7 @@
 // (rpc atualizar_clientes_inativos) uma vez por dia ao abrir esta tela, além das 8h (vendas-lembrete).
 import { sb, esc, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';
 import { janela, primeiroNome } from './agenda-dados.js';
-import { NOME_ETAPA, noFunil, dinheiro, norm, limparFone, lerTudo, janelaEmail, janelaWhats, linkWhats, situacaoAuto, carregar, gravarOportunidade } from './vendas.js';
+import { NOME_ETAPA, noFunil, dinheiro, norm, limparFone, lerTudo, janelaEmail, janelaWhats, linkWhats, situacaoAuto, carregar, gravarOportunidade, quandoConversa } from './vendas.js';
 import { janelaRoteiro } from './vendas-roteiros.js';
 
 export const LISTA_INATIVOS = 'Clientes inativos';
@@ -180,6 +180,7 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
     const e = o.empresa || empresas.get(o.empresa_id) || {};
     const cs = contatosDe(o.empresa_id);
     const ult = dia.ultimaConversa(o);
+    const conv = !ult && d.conversas ? d.conversas.get(o.empresa_id) : null;   // conversa registrada direto na empresa (histórico)
     const fone = e.telefone ? `📞 <a href="tel:${esc(limparFone(e.telefone))}">${esc(e.telefone)}</a>` : '';
     const zap = cs.find((c) => limparFone(c.whatsapp).length >= 10);
     const pessoas = cs.slice(0, 3).map((c) => `${esc(c.nome)}${c.cargo ? ` <span class="apagado">(${esc(c.cargo)})</span>` : ''}${c.whatsapp ? ` · <a href="${linkWhats(c.whatsapp, '')}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a>` : ''}`).join(' · ');
@@ -199,7 +200,8 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
         ${!est.pessoa && (o.proximo_contato_por || o.responsavel_id) ? `<span class="peq apagado">· ${esc(primeiroNome(nomeP(o.proximo_contato_por || o.responsavel_id)))}</span>` : ''}</div>
       ${contexto}
       ${fone || e.email || pessoas ? `<div class="peq mt">${[fone, e.email ? `✉ ${esc(e.email)}` : '', pessoas ? `👤 ${pessoas}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
-      ${ult ? `<div class="peq apagado mt">Último registro (${dataBR(ult.quando)}): ${esc(String(ult.texto || '').replace(/\s+/g, ' ').slice(0, 160))}</div>` : ''}
+      ${ult ? `<div class="peq apagado mt">Último registro (${dataBR(ult.quando)}): ${esc(String(ult.texto || '').replace(/\s+/g, ' ').slice(0, 160))}</div>`
+        : conv ? `<div class="peq apagado mt">💬 Última conversa registrada (${quandoConversa(conv.quando)}): ${esc(String(conv.texto || '').replace(/\s*\(planilha de controle\)\s*$/, '').replace(/\s+/g, ' ').slice(0, 160))}</div>` : ''}
       ${feito && o.proximo_contato_em && diaDe(o.proximo_contato_em) <= hoje && tipo === 'pipeline' ? '<div class="peq kb-atraso mt">⚠ Falta marcar o próximo passo.</div>' : ''}
       <div class="linha vd-acoes">
         <button class="btn peq" type="button" data-acao="roteiro" data-op="${o.id}" title="O que falar na ligação, com o nome da empresa e do contato">📋 Roteiro</button>

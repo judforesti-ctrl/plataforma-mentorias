@@ -59,6 +59,18 @@ export async function gravarOportunidade(id, corpo) {
 const ORIGENS = ['Indicação', 'LinkedIn', 'Instagram', 'Evento', 'Radar da Liderança', 'Cliente antigo', 'Site', 'Lista de prospecção', 'Outro'];
 const TIPOS_INTERACAO = { email: 'E-mail', whatsapp: 'WhatsApp', reuniao: 'Reunião marcada', apresentacao: 'Apresentação feita', ligacao: 'Ligação', nota: 'Anotação', proposta: 'Proposta', etapa: 'Etapa', sistema: 'Sistema' };
 const ICONE = { email: '✉', whatsapp: '💬', reuniao: '📅', apresentacao: '🎯', ligacao: '📞', nota: '📝', proposta: '📄', etapa: '➜', sistema: '⚙' };
+// registro trazido de planilha só tem o dia (gravado à meia-noite em UTC): mostra o dia certo, sem hora
+const soDia = (d) => !d.getUTCHours() && !d.getUTCMinutes() && !d.getUTCSeconds();
+export function quandoConversa(q) {
+  const d = new Date(q);
+  if (Number.isNaN(d.getTime())) return '';
+  return soDia(d) ? d.toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : dataHoraBR(q);
+}
+export function diaConversa(q) {
+  const d = new Date(q);
+  if (Number.isNaN(d.getTime())) return '';
+  return soDia(d) ? d.toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : dataBR(q);
+}
 const ABAS = [['hoje', 'Meu dia'], ['pipeline', 'Pipeline'], ['metas', 'Metas do mês'], ['prospeccao', 'Prospecção'], ['clientes', 'Clientes'], ['pessoa-fisica', 'Pessoa física'], ['funis', 'Funis de e-mail'], ['relatorios', 'Relatórios'], ['modelos', 'Modelos de mensagem']];
 // empresas(*): os campos do script 23 (sistema, central, telefone, e-mail, situação) vêm junto quando existem
 const SEL_OP = '*, empresa:empresas(*), contato:contatos(id, nome, email, whatsapp), responsavel:perfis!oportunidades_responsavel_id_fkey(id, nome, foto_url)';
@@ -143,6 +155,11 @@ export async function carregar() {
     sb.from('empresas').select('sistema').limit(1),
   ]);
   if (con.error && faltaScript(con.error)) return { falta: true };
+  // conversas registradas direto na empresa, sem oportunidade (histórico de reuniões da planilha da equipe, 27/11/2026,
+  // e o "+ Registrar conversa" da ficha): a mais recente de cada empresa entra em "Último contato" e no Meu dia
+  const conv = await lerTudo(() => sb.from('interacoes').select('empresa_id, tipo, texto, quando').is('oportunidade_id', null).not('tipo', 'in', '(sistema,etapa)').order('quando', { ascending: false }));
+  const conversas = new Map();
+  for (const i of (conv.error ? [] : conv.data || [])) if (i.empresa_id && (!conversas.has(i.empresa_id) || i.quando > conversas.get(i.empresa_id).quando)) conversas.set(i.empresa_id, i);
   for (const r of [emp, con, ops, eq]) if (r.error) throw r.error;
   await juntarNotas([...(emp.data || []), ...(ops.data || []).map((o) => o.empresa)]);
   // situação automática calculada no banco (script 84); sem ele, a tela calcula (situacaoAuto)
@@ -155,7 +172,7 @@ export async function carregar() {
     }
   }
   return { falta: false, falta23: !!(s23.error && faltaScript(s23.error)), empresas: emp.data || [], contatos: con.data || [], oportunidades: ops.data || [], equipe: eq.data || [],
-    programas: prog.data || [], turmas: turm.data || [] };
+    programas: prog.data || [], turmas: turm.data || [], conversas };
 }
 const AVISO_SCRIPT = `<div class="aviso erro">Para o pipeline de vendas funcionar, falta rodar o script <b>19-vendas.sql</b> no Supabase (SQL Editor → New query → colar → Run).</div>`;
 
@@ -447,12 +464,16 @@ async function paginaOportunidade(ctx, el, id) {
   const [op, d] = await Promise.all([sb.from('oportunidades').select(SEL_OP).eq('id', id).single(), carregar()]);
   if (op.error) { el.innerHTML = `<div class="aviso erro">${esc(explicarErro(op.error))}</div>`; return; }
   const o = op.data;
-  const [props, hist, prog, turm] = await Promise.all([
+  const [props, hist, prog, turm, histEmp] = await Promise.all([
     sb.from('propostas').select('*').eq('oportunidade_id', id).order('versao', { ascending: false }),
     sb.from('interacoes').select('*, por_perfil:perfis!interacoes_por_fkey(nome)').eq('oportunidade_id', id).order('quando', { ascending: false }),
     sb.from('programas').select('id, nome, status').eq('empresa_id', o.empresa_id),
     sb.from('turmas').select('id, nome, status').eq('empresa_id', o.empresa_id),
+    sb.from('interacoes').select('*, por_perfil:perfis!interacoes_por_fkey(nome)').eq('empresa_id', o.empresa_id).is('oportunidade_id', null).order('quando', { ascending: false }),
   ]);
+  if (!histEmp.error && (histEmp.data || []).length) {
+    hist.data = [...(hist.data || []), ...histEmp.data.map((h) => ({ ...h, daEmpresa: true }))].sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+  }
   const contatos = d.contatos.filter((c) => c.empresa_id === o.empresa_id && c.ativo !== false);
   const recarregar = () => ctx.irPara(`#/vendas/oportunidade/${id}`);
   const nomeDe = (pid) => (d.equipe.find((p) => p.id === pid) || {}).nome || '';
@@ -493,7 +514,7 @@ async function paginaOportunidade(ctx, el, id) {
             ${p.arquivo ? `<span class="peq apagado">${esc(p.arquivo)}</span>` : ''}${p.resumo ? `<p class="peq mt" style="white-space:pre-wrap">${esc(p.resumo)}</p>` : ''}</div>`).join('') : '<p class="apagado">Nenhuma proposta ainda. Clique em <b>Gerar com a IA</b> e cole o pedido: a proposta sai nos moldes do PowerPoint da Mentorei.</p>'}</div></div>
         ${o.observacoes ? `<div class="cartao"><h3>Observações</h3><p class="peq mt" style="white-space:pre-wrap">${esc(o.observacoes)}</p></div>` : ''}
         <div class="cartao"><h3>Histórico</h3><div class="hist mt">${(hist.data || []).length ? hist.data.map((h) => `<div class="hist-item"><span class="hist-icone">${ICONE[h.tipo] || '•'}</span>
-          <div><div class="peq apagado">${dataHoraBR(h.quando)} · ${TIPOS_INTERACAO[h.tipo] || h.tipo}${h.por_perfil ? ` · ${esc(primeiroNome(h.por_perfil.nome))}` : ''}</div><div style="white-space:pre-wrap">${esc(h.texto || '')}</div></div></div>`).join('') : '<p class="apagado">Nada registrado ainda.</p>'}</div></div>
+          <div><div class="peq apagado">${quandoConversa(h.quando)} · ${TIPOS_INTERACAO[h.tipo] || h.tipo}${h.por_perfil ? ` · ${esc(primeiroNome(h.por_perfil.nome))}` : ''}${h.daEmpresa ? ' · <span class="selo neutro">conversa com a empresa</span>' : ''}</div><div style="white-space:pre-wrap">${esc(h.texto || '')}</div></div></div>`).join('') : '<p class="apagado">Nada registrado ainda.</p>'}</div></div>
       </div>
     </div>`;
 
@@ -700,16 +721,51 @@ export function janelaRegistrar(ctx, o, contatos, aoSalvar, tipoInicial = 'ligac
   });
 }
 
+// Registrar uma conversa na ficha da empresa: liga a uma oportunidade em aberto (o funil anda sozinho) ou fica só no histórico.
+function janelaConversaEmpresa(ctx, e, contatos, abertas, aoSalvar) {
+  const ordem = (o) => ETAPAS.findIndex(([k]) => k === o.etapa);
+  const ops = [...abertas].sort((a, b) => ordem(b) - ordem(a));
+  const html = `<form id="f-ce" class="grade" style="gap:12px" novalidate>
+    <div class="grade g3" style="gap:10px"><div class="campo"><label for="ce-tipo">O que foi</label><select id="ce-tipo">${OPCOES_REGISTRO.map(([k, n]) => `<option value="${k}"${k === 'reuniao' ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="campo"><label for="ce-com">Com quem</label><select id="ce-com"><option value="">—</option>${contatos.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
+      <div class="campo"><label for="ce-quando">Quando</label><input type="datetime-local" id="ce-quando" value="${isoParaLocal(new Date().toISOString())}"></div></div>
+    <div class="campo"><label for="ce-op">Em qual oportunidade</label><select id="ce-op" data-busca="nao"><option value="">Só no histórico da empresa</option>${ops.map((o, i) => `<option value="${o.id}"${i === 0 ? ' selected' : ''}>${esc(o.titulo)} · ${NOME_ETAPA[o.etapa]}</option>`).join('')}</select>
+      <small>Ligada a uma oportunidade, a conversa faz o funil andar (ligação, e-mail ou WhatsApp → Primeiro contato; reunião → Reunião marcada).</small></div>
+    <div class="campo"><label for="ce-texto">O que conversaram *</label><textarea id="ce-texto" placeholder="Resumo da conversa, o que o cliente pediu, próximos passos"></textarea></div>
+    <div class="linha"><button class="btn pri" type="submit">Registrar</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`;
+  const j = janela(`Registrar conversa · ${e.nome}`, html, { largura: 620 });
+  j.corpo.querySelector('#f-ce').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = ev.currentTarget, texto = f.querySelector('#ce-texto').value.trim();
+    if (!texto) { avisar('Escreva o que conversaram.', true); return; }
+    const corpo = { empresa_id: e.id, oportunidade_id: f.querySelector('#ce-op').value || null, contato_id: f.querySelector('#ce-com').value || null,
+      tipo: f.querySelector('#ce-tipo').value, texto, quando: localParaISO(f.querySelector('#ce-quando').value) || new Date().toISOString() };
+    let { error } = await sb.from('interacoes').insert(corpo);
+    if (error && /empresa_id/.test(error.message || '') && corpo.oportunidade_id) ({ error } = await sb.from('interacoes').insert({ ...corpo, empresa_id: undefined }));
+    if (error) { avisar(explicarErro(error), true); return; }
+    avisar('Conversa registrada.'); j.fechar(); if (aoSalvar) aoSalvar();
+  });
+}
+
 // ---------- empresa (ficha do cliente) ----------
 async function paginaEmpresa(ctx, el, id) {
-  const [emp, d, prog, turm] = await Promise.all([sb.from('empresas').select('*').eq('id', id).single(), carregar(),
-    sb.from('programas').select('id, nome, status, inicio, fim_previsto').eq('empresa_id', id), sb.from('turmas').select('id, nome, status, inicio, fim_previsto').eq('empresa_id', id)]);
+  const SEL_H = '*, por_perfil:perfis!interacoes_por_fkey(nome)';
+  const [emp, d, prog, turm, hEmp] = await Promise.all([sb.from('empresas').select('*').eq('id', id).single(), carregar(),
+    sb.from('programas').select('id, nome, status, inicio, fim_previsto').eq('empresa_id', id), sb.from('turmas').select('id, nome, status, inicio, fim_previsto').eq('empresa_id', id),
+    sb.from('interacoes').select(SEL_H).eq('empresa_id', id).order('quando', { ascending: false })]);
   if (emp.error) { el.innerHTML = `<div class="aviso erro">${esc(explicarErro(emp.error))}</div>`; return; }
   const e = emp.data;
   const daLista = d.empresas.find((x) => x.id === id);                            // o resumo das notas já veio junto (script 62)
   if (daLista) for (const k of ['qtd_notas', 'total_notas', 'primeira_nota_em', 'ultima_nota_em']) if (k in daLista) e[k] = daLista[k];
   const contatos = d.contatos.filter((c) => c.empresa_id === id && c.ativo !== false);
   const ops = d.oportunidades.filter((o) => o.empresa_id === id);
+  // conversas com a empresa: as registradas direto nela + as das oportunidades (sem as mudanças automáticas)
+  const hOps = ops.length ? await sb.from('interacoes').select(SEL_H).in('oportunidade_id', ops.map((o) => o.id)).order('quando', { ascending: false }) : { data: [] };
+  const vistos = new Set();
+  const conversas = [...(hEmp.error ? [] : hEmp.data || []), ...(hOps.error ? [] : hOps.data || [])]
+    .filter((h) => !vistos.has(h.id) && vistos.add(h.id) && h.tipo !== 'sistema' && h.tipo !== 'etapa')
+    .sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+  const nomeContato = (cid) => (cid && (d.contatos.find((c) => c.id === cid) || {}).nome) || '';
   const recarregar = () => ctx.irPara(`#/vendas/empresa/${id}`);
   const com23 = 'sistema' in e;                                                     // campos do script 23 já existem
   const auto = situacaoAuto(id, d);
@@ -752,8 +808,19 @@ async function paginaEmpresa(ctx, el, id) {
         <div class="cartao"><h3>Oportunidades</h3><div class="lista mt">${ops.length ? ops.map((o) => `<a class="item" href="#/vendas/oportunidade/${o.id}" style="grid-template-columns:1fr auto"><span><span class="nome">${esc(o.titulo)}</span><br><span class="info">${SERVICOS[o.servico] || ''} · ${dinheiro(o.valor)} · ${NOME_ETAPA[o.etapa]}${o.responsavel ? ` · ${esc(primeiroNome(o.responsavel.nome))}` : ''}</span></span>${seloTemp(o) || `<span class="selo ${o.etapa === 'fechado' ? '' : 'erro'}">${NOME_ETAPA[o.etapa]}</span>`}</a>`).join('') : '<p class="apagado">Nenhuma oportunidade ainda.</p>'}</div></div>
         <div class="cartao"><h3>Programas e turmas na plataforma</h3><div class="lista mt">${[...(prog.data || []).map((p) => `<a class="item" href="#/painel/programa/${p.id}" style="grid-template-columns:1fr auto"><span><span class="nome">${esc(p.nome)}</span><br><span class="info">Mentoria individual · ${dataBR(p.inicio)} a ${dataBR(p.fim_previsto)}</span></span><span class="selo neutro">${esc(p.status)}</span></a>`),
           ...(turm.data || []).map((t) => `<a class="item" href="#/turma/${t.id}" style="grid-template-columns:1fr auto"><span><span class="nome">${esc(t.nome)}</span><br><span class="info">Turma · ${dataBR(t.inicio)} a ${dataBR(t.fim_previsto)}</span></span><span class="selo neutro">${esc(t.status)}</span></a>`)].join('') || '<p class="apagado">Nenhum programa nem turma na plataforma.</p>'}</div></div>
+        <div class="cartao"><div class="linha"><h3 style="flex:1">Conversas com a empresa</h3><button class="btn peq pri" type="button" id="nova-conversa">+ Registrar conversa</button></div>
+          ${conversas.length ? `<p class="peq apagado">${conversas.length} ${conversas.length === 1 ? 'registro' : 'registros'} · última em ${quandoConversa(conversas[0].quando)}</p>` : ''}
+          <div class="hist mt" id="conversas">${conversas.length ? conversas.map((h, i) => {
+            const op = h.oportunidade_id ? ops.find((o) => o.id === h.oportunidade_id) : null;
+            return `<div class="hist-item"${i >= 12 ? ' data-mais hidden' : ''}><span class="hist-icone">${ICONE[h.tipo] || '•'}</span><div>
+              <div class="peq apagado">${quandoConversa(h.quando)} · ${h.tipo === 'reuniao' ? 'Reunião' : TIPOS_INTERACAO[h.tipo] || h.tipo}${nomeContato(h.contato_id) ? ` · com ${esc(nomeContato(h.contato_id))}` : ''}${h.por_perfil ? ` · ${esc(primeiroNome(h.por_perfil.nome))}` : ''}${op ? ` · <a href="#/vendas/oportunidade/${op.id}">${esc(op.titulo)}</a>` : ''}</div>
+              <div style="white-space:pre-wrap">${esc(String(h.texto || '').replace(/\s*\(planilha de controle\)\s*$/, ''))}</div></div></div>`;
+          }).join('') : '<p class="apagado">Nenhuma conversa registrada ainda.</p>'}</div>
+          ${conversas.length > 12 ? `<button class="btn peq mt" type="button" id="ver-conversas">Ver todas (${conversas.length})</button>` : ''}</div>
         ${e.qtd_notas ? '<div class="cartao" id="notas-fiscais"><p class="apagado">Carregando as notas fiscais…</p></div>' : ''}
       </div></div>`;
+  el.querySelector('#ver-conversas')?.addEventListener('click', (ev) => { el.querySelectorAll('#conversas [data-mais]').forEach((x) => { x.hidden = false; }); ev.currentTarget.remove(); });
+  el.querySelector('#nova-conversa').addEventListener('click', () => janelaConversaEmpresa(ctx, e, contatos, ops.filter(aberta), recarregar));
   if (e.qtd_notas) import('./notas-fiscais.js').then(({ cartaoNotas }) => cartaoNotas(el.querySelector('#notas-fiscais'), id));
   el.querySelector('#f-emp').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -806,13 +873,14 @@ function abaClientes(ctx, el, d, recarregar) {
       const ab = ops.filter(aberta), fe = ops.filter((o) => o.etapa === 'fechado');
       // etapa mais adiantada entre as abertas
       const etapa = ab.map((o) => o.etapa).sort((a, b) => ETAPAS.findIndex(([k]) => k === b) - ETAPAS.findIndex(([k]) => k === a))[0];
-      const ult = ops.filter(noFunil).concat(fe).map((o) => o.ultima_interacao_em).filter(Boolean).sort().pop();
+      const conv = d.conversas && d.conversas.get(e.id);
+      const ult = ops.filter(noFunil).concat(fe).map((o) => o.ultima_interacao_em).concat(conv ? [conv.quando] : []).filter(Boolean).sort().pop();
       return `<tr class="clicavel" data-ir="#/vendas/empresa/${e.id}"><td><b>${esc(e.nome)}</b></td><td>${seloSituacao(sit.get(e.id))}</td>
         <td class="peq">${[e.sistema || e.tipo, [e.cidade, e.uf].filter(Boolean).join('/')].filter(Boolean).map(esc).join(' · ') || '—'}</td>
         <td class="peq">${cs.map((c) => esc(c.nome)).join(', ') || '—'}</td>
         <td class="peq">${etapa ? `${NOME_ETAPA[etapa]}${ab.some(noFunil) ? ` · ${dinheiro(ab.filter(noFunil).reduce((a, o) => a + Number(o.valor || 0), 0))}` : ''}` : '—'}</td>
         <td>${fe.length ? `${fe.length} · ${dinheiro(fe.reduce((a, o) => a + Number(o.valor || 0), 0))}` : '—'}</td>
-        <td class="peq">${e.qtd_notas ? `${dinheiro(e.total_notas)}<div class="apagado">${e.qtd_notas} · última ${dataBR(e.ultima_nota_em)}</div>` : '—'}</td><td class="peq">${ult ? `${dataBR(ult)}${diasDesde(ult) > 90 ? ' ❄' : ''}` : '—'}</td></tr>`;
+        <td class="peq">${e.qtd_notas ? `${dinheiro(e.total_notas)}<div class="apagado">${e.qtd_notas} · última ${dataBR(e.ultima_nota_em)}</div>` : '—'}</td><td class="peq">${ult ? `${diaConversa(ult)}${diasDesde(ult) > 90 ? ' ❄' : ''}` : '—'}</td></tr>`;
     });
     el.querySelector('tbody').innerHTML = linhas.join('') || `<tr><td colspan="8" class="apagado">Nenhuma empresa${t ? ' com esse nome' : ''}.</td></tr>`;
     el.querySelector('#c-mais').innerHTML = filtradas.length > estC.limite ? `<span class="peq apagado">Mostrando ${estC.limite} de ${filtradas.length}.</span><button class="btn peq" type="button" id="c-mais-btn">Mostrar mais</button>` : '';

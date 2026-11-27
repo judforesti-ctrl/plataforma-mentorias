@@ -306,6 +306,23 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   oportunidades_motivo_perda_check pelos 10 motivos) e a parte 2 (modelos_mensagem_canal_check com 'ligacao' + inserir os 3 roteiros).
   O resto do 85 já foi rodado (gatilho, coluna publico, vendas_metas_pessoa, modelos de e-mail e WhatsApp, funil). Testes das telas:
   /home/claude/teste-vendas/scripts/tela2.mjs (Chromium sem janela, web/teste.html com __CHECAR que imita o banco antigo).
+- HISTÓRICO DE CONVERSAS DA EMPRESA (2026-11-27). Outra conversa (migração `84_historico_do_cliente`, 13:56 UTC) criou
+  `interacoes.empresa_id` (oportunidade_id passou a aceitar vazio) e importou a planilha da equipe "Reuniões e Propostas Não aprovadas
+  2026" (abas Nov/2025 a Nov/2026 + Propostas Não Aprovadas): empresas e contatos novos, 26 propostas perdidas e ~122 conversas SEM
+  oportunidade, com `por` vazio (não contam nas Metas de ninguém) e o texto terminando em "(planilha de controle)", gravadas à
+  meia-noite UTC (só o dia: `quandoConversa`/`diaConversa` em vendas.js mostram o dia certo, sem hora). As telas passaram a mostrar:
+  ficha da empresa → cartão "Conversas com a empresa" (as da empresa + as das oportunidades, sem sistema/etapa; 12 e "Ver todas";
+  "+ Registrar conversa" = `janelaConversaEmpresa`: tipo, com quem, quando, em qual oportunidade aberta (a mais adiantada já vem
+  escolhida; ligada a ela o funil anda) ou "Só no histórico da empresa"); histórico da oportunidade inclui as da empresa (selo
+  "conversa com a empresa"); Clientes → "Último contato" e Meu dia ("💬 Última conversa registrada") usam `d.conversas` (carregar()).
+  ACERTOS DE 27/11 (pedido dela): Eduardo e Denise e as 3 reuniões deles foram para o Centro BR, que passou a se chamar "Sicoob Centro
+  Norte Brasileiro (Centro BR)" (razão social guardada); André e a apresentação para a Sicoob Paulista; Beth = dona da Isidorus Flores
+  (contato + reunião "Jornada GN"); Simone (Simony) = dona do Joost Kalanchoe (empresa nova; reuniões de 04/12/2025 e 14/10/2026);
+  Mais Delivery (empresa da mentorada Marcia) e Box Delivery (cliente antigo) são DIFERENTES (anotado nas duas); os produtores de
+  Holambra ("Gradus ... Kortstee e Outros", "Jean Filipe Kortstee Ferreira" etc.) têm cada um a sua empresa: não juntar.
+  FALTA (o conector pediu confirmação e ninguém respondeu): apagar os cadastros vazios "Sicoob Centro Norte" (27f4bfb7…) e
+  "Sicoob Prudente" (0242027c…); e ela pediu "junta Sicoob União em um só": perguntar em QUAL das cooperativas (União Central,
+  União Centro-Oeste, União Sudeste, União dos Vales) entra o cadastro vazio "Sicoob União" (6a98f366…, 1 apresentação de 18/11/2025).
 - Propostas geradas pela IA (2026-10-08, script 20, `telas/proposta.js`, rota `#/vendas/proposta/<id>`): na ficha da oportunidade,
   "✨ Gerar com a IA" → cola o pedido (briefing) → `/api/proposta-gerar` (background; Claude com json_schema) escreve o conteúdo
   nos moldes do PowerPoint da Mentorei e monta o .pptx → status gerando → rascunho (tela revisa/edita, pede ajustes à IA,
@@ -1583,7 +1600,7 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   ACERTOS FEITOS em 27/11 (ela aprovou): notas do franqueado "ADS P08" passaram para "Adidas / Hope" (com CNPJ 28.782.591/0001-15,
   razão e endereço) e o cadastro vazio foi apagado; A prospectar de "Cresol Grandes Lagos PR/SP" → lista 'Cadastro repetido'; 20
   clientes antigos com nome mais fácil (Ocepar, Funpar, Funcamp, Sebrae/SC, Sicoob Unirondônia, StartSe, Cresol Instituto...).
-  CADASTROS QUE PARECEM REPETIDOS (27/11, mostrados a ela; nada mexido): "Sicoob Centro Norte" (sem CNPJ, contatos Eduardo e Denise,
+  CADASTROS REPETIDOS: ela respondeu em 27/11 (ver "HISTÓRICO DE CONVERSAS DA EMPRESA"). Lista que tinha sido mostrada: "Sicoob Centro Norte" (sem CNPJ, contatos Eduardo e Denise,
   criado em 27/11) = provavelmente "Cooperativa de Crédito de Livre Admissão do Centro Norte Brasileiro"; "Sicoob Prudente" (André);
   "Sicoob União" e "Sicredi Tradição" (vazios); "Sicredi (cooperativa não informada)" (Beth, Simony); "Cresol/Sicoob (cooperativa
   não informada)" e "Cliente não informado" (propostas perdidas importadas pela Cintia); "Mais Delivery" × "Box Delivery";
