@@ -1449,6 +1449,19 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   abrem em outra aba (a tela avisa). Teste (fora do git): /home/claude/aovivo/teste/ferr19.py (ferramentas servidas de public/).
   Testes (fora do git): /home/claude/aovivo/teste/grupo.py, apresentacao.py e conv.py (Chrome sem janela, servidor de mentira);
   /home/claude/teste-conv/t.mjs (função com Google e Supabase de mentira).
+- PAINEL › EMPRESAS E PROGRAMAS SÓ COM AS ATIVAS (2026-11-30, pedido da Juliana: "no painel não faz o menor sentido ter todas as
+  empresas", eram 553 com a prospecção). Sem script novo. Regras puras em `public/assets/empresas-ativas.js` (`situacaoPrograma`,
+  `situacaoTurma`, `empresasDoPainel`), usadas por `telas/admin.js` (`desenharEmpresas`). VALE A DATA, não só a situação escrita
+  (que fica desatualizada: turmas "Planejada" com aula dada, "Em andamento" que já acabou): mentoria individual ativa = programa não
+  concluído/pausado com mentorado ativo e sessão em aberto de hoje em diante (ou sem data); turma ativa = não concluída/pausada com
+  encontro de hoje em diante (ou sem data). Recém-criado e ainda vazio conta. Sem filtro, cada cartão mostra só o que está ativo, com a
+  tabela das mentorias individuais (como antes) e a das turmas (encontros feitos, próximo, período, situação pela agenda). Com empresa ou
+  programa escolhido no alto, mostra tudo da empresa, inclusive o que terminou (é o caminho para o "Acesso do RH" de quem não está
+  ativo). O filtro do alto lista só empresas que já tiveram programa ou turma. O número "empresas ativas" virou "empresas com programa
+  ou turma acontecendo · N de M" (M = já tiveram algo). Embaixo, `<details>` "parecem ter terminado, mas a situação ainda não diz
+  Concluída" com link para cada um. "+ Nova empresa" abre a ficha em Vendas (`#/vendas/empresa/<id>`); "Ver todas as empresas" =
+  Vendas › Clientes. Teste (fora do git): /home/claude/teste-painel (t.mjs regras com dados.json real; t.py tela no Chrome sem janela
+  com supabase-falso.js). Em 30/11: 10 ativas de 21; 12 "parecem ter terminado".
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é

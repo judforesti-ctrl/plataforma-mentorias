@@ -3,6 +3,7 @@ import { normalizarMeet } from './meet.js';
 import { pendencias } from './pendencias.js';
 import { juntarTarefas, atrasada as tarefaAtrasada } from '../tarefas.js';
 import { sb, esc, dataBR, dataHoraBR, avisar, explicarErro, localParaISO, hojeISO } from '../base.js';
+import { empresasDoPainel } from '../empresas-ativas.js';
 
 const FREQ = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal' };
 const STATUS_PROG = { planejado: ['Planejado', 'neutro'], em_andamento: ['Em andamento', ''], concluido: ['Concluído', 'neutro'], pausado: ['Pausado', 'alerta'] };
@@ -61,12 +62,13 @@ function numeros(sessoes) {
 
 async function visaoGeral(ctx, el) {
   const d = await carregarTudo();
-  const progPorId = Object.fromEntries(d.programas.map((p) => [p.id, p]));
+  // O filtro do alto lista só as empresas que já tiveram programa ou turma (as da prospecção não têm nada para mostrar aqui).
+  const comAlgo = new Set([...d.programas.map((p) => p.empresa_id), ...d.turmas.map((t) => t.empresa_id)]);
   el.innerHTML = `
     <div class="cab"><div><h1>Painel</h1><p class="sub">Visão de toda a operação de mentorias.</p></div>
       <div class="acoes"><a class="btn" href="#/painel/novo-programa">+ Novo programa</a><a class="btn escuro" href="#/painel/novo-mentorado">+ Novo mentorado</a></div></div>
     <div class="linha" style="margin-bottom:14px">
-      <select id="f-empresa" style="width:auto"><option value="">Todas as empresas</option>${d.empresas.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select>
+      <select id="f-empresa" style="width:auto"><option value="">Todas as empresas</option>${d.empresas.filter((e) => comAlgo.has(e.id)).map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select>
       <select id="f-programa" style="width:auto"><option value="">Todos os programas</option>${d.programas.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select>
     </div>
     <div id="numeros"></div>
@@ -87,8 +89,10 @@ async function visaoGeral(ctx, el) {
     <p class="peq apagado mt">Clique no nome para editar foto, contato, trajetória, sala do Meet e texto de apresentação.</p>
     <div id="fotos" class="mt"></div>
     <h2 class="mt2">Empresas e programas</h2>
-    <div class="linha mt"><button class="btn peq" id="nova-empresa">+ Nova empresa</button></div>
-    <div id="empresas" class="mt"></div>`;
+    <p class="peq apagado" id="empresas-nota"></p>
+    <div class="linha mt"><button class="btn peq" id="nova-empresa">+ Nova empresa</button><a class="btn peq" href="#/vendas/clientes">Ver todas as empresas</a></div>
+    <div id="empresas" class="mt"></div>
+    <div id="terminados" class="mt"></div>`;
 
   const desenhar = () => {
     const fe = el.querySelector('#f-empresa').value, fp = el.querySelector('#f-programa').value;
@@ -103,9 +107,11 @@ async function visaoGeral(ctx, el) {
     const turmaIds = new Set(turmas.map((t) => t.id));
     const modulos = d.modulos.filter((m) => turmaIds.has(m.turma_id));
     const g = numerosGrupo(turmas, modulos);
-    // Empresa ativa = tem programa individual ou turma em andamento.
-    const empsFiltro = d.empresas.filter((e) => !fe || e.id === fe);
-    const empAtivas = new Set([...progs.filter((p) => p.status === 'em_andamento').map((p) => p.empresa_id), ...turmas.filter((t) => t.status === 'em_andamento').map((t) => t.empresa_id)]);
+    // Empresa ativa = tem mentoria individual ou turma acontecendo (algo marcado de hoje em diante; regras em empresas-ativas.js),
+    // a mesma regra da lista "Empresas e programas". "de N" = empresas que já tiveram programa ou turma.
+    const hoje = new Date(`${hojeISO()}T00:00:00-03:00`).getTime();
+    const contagem = empresasDoPainel(d, { empresa: fe, hoje });
+    const painelEmp = empresasDoPainel(d, { empresa: fe, programa: fp, hoje });
     // Mentor em atividade = tem sessão individual agendada ou módulo de turma ainda por acontecer.
     const agoraMs = Date.now(), limite = agoraMs - 2 * 3600 * 1000;
     const mentoresAtivos = new Set();
@@ -117,27 +123,13 @@ async function visaoGeral(ctx, el) {
       <div class="cartao numero"><b>${n.presenca == null ? '—' : `${n.presenca}%`}</b><span>presença (${n.faltas} faltas)</span></div>
       <div class="cartao numero"><b>${d.mentores.length}</b><span>mentores ativos</span></div></div>
     <div class="grade g4 mt">
-      <div class="cartao numero"><b>${empAtivas.size}<small style="font-size:14px;color:var(--apagado)"> de ${empsFiltro.length}</small></b><span>empresas ativas</span></div>
+      <div class="cartao numero"><b>${contagem.ativas}<small style="font-size:14px;color:var(--apagado)"> de ${contagem.comHistorico}</small></b><span>empresas com programa ou turma acontecendo</span></div>
       <div class="cartao numero"><b>${g.emAndamento}<small style="font-size:14px;color:var(--apagado)"> de ${g.turmas}</small></b><span>turmas em andamento</span></div>
       <div class="cartao numero"><b>${g.abertos}<small style="font-size:14px;color:var(--apagado)"> de ${g.modulos}</small></b><span>módulos abertos${g.semPercepcoes ? ` (${g.semPercepcoes} sem percepções)` : ''}</span></div>
       <div class="cartao numero"><b>${mentoresAtivos.size}<small style="font-size:14px;color:var(--apagado)"> de ${d.mentores.length}</small></b><span>mentores com agenda à frente</span></div></div>
       ${n.semRegistro || n.atrasadas ? `<div class="aviso mt">${n.semRegistro ? `<b>${n.semRegistro}</b> sessão(ões) já passaram há mais de 48 horas sem registro. ` : ''}${n.atrasadas ? `<b>${n.atrasadas}</b> tarefa(s) atrasada(s).` : ''}</div>` : ''}`;
     numerosTrilhas(el.querySelector('#lms'), fe || null);
-    const emps = d.empresas.filter((e) => !fe || e.id === fe);
-    el.querySelector('#empresas').innerHTML = emps.length ? emps.map((e) => {
-      const ps = progs.filter((p) => p.empresa_id === e.id);
-      return `<div class="cartao"><div class="linha"><h3>${esc(e.nome)}</h3><span class="selo neutro">${ps.length} programa(s)</span>
-        <button class="btn peq" type="button" style="margin-left:auto" data-rh="${e.id}" title="Login do RH da empresa: painel só com números">Acesso do RH</button>
-        <a class="btn peq" href="#/painel/novo-programa/${e.id}">+ Programa</a></div>
-        ${ps.length ? `<div class="tabela mt"><table><tr><th>Programa</th><th>Mentorados</th><th>Sessões por pessoa</th><th>Feitas / previstas</th><th>Presença</th><th>Período</th><th>Situação</th></tr>
-        ${ps.map((p) => {
-          const ms = d.mentorados.filter((m) => m.programa_id === p.id); const ids = new Set(ms.map((m) => m.id));
-          const k = numeros(d.sessoes.filter((s) => ids.has(s.mentorado_id))); const [st, cls] = STATUS_PROG[p.status];
-          return `<tr class="clicavel" data-ir="#/painel/programa/${p.id}"><td><b>${esc(p.nome)}</b></td><td>${ms.length}</td><td>${p.sessoes_por_mentorado}</td>
-            <td>${k.feitas} / ${k.total}</td><td>${k.presenca == null ? '—' : `${k.presenca}%`}</td><td class="peq">${dataBR(p.inicio)} a ${dataBR(p.fim_previsto)}</td>
-            <td><span class="selo ${cls}">${st}</span></td></tr>`;
-        }).join('')}</table></div>` : '<p class="apagado mt">Nenhum programa nesta empresa.</p>'}</div>`;
-    }).join('') : '<div class="vazio">Nenhuma empresa cadastrada. Comece por "+ Nova empresa" ou pela importação da planilha.</div>';
+    desenharEmpresas(el, d, painelEmp, { filtrado: !!(fe || fp) });
   };
   el.querySelectorAll('select').forEach((s) => s.addEventListener('input', desenhar));
   desenhar();
@@ -155,10 +147,62 @@ async function visaoGeral(ctx, el) {
     if (rh) { const { janelaRh } = await import('./rh-acesso.js'); janelaRh(ctx, d.empresas.find((x) => x.id === rh.dataset.rh)); return; }
     if (ev.target.id === 'nova-empresa') {
       const nome = window.prompt('Nome da empresa:'); if (!nome || !nome.trim()) return;
-      const { error } = await sb.from('empresas').insert({ nome: nome.trim() });
-      if (error) avisar(explicarErro(error), true); else { avisar('Empresa criada.'); ctx.irPara('#/painel'); }
+      const { data: nova, error } = await sb.from('empresas').insert({ nome: nome.trim() }).select('id').single();
+      // A lista do Painel só mostra empresa com programa ou turma acontecendo: a nova abre na ficha dela (Vendas › Clientes).
+      if (error) avisar(explicarErro(error), true); else { avisar('Empresa criada. Ela aparece aqui no Painel quando tiver um programa ou uma turma acontecendo.'); ctx.irPara(`#/vendas/empresa/${nova.id}`); }
     }
   });
+}
+
+const STATUS_TURMA = { planejada: ['Planejada', 'neutro'], em_andamento: ['Em andamento', ''], concluida: ['Concluída', 'neutro'], pausada: ['Pausada', 'alerta'] };
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+// Situação da turma pela agenda (a escrita na turma costuma ficar desatualizada); concluída e pausada ficam como estão.
+function seloTurma(t) {
+  const s = t.sit;
+  if (t.status === 'concluida' || t.status === 'pausada') { const [txt, cls] = STATUS_TURMA[t.status]; return `<span class="selo ${cls}">${txt}</span>`; }
+  if (!s.ativo) return '<span class="selo alerta">Nenhum encontro à frente</span>';
+  if (s.montando) return '<span class="selo neutro">Sem encontros ainda</span>';
+  if (s.feitos) return '<span class="selo">Em andamento</span>';
+  if (s.proximo) return `<span class="selo neutro">Começa em ${dataBR(s.proximo)}</span>`;
+  return '<span class="selo alerta">Datas a definir</span>';
+}
+
+// Lista "Empresas e programas" do Painel: sem filtro, só as empresas com mentoria individual ou turma acontecendo
+// (e só o que está acontecendo em cada uma); com uma empresa ou programa escolhido no alto, tudo dela.
+function desenharEmpresas(el, d, r, { filtrado }) {
+  el.querySelector('#empresas-nota').innerHTML = filtrado
+    ? 'Mostrando tudo desta empresa, inclusive o que já terminou. Para voltar à lista das ativas, escolha "Todas as empresas" no alto.'
+    : `Aqui ficam só as empresas com mentoria individual ou turma acontecendo agora, com algo marcado de hoje em diante (${r.lista.length}).
+      Para ver uma empresa que não está aqui, escolha o nome dela em "Todas as empresas", no alto.`;
+  el.querySelector('#empresas').innerHTML = r.lista.length ? r.lista.map(({ empresa: e, programas: ps, turmas: ts }) => `<div class="cartao">
+      <div class="linha"><h3>${esc(e.nome)}</h3>
+        ${ps.length ? `<span class="selo neutro">${plural(ps.length, 'mentoria individual', 'mentorias individuais')}</span>` : ''}
+        ${ts.length ? `<span class="selo neutro">${plural(ts.length, 'turma', 'turmas')}</span>` : ''}
+        <button class="btn peq" type="button" style="margin-left:auto" data-rh="${e.id}" title="Login do RH da empresa: painel só com números">Acesso do RH</button>
+        <a class="btn peq" href="#/painel/novo-programa/${e.id}">+ Programa</a></div>
+      ${ps.length ? `${ts.length ? '<p class="peq apagado mt"><b>Mentoria individual</b></p>' : ''}<div class="tabela mt"><table><tr><th>Programa</th><th>Mentorados</th><th>Sessões por pessoa</th><th>Feitas / previstas</th><th>Presença</th><th>Período</th><th>Situação</th></tr>
+        ${ps.map((p) => {
+          const ms = d.mentorados.filter((m) => m.programa_id === p.id); const ids = new Set(ms.map((m) => m.id));
+          const k = numeros(d.sessoes.filter((s) => ids.has(s.mentorado_id))); const [st, cls] = STATUS_PROG[p.status] || [p.status, 'neutro'];
+          return `<tr class="clicavel" data-ir="#/painel/programa/${p.id}"><td><b>${esc(p.nome)}</b></td><td>${ms.length}</td><td>${p.sessoes_por_mentorado}</td>
+            <td>${k.feitas} / ${k.total}</td><td>${k.presenca == null ? '—' : `${k.presenca}%`}</td><td class="peq">${dataBR(p.inicio)} a ${dataBR(p.fim_previsto)}</td>
+            <td><span class="selo ${cls}">${st}</span></td></tr>`;
+        }).join('')}</table></div>` : ''}
+      ${ts.length ? `${ps.length ? '<p class="peq apagado mt"><b>Turmas (mentoria em grupo)</b></p>' : ''}<div class="tabela mt"><table><tr><th>Turma</th><th>Encontros feitos</th><th>Próximo encontro</th><th>Período</th><th>Situação</th></tr>
+        ${ts.map((t) => `<tr class="clicavel" data-ir="#/turma/${t.id}"><td><b>${esc(t.nome)}</b></td>
+          <td>${t.sit.total ? `${t.sit.feitos} de ${t.sit.total}${t.sit.semData ? `<div class="peq apagado">${plural(t.sit.semData, 'sem data', 'sem data')}</div>` : ''}` : '—'}</td>
+          <td>${t.sit.proximo ? dataHoraBR(t.sit.proximo) : t.sit.semData && t.sit.ativo ? 'Data a definir' : '—'}</td>
+          <td class="peq">${t.sit.primeiro ? `${dataBR(t.sit.primeiro)} a ${dataBR(t.sit.ultimo)}` : '—'}</td>
+          <td>${seloTurma(t)}</td></tr>`).join('')}</table></div>` : ''}
+      ${!ps.length && !ts.length ? '<p class="apagado mt">Nenhum programa nem turma nesta empresa.</p>' : ''}</div>`).join('')
+    : `<div class="vazio">${filtrado ? 'Nada para mostrar com esse filtro.' : 'Nenhuma empresa com mentoria individual ou turma acontecendo agora.'}</div>`;
+  // O que parece ter terminado, mas a situação escrita ainda não diz Concluído: fica de fora da lista e aparece aqui para conferir.
+  const t = r.terminados;
+  el.querySelector('#terminados').innerHTML = t.length ? `<details class="cartao"><summary style="cursor:pointer"><b>${plural(t.length, 'programa ou turma parece', 'programas ou turmas parecem')} ter terminado</b>, mas a situação ainda não diz "Concluída"</summary>
+      <p class="peq apagado mt">Não aparecem na lista acima porque não têm nada marcado daqui para frente. Se já terminaram, abra e mude a situação para Concluída. Se ainda vão continuar, marque os próximos encontros ou sessões.</p>
+      <ul class="mt">${t.map((x) => `<li><a href="${x.tipo === 'turma' ? `#/turma/${x.id}` : `#/painel/programa/${x.id}`}"><b>${esc(x.empresa)}</b> · ${esc(x.nome)}</a>
+        <span class="peq apagado"> · ${x.tipo === 'turma' ? 'turma' : 'mentoria individual'}: ${esc(x.motivo)}${x.ultima ? ` (o último foi em ${dataBR(x.ultima)})` : ''}</span></li>`).join('')}</ul></details>` : '';
 }
 
 // Números das trilhas em grupo (script 49): alunos, presença, conclusão, avaliações, certificados, envios e gravações.
