@@ -292,8 +292,8 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   `publicoDe(o)` (proposta/negociação = retorno; lista Clientes inativos = inativo; A prospectar = prospecção), e-mail e WhatsApp já
   abrem com o modelo indicado (grupo "Indicados para este contato"), botão "📋 Roteiro" no Meu dia e "📋 Roteiro da ligação" na
   oportunidade (`janelaRoteiro`, com "Registrar como foi a ligação"). Gravados: e-mail e WhatsApp para inativo, cooperativa e retorno
-  de proposta. Os 3 roteiros de ligação ficam em ROTEIROS_PADRAO (código) até o banco aceitar o canal 'ligacao'; aba Modelos mostra o
-  bloco "Roteiros de ligação" e permite criar e mudar modelos (Para quem, Tipo).
+  de proposta, e os 3 roteiros de ligação (canal 'ligacao', desde 30/11; ROTEIROS_PADRAO no código só entra se faltar no banco); aba
+  Modelos mostra o bloco "Roteiros de ligação" e permite criar e mudar modelos (Para quem, Tipo).
   METAS DO MÊS (aba nova `#/vendas/metas[/AAAA-MM]`, `telas/vendas-metas.js`, tabela `vendas_metas_pessoa` (mes, pessoa = perfil ou
   'vendedor1', meta, comissao_pct; só admin)): sócias, Cintia, quem fechou no mês e a linha "Vendedor 1 (a contratar)" (só meta e %
   guardados; quando houver login, passar para o perfil dela). Fechado pelo responsável da oportunidade; comissão = % × fechado no mês;
@@ -302,9 +302,8 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   FUNIL "Clientes inativos: voltar a conversar" (id ac6fcab2-52ad-4804-9112-a3e50020a3c3, publico clientes, ter a qui, 9h a 12h)
   criado PARADO com 4 e-mails (dias 0, 4, 5, 7) e 40 contatos de 40 das 59 empresas da lista (as outras 19 não têm e-mail). Ela
   revisa em Vendas › Funis de e-mail e liga.
-  FALTA (o conector pediu confirmação para trocar as regras do banco e ninguém respondeu em 27/11): rodar a parte 1 do script 85 (trocar
-  oportunidades_motivo_perda_check pelos 10 motivos) e a parte 2 (modelos_mensagem_canal_check com 'ligacao' + inserir os 3 roteiros).
-  O resto do 85 já foi rodado (gatilho, coluna publico, vendas_metas_pessoa, modelos de e-mail e WhatsApp, funil). Testes das telas:
+  Script 85 rodado INTEIRO: a troca das regras (oportunidades_motivo_perda_check com os 10 motivos e modelos_mensagem_canal_check com
+  'ligacao') e os 3 roteiros entraram em 30/11, com a aprovação dela (conferido com select). Testes das telas:
   /home/claude/teste-vendas/scripts/tela2.mjs (Chromium sem janela, web/teste.html com __CHECAR que imita o banco antigo).
 - HISTÓRICO DE CONVERSAS DA EMPRESA (2026-11-27). Outra conversa (migração `84_historico_do_cliente`, 13:56 UTC) criou
   `interacoes.empresa_id` (oportunidade_id passou a aceitar vazio) e importou a planilha da equipe "Reuniões e Propostas Não aprovadas
@@ -320,9 +319,9 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   (contato + reunião "Jornada GN"); Simone (Simony) = dona do Joost Kalanchoe (empresa nova; reuniões de 04/12/2025 e 14/10/2026);
   Mais Delivery (empresa da mentorada Marcia) e Box Delivery (cliente antigo) são DIFERENTES (anotado nas duas); os produtores de
   Holambra ("Gradus ... Kortstee e Outros", "Jean Filipe Kortstee Ferreira" etc.) têm cada um a sua empresa: não juntar.
-  FALTA (o conector pediu confirmação e ninguém respondeu): apagar os cadastros vazios "Sicoob Centro Norte" (27f4bfb7…) e
-  "Sicoob Prudente" (0242027c…); e ela pediu "junta Sicoob União em um só": perguntar em QUAL das cooperativas (União Central,
-  União Centro-Oeste, União Sudeste, União dos Vales) entra o cadastro vazio "Sicoob União" (6a98f366…, 1 apresentação de 18/11/2025).
+  30/11: os cadastros vazios "Sicoob Centro Norte" e "Sicoob Prudente" foram APAGADOS (aprovação dela; conferido que não tinham
+  nada ligado). "Sicoob União" (6a98f366…, 1 apresentação de 18/11/2025): ela não sabe qual cooperativa é; decisão dela: deixar
+  como está, sem juntar.
 - Propostas geradas pela IA (2026-10-08, script 20, `telas/proposta.js`, rota `#/vendas/proposta/<id>`): na ficha da oportunidade,
   "✨ Gerar com a IA" → cola o pedido (briefing) → `/api/proposta-gerar` (background; Claude com json_schema) escreve o conteúdo
   nos moldes do PowerPoint da Mentorei e monta o .pptx → status gerando → rascunho (tela revisa/edita, pede ajustes à IA,
