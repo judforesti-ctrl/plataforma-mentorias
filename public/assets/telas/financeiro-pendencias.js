@@ -15,7 +15,9 @@ const DIAS_EXTRATO = 15;
 // Lê o que falta (tomadores e mentores) e monta os cartões. ajuda = { semPlano, modulosSemLinha, editorPlano, ajustes }
 export async function pendencias(d, ajuda) {
   const hoje = hojeISO();
-  const [tom, ment] = await Promise.all([sb.from('fin_tomadores').select('*'), sb.from('fin_mentores').select('perfil_id, observacoes')]);
+  const [tom, ment, pags, nfs] = await Promise.all([sb.from('fin_tomadores').select('*'), sb.from('fin_mentores').select('perfil_id, observacoes, emite_nota'),
+    // recibos dos mentores que não emitem nota (script 86)
+    sb.from('fin_pagamentos').select('perfil_id, mes, total, pago_em, recibo').eq('situacao', 'pago'), sb.from('fin_notas_mentor').select('perfil_id, mes_referencia, situacao')]);
   const tomadores = new Map(((tom.error ? [] : tom.data) || []).map((t) => [t.documento, t]));
   const cad = ment.error ? null : ment.data || [];
   const est = d.receber.map((l) => ({ l, e: F.estado(l, hoje) }));
@@ -133,6 +135,29 @@ export async function pendencias(d, ajuda) {
       texto: `${sem.length ? `${plural(sem.length, 'sem cadastro financeiro', 'sem cadastro financeiro')}. ` : ''}${provisorios.length ? `${plural(provisorios.length, 'com o valor provisório', 'com o valor provisório')} de R$ 187 por hora, esperando a confirmação.` : ''}`,
       feliz: 'Com o valor de cada um certinho, eu faço sozinha o extrato do mês do mentor e confiro a nota dele com o que ele deu de aula. 🧮', href: '#/financeiro/mentores', botao: 'Ir para Mentores',
       linhas: [...sem, ...provisorios].slice(0, 12).map((p) => ({ texto: `${esc(p.nome)}${sem.includes(p) ? ' <small class="apagado">sem cadastro</small>' : ' <small class="apagado">valor provisório</small>'}` })) });
+  }
+
+  // 9b) recibos (01/12/2026, pedido da Cintia): pago sem nota fiscal e sem "emite nota" no cadastro = recibo para emitir;
+  // recibo gerado que ainda não voltou assinado = esperando a assinatura. Só dos meses do Financeiro (desde o mês antes do início).
+  if (!pags.error && cad) {
+    const desdeMes = F.somarMeses(d.config.inicio || '2026-11', -1);
+    const nomeDe = (id) => (d.pessoa(id) || {}).nome || 'Mentor';
+    const temNota = (pg) => ((nfs.error ? [] : nfs.data) || []).some((n) => n.perfil_id === pg.perfil_id && n.mes_referencia === pg.mes && n.situacao !== 'devolvida');
+    const emite = (id) => cad.some((c) => c.perfil_id === id && c.emite_nota);
+    const pagos = (pags.data || []).filter((pg) => pg.mes >= desdeMes && !temNota(pg) && !emite(pg.perfil_id))
+      .sort((a, b) => b.mes.localeCompare(a.mes) || nomeDe(a.perfil_id).localeCompare(nomeDe(b.perfil_id)));
+    const semRecibo = pagos.filter((pg) => !(pg.recibo && pg.recibo.numero));
+    const semAssinatura = pagos.filter((pg) => pg.recibo && pg.recibo.numero && !pg.recibo.assinado);
+    const linhaPg = (pg, botao) => ({ texto: `${esc(nomeDe(pg.perfil_id))} <small class="apagado">${esc(F.nomeMes(pg.mes))} · ${dinheiro(pg.total)}${pg.recibo && pg.recibo.numero ? ` · recibo ${esc(pg.recibo.numero)}` : ''}</small>`,
+      botao, href: `#/financeiro/mentores/pagamentos/${pg.mes}` });
+    add({ k: 'recibos', icone: '🧾', n: semRecibo.length, titulo: `${plural(semRecibo.length, 'recibo de mentor', 'recibos de mentores')} para emitir`,
+      texto: 'Receberam sem nota fiscal. Se a pessoa emite nota, marque "Emite nota fiscal" no cadastro financeiro dela e ela sai daqui.',
+      feliz: 'Você confere o CPF e eu monto o recibo com o número, o valor por extenso e o detalhe de cada turma. É só mandar para assinar! ✍️',
+      linhas: semRecibo.slice(0, 15).map((pg) => linhaPg(pg, 'Emitir o recibo')) });
+    add({ k: 'recibos-assinar', icone: '✍️', n: semAssinatura.length, titulo: `${plural(semAssinatura.length, 'recibo esperando', 'recibos esperando')} voltar assinado`,
+      texto: 'O recibo já foi gerado. Quando a pessoa devolver assinado, anexe no cartão dela em Mentores → Pagamento do mês.',
+      feliz: 'Anexou, eu guardo o recibo junto com o pagamento e ele fica fácil de achar quando a contabilidade pedir. 🗂️',
+      linhas: semAssinatura.slice(0, 15).map((pg) => linhaPg(pg, 'Anexar o assinado')) });
   }
 
   // 10) contas fixas que já venceram e não foram marcadas como pagas

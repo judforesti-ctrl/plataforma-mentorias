@@ -1594,6 +1594,36 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   setas, Enter e Esc funcionam. O select de verdade continua na página, invisível (`.bs-escondido`): as telas leem `.value` e ouvem
   `change` como antes, e `sel.value = x` por código atualiza o botão. Deixar de fora: `data-busca="nao"`; forçar: `data-busca="sim"`.
   Tela nova com select de empresa não precisa fazer nada. Testado no Chrome sem janela com página de teste (não com login real).
+- ANALÍTICO E RECIBO DOS MENTORES (2026-12-01, script 86 rodado pelo conector no mesmo dia; pedidos da Cintia pelo WhatsApp, com print
+  do cartão da Carla Hachmann). Financeiro → Mentores → Pagamento do mês. `telas/financeiro-documentos.js`; regras puras novas em
+  financeiro-regras.js (`valorPorExtenso`, `numeroPorExtenso`, `mascaraDocumento`, `tipoDocumento`, `proximoNumeroRecibo`,
+  `dataPorExtenso`, `duracaoTexto`, `valorDoAtendimento`, `comoPagaTexto`; testadas no Node: /home/claude/teste-recibo/regras.mjs).
+  Os dois documentos abrem numa ABA NOVA (window.open no clique + document.write) no desenho A4 de relatorio-a4.css, com "Baixar o
+  PDF" = imprimir → Salvar como PDF (o título da aba vira o nome do arquivo).
+  (1) ANALÍTICO ("um PDF com todos os atendimentos e valores de tudo, para mandar para a Vivi na hora de pagar"): "📄 Analítico do mês
+  (PDF)" no alto (todos os mentores: números, resumo por mentor e o detalhe de cada um) e "📄 Analítico" em cada cartão (só aquele
+  mentor). Por mentor: situação, como recebe, nota fiscal ou recibo, dados para pagamento (cadastro, senão o que o mentor informou),
+  conferência do mentor; tabela com cada turma/mentoria (linha salva no pagamento, senão a calculada) e, embaixo, cada aula e sessão
+  (`itensDoMes` agora leva `detalhe`: módulo nº/título/formato; sessão nº, mentorado e com quem foi em dupla) com data, duração e valor
+  (`valorDoAtendimento`; centavos de arredondamento vão para a última aula; diferença real vira linha "Ajuste: motivo"); linha salva
+  sem aula achada mostra as datas guardadas; lançamentos da coordenação num grupo só no fim.
+  (2) RECIBO ("alguns mentores não emitem nota, alguns não têm CNPJ; depois de marcar como pago, emitir recibo com os dados da pessoa
+  para ela assinar"): só com o pagamento PAGO. Cartão sem nota fiscal no mês e sem "Emite nota fiscal" no cadastro mostra "🧾 Pago sem
+  nota fiscal… Emitir recibo"; com nota (ou emite_nota) fica um botão "🧾 Recibo" discreto. Janela: número do ano (2026/001,
+  `proximoNumeroRecibo` sobre todos os recibos; não muda ao gerar de novo), nome completo e CPF/CNPJ (11 ou 14 números; gravados em
+  fin_mentores.nome_pagamento/documento para os próximos), quem pagou (os CNPJs de Ajustes; padrão pela conta das despesas do
+  pagamento: "Sicoob Mentorei" = o CNPJ novo, senão a FSK), referente a, como foi pago (PIX com a chave do cadastro), cidade (em branco
+  = linha para escrever à mão), data (padrão = pago_em) e "mostrar o valor de cada turma". Recibo: valor, "Eu, NOME, CPF nº…, declaro
+  que recebi de <pagador>, CNPJ…, a importância de R$ … (por extenso)…", detalhe, pagamento, quitação, local e data por extenso, linha de
+  assinatura. Guardado em `fin_pagamentos.recibo` (jsonb, script 86; o mentor não lê: meu_extrato_mentor não devolve). Depois:
+  "📎 Anexar o recibo assinado" (PDF ou foto até 10 MB, pasta privada financeiro/recibos-mentores/<mês>/, `recibo.assinado`), "Ver o
+  recibo assinado" (link de 10 min), "Ver ou corrigir o recibo" e "Trocar o arquivo assinado"; selos "recibo 2026/001 (assinado)".
+  CONFERIR ganhou 2 cartões (financeiro-pendencias.js, pagos desde o mês antes do início): "recibos de mentores para emitir" (pago, sem
+  nota fiscal do mês na plataforma e sem emite_nota) e "recibos esperando voltar assinado". Em 01/12 os 11 pagamentos pagos estão sem
+  nota e nenhum cadastro tem emite_nota: quem emite nota sai da lista marcando "Emite nota fiscal" no cadastro financeiro.
+  Também: a linha lançada pela coordenação com valor fechado aparece como "valor fechado" (antes "1 atendimento"); "Marcar como pago"
+  ganhou a conta "Sicoob Mentorei"; o Financeiro passou a ler `perfis.whatsapp` (o "Abrir no WhatsApp" do extrato do mentor nunca
+  aparecia). Testes (fora do git): /home/claude/teste-recibo (t.py no Chrome sem janela com web/teste/supabase-falso.js).
 
 ## Pendências conhecidas
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67

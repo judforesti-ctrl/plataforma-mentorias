@@ -258,6 +258,90 @@ export function textoExtrato({ nome, mes, linhas, total }) {
     ...linhas.filter((l) => l.total > 0).map((l) => `• ${l.rotulo}: ${unid(l)} = ${br(l.total)}`), '', `Total: ${br(total)}`].join('\n');
 }
 
+// ---------- recibo e analítico dos mentores (01/12/2026, pedidos da Cintia) ----------
+// Valor por extenso, em reais: 4942.2 → "quatro mil novecentos e quarenta e dois reais e vinte centavos"
+const EXT_UNID = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze',
+  'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+const EXT_DEZ = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+const EXT_CEM = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+function ate999(n) {
+  if (n === 100) return 'cem';
+  const c = Math.floor(n / 100), r = n % 100, p = [];
+  if (c) p.push(EXT_CEM[c]);
+  if (r) p.push(r < 20 ? EXT_UNID[r] : `${EXT_DEZ[Math.floor(r / 10)]}${r % 10 ? ` e ${EXT_UNID[r % 10]}` : ''}`);
+  return p.join(' e ');
+}
+export function numeroPorExtenso(n) {
+  n = Math.floor(Math.abs(Number(n) || 0));
+  if (!n) return 'zero';
+  const grupos = [[Math.floor(n / 1e9) % 1000, 'bilhão', 'bilhões'], [Math.floor(n / 1e6) % 1000, 'milhão', 'milhões'], [Math.floor(n / 1000) % 1000, 'mil', 'mil'], [n % 1000, '', '']]
+    .filter(([v]) => v);
+  return grupos.map(([v, um, varios], i) => {
+    const t = varios === 'mil' ? (v === 1 ? 'mil' : `${ate999(v)} mil`) : um ? `${ate999(v)} ${v === 1 ? um : varios}` : ate999(v);
+    // "e" antes do último grupo quando ele é menor que 100 ou centena redonda: "mil e cem", "dois mil e cinco"
+    const ultimo = i === grupos.length - 1 && i > 0;
+    return `${ultimo && (v < 100 || v % 100 === 0) ? 'e ' : ''}${t}`;
+  }).join(' ');
+}
+export function valorPorExtenso(valor) {
+  const cent = Math.round(Math.abs(Number(valor) || 0) * 100);
+  const reais = Math.floor(cent / 100), c = cent % 100;
+  const p = [];
+  if (reais) {
+    const t = numeroPorExtenso(reais);
+    // "um milhão de reais", "dois milhões de reais"
+    p.push(`${t}${/(milhão|milhões|bilhão|bilhões)$/.test(t) ? ' de' : ''} ${reais === 1 ? 'real' : 'reais'}`);
+  }
+  if (c) p.push(`${numeroPorExtenso(c)} ${c === 1 ? 'centavo' : 'centavos'}`);
+  return p.length ? p.join(' e ') : 'zero real';
+}
+// CPF ou CNPJ com a máscara (só se tiver 11 ou 14 algarismos; senão devolve como veio)
+export const soAlgarismos = (t) => String(t || '').replace(/\D+/g, '');
+export function mascaraDocumento(t) {
+  const n = soAlgarismos(t);
+  if (n.length === 11) return n.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+  if (n.length === 14) return n.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  return String(t || '').trim();
+}
+export const tipoDocumento = (t) => (soAlgarismos(t).length === 14 ? 'CNPJ' : 'CPF');
+// Próximo número de recibo do ano: "2026/001", "2026/002"…
+export function proximoNumeroRecibo(numeros, ano) {
+  const maior = (numeros || []).reduce((a, x) => { const m = /^(\d{4})\/(\d+)$/.exec(String(x || '')); return m && Number(m[1]) === Number(ano) ? Math.max(a, Number(m[2])) : a; }, 0);
+  return `${ano}/${String(maior + 1).padStart(3, '0')}`;
+}
+// Data por extenso para o recibo: "1º de dezembro de 2026"
+export function dataPorExtenso(iso) {
+  const [a, m, d] = String(iso || '').slice(0, 10).split('-').map(Number);
+  if (!a || !m || !d) return '';
+  return `${d === 1 ? '1º' : d} de ${MESES[m - 1]} de ${a}`;
+}
+// Duração em texto curto: 90 → "1h30", 120 → "2h", 45 → "45 min"
+export function duracaoTexto(min) {
+  const t = Math.round(Number(min) || 0);
+  if (!t) return '';
+  const h = Math.floor(t / 60), r = t % 60;
+  return h ? `${h}h${r ? String(r).padStart(2, '0') : ''}` : `${r} min`;
+}
+// Valor de um atendimento (aula ou sessão) dentro de uma linha do pagamento: por hora = duração × valor da hora; por atendimento
+// ou módulo = o valor de um; % do faturado e mensal não se dividem por atendimento (null).
+export function valorDoAtendimento(linha, minutos) {
+  const v = Number(linha && linha.valor_unit);
+  if (!linha || linha.valor_unit == null || Number.isNaN(v)) return null;
+  if (linha.forma === 'hora') return arred(Number(minutos || 0) / 60 * v);
+  if (linha.forma === 'atendimento' || linha.forma === 'modulo') return arred(v);
+  return null;
+}
+// Como a linha é paga, em texto: "R$ 316,93 por hora", "R$ 700,00 por atendimento", "valor fechado"
+export function comoPagaTexto(linha) {
+  const br = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  if (!linha) return '';
+  if (linha.extra && linha.forma === 'atendimento') return 'valor fechado';
+  if (linha.forma === 'percentual') return `${String(linha.valor_unit ?? '?').replace('.', ',')}% do faturado da turma`;
+  if (linha.forma === 'mensal') return `${br(linha.valor_unit)} por mês`;
+  if (linha.valor_unit == null) return 'sem valor da hora';
+  return `${br(linha.valor_unit)} por ${(FORMAS[linha.forma] || FORMAS.hora)[1]}`;
+}
+
 // ---------- imposto (30/10: pedido dela; vale para o reembolso cobrado do cliente e, na etapa 4, para a distribuição) ----------
 // Alíquota real: impostos pagos (categoria 'impostos', pela data de pagamento) nos 3 últimos meses fechados ÷ faturado do mês
 // anterior a cada pagamento (o Simples de um mês é sobre o faturamento do mês anterior). Sem pagamento ou sem faturado = null.

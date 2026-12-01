@@ -4,11 +4,14 @@
 // na margem). Sócias não entram: recebem pela distribuição.
 // Script 60 (31/10, pedido dela): a coordenação lança horas e trabalhos para qualquer mentor (fin_mentor_extras, uma linha cada no
 // mês) e o MENTOR PASSA A VER o extrato do mês em #/notas (aulas, sessões, horas lançadas, valor da hora e total) para emitir a nota.
+// 01/12/2026 (pedidos da Cintia): "📄 Analítico" em PDF (do mês inteiro ou de um mentor, com cada aula e sessão, para a Vivi ver na
+// hora de pagar) e RECIBO para quem não emite nota (depois de pago; script 86). Os documentos ficam em financeiro-documentos.js.
 import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
 import { janela, faltaScript } from './agenda-dados.js';
 import { dinheiro, linkWhats } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 import { VERSAO as CONTRATO_VERSAO, liberadoSemAssinar } from '../contrato-mentor.js';
+import { abrirAnalitico, janelaRecibo, anexarAssinado, verAssinado, unidadeTexto } from './financeiro-documentos.js';
 
 const AVISO_54 = '<div class="aviso">Falta rodar o script <b>54-financeiro-recibos-mentores.sql</b> no Supabase (SQL Editor → New query → colar → Run).</div>';
 const v2 = (v) => (v == null || v === '' ? '' : Number(v).toFixed(2));
@@ -20,7 +23,7 @@ async function carregar(d) {
   const [cad, vals, pags, mm, sess, ments, vinc] = await Promise.all([
     sb.from('fin_mentores').select('*'), sb.from('fin_mentor_valores').select('*'), sb.from('fin_pagamentos').select('*'),
     sb.from('modulo_mentores').select('mentor_id, modulo_id, com_deslocamento, viagem'),
-    sb.from('sessoes').select('id, mentor_id, outros_mentores, mentorado_id, data_hora, duracao_min, situacao').in('situacao', ['realizada', 'agendada', 'remarcada']),
+    sb.from('sessoes').select('id, numero, mentor_id, outros_mentores, mentorado_id, data_hora, duracao_min, situacao').in('situacao', ['realizada', 'agendada', 'remarcada']),
     sb.from('mentorados').select('id, nome, programa_id'), sb.from('mentor_mentorado').select('mentor_id, mentorado_id'),
   ]);
   const falta = [cad, vals, pags].some((r) => r.error && faltaScript(r.error));
@@ -78,13 +81,16 @@ function itensDoMes(d, m, perfilId, mes, previsto = false) {
   for (const x of m.modMentores.filter((y) => y.mentor_id === perfilId)) {
     const mod = d.modulo(x.modulo_id); const dia = mod && F.diaDe(mod.data_hora);
     if (!dia || F.mesDe(dia) !== mes || (dia > hoje && !previsto)) continue;
-    itens.push({ chave: `t:${mod.turma_id}`, rotulo: rotuloTurma(d, mod.turma_id), tipo: 'modulo', data: dia, minutos: mod.duracao_min || 0 });
+    itens.push({ chave: `t:${mod.turma_id}`, rotulo: rotuloTurma(d, mod.turma_id), tipo: 'modulo', data: dia, minutos: mod.duracao_min || 0,
+      detalhe: { numero: mod.numero, titulo: mod.titulo, formato: mod.formato } });
   }
   for (const s of m.sessoes.filter((y) => atende(y, perfilId))) {
     const dia = F.diaDe(s.data_hora); const mt = m.mentorado(s.mentorado_id);
     if (!dia || F.mesDe(dia) !== mes || !mt || (s.situacao !== 'realizada' && !(previsto && dia >= hoje))) continue;
     // sessão sem duração anotada = 1 hora (a base do Isaac era por atendimento: uma sessão = uma hora); o mesmo no extrato do mentor
-    itens.push({ chave: `p:${mt.programa_id}`, rotulo: rotuloPrograma(d, mt.programa_id), tipo: 'sessao', data: dia, minutos: s.duracao_min || 60 });
+    const junto = [s.mentor_id, ...(s.outros_mentores || [])].filter((id) => id && id !== perfilId).map((id) => (d.pessoa(id) || {}).nome).filter(Boolean);
+    itens.push({ chave: `p:${mt.programa_id}`, rotulo: rotuloPrograma(d, mt.programa_id), tipo: 'sessao', data: dia, minutos: s.duracao_min || 60,
+      detalhe: { numero: s.numero, mentorado: mt.nome, junto: junto.join(' e ') } });
   }
   return itens;
 }
@@ -202,16 +208,31 @@ function pagamentos(d, m, el, recarregar, mesParam) {
     return { p, c, salvo, calc, linhas: salvo ? salvo.linhas : calc.linhas, total: salvo ? Number(salvo.total) : calc.total };
   }).map((x) => ({ ...x, notas: m.notaDoMes(x.p.id, mes), recados: m.recados.filter((r) => r.perfil_id === x.p.id && r.mes === mes) }))
     .filter((x) => x.salvo || x.calc.linhas.length || x.notas.length || x.recados.length);
-  const selo = (x) => (!x.salvo ? '<span class="selo neutro">calculado</span>' : x.salvo.situacao === 'pago' ? `<span class="selo ok">pago em ${dataBR(x.salvo.pago_em)}</span>` : x.salvo.situacao === 'aprovado' ? '<span class="selo alerta">aprovado, falta pagar</span>' : '<span class="selo neutro">ajustado</span>');
-  const unidade = (l) => (l.forma === 'hora' ? `${String(l.horas).replace('.', ',')} h` : l.forma === 'percentual' ? `${l.valor_unit ?? '?'}% do faturado` : l.forma === 'mensal' ? 'mensal' : `${l.quantidade} ${(F.FORMAS[l.forma] || F.FORMAS.atendimento)[l.quantidade === 1 ? 1 : 2]}`);
+  const selo = (x) => (!x.salvo ? '<span class="selo neutro">calculado</span>' : x.salvo.situacao === 'pago' ? `<span class="selo ok">pago em ${dataBR(x.salvo.pago_em)}</span>` : x.salvo.situacao === 'aprovado' ? '<span class="selo alerta">aprovado, falta pagar</span>' : '<span class="selo neutro">ajustado</span>')
+    + (x.salvo && x.salvo.recibo && x.salvo.recibo.numero ? ` <span class="selo ${x.salvo.recibo.assinado ? 'ok' : 'neutro'}">recibo ${esc(x.salvo.recibo.numero)}${x.salvo.recibo.assinado ? ' assinado' : ''}</span>` : '');
+  const unidade = unidadeTexto;   // extra com valor fechado = "valor fechado" (antes aparecia "1 atendimento")
+  // recibo (script 86): só depois de pago. Sem nota fiscal e sem "emite nota" no cadastro = convite para gerar o recibo.
+  const blocoRecibo = (x) => {
+    if (!x.salvo || x.salvo.situacao !== 'pago') return '';
+    const r = x.salvo.recibo;
+    const nome = esc(x.p.nome.split(' ')[0]);
+    if (r && r.numero && r.assinado) return `<div class="aviso ok mt">✓ Recibo nº ${esc(r.numero)} assinado, guardado em ${dataBR(r.assinado.enviado_em)}.
+      <div class="linha" style="margin-top:6px"><button class="btn peq" type="button" data-assinado-ver="${x.p.id}">Ver o recibo assinado</button><button class="btn peq" type="button" data-recibo="${x.p.id}">Ver ou corrigir o recibo</button><button class="btn peq" type="button" data-assinado-anexar="${x.p.id}">Trocar o arquivo assinado</button></div></div>`;
+    if (r && r.numero) return `<div class="aviso mt">🧾 Recibo nº ${esc(r.numero)} gerado em ${dataBR(r.emitido_em)}: falta voltar assinado por ${nome}.
+      <div class="linha" style="margin-top:6px"><button class="btn peq pri" type="button" data-assinado-anexar="${x.p.id}">📎 Anexar o recibo assinado</button><button class="btn peq" type="button" data-recibo="${x.p.id}">Ver ou corrigir o recibo</button></div></div>`;
+    if (!x.notas.length && !(x.c && x.c.emite_nota)) return `<div class="aviso mt">🧾 Pago sem nota fiscal. Se ${nome} não emite nota, gere aqui o recibo para assinar.
+      <div class="linha" style="margin-top:6px"><button class="btn peq pri" type="button" data-recibo="${x.p.id}">🧾 Emitir recibo</button></div></div>`;
+    return '';
+  };
   el.innerHTML = `
     <div class="linha" style="margin-bottom:14px">
       <button class="btn peq" type="button" data-mes="${F.somarMeses(mes, -1)}" aria-label="Mês anterior">‹</button>
       <h2 style="margin:0">${maiuscula(F.nomeMes(mes))}</h2>
       <button class="btn peq" type="button" data-mes="${F.somarMeses(mes, 1)}" aria-label="Mês seguinte">›</button>
       <span style="flex:1"></span><b>${dinheiro(F.soma(cartoes, (x) => x.total))}</b>
+      ${cartoes.length ? '<button class="btn peq escuro" type="button" data-analitico="">📄 Analítico do mês (PDF)</button>' : ''}
     </div>
-    <p class="apagado" style="margin-bottom:10px">Somado pelas aulas (módulos) e sessões realizadas no mês, mais as horas lançadas aqui. Confira, ajuste se precisar, aprove e marque como pago: o pagamento vira despesa de cada turma e mentoria. <b>O mentor vê este extrato</b> (em Notas fiscais) para emitir a nota.</p>
+    <p class="apagado" style="margin-bottom:10px">Somado pelas aulas (módulos) e sessões realizadas no mês, mais as horas lançadas aqui. Confira, ajuste se precisar, aprove e marque como pago: o pagamento vira despesa de cada turma e mentoria. <b>O mentor vê este extrato</b> (em Notas fiscais) para emitir a nota. O <b>Analítico</b> é o PDF com cada aula e sessão e o valor de tudo (para conferir ou mandar a quem paga); o <b>recibo</b> aparece depois de pago, para quem não emite nota.</p>
     ${m.sem60 ? '<div class="aviso" style="margin-bottom:10px">Falta rodar o script <b>60-extrato-do-mentor.sql</b> no Supabase para lançar horas e o mentor ver o extrato.</div>' : '<div class="linha" style="margin-bottom:12px"><button class="btn" type="button" data-extra-novo="">+ Lançar horas ou trabalho para um mentor</button></div>'}
     ${cartoes.length ? cartoes.map((x) => `<div class="cartao" style="margin-bottom:12px">
       <div class="linha"><h3 style="flex:1">${esc(x.p.nome)}</h3>${selo(x)}<b>${dinheiro(x.total)}</b></div>
@@ -219,6 +240,7 @@ function pagamentos(d, m, el, recarregar, mesParam) {
       ${(() => { const c = m.conferencia(x.p.id, mes); if (!c) return ''; const igual = Math.abs(Number(c.total) - x.total) < 0.01;
         return `<div class="aviso mt${igual ? ' ok' : ''}">${igual ? `✓ ${esc(x.p.nome.split(' ')[0])} conferiu o extrato em ${dataBR(c.conferido_em)}: está certo.` : `${esc(x.p.nome.split(' ')[0])} conferiu ${dinheiro(c.total)} em ${dataBR(c.conferido_em)}; o valor mudou depois (o extrato pede para conferir de novo).`}</div>`; })()}
       ${x.recados.map((r) => `<div class="aviso mt">Recado do mentor (${dataBR(r.criado_em)}): ${esc(r.texto)}${r.resposta ? `<br><small>Resposta: ${esc(r.resposta)}</small>` : ''}</div>`).join('')}
+      ${blocoRecibo(x)}
       ${!x.c ? '<div class="aviso mt">Sem cadastro financeiro: o valor ficou zerado. <button class="btn peq" type="button" data-cadastro="' + x.p.id + '">Completar o cadastro</button></div>' : ''}
       <div class="tabela mt"><table><thead><tr><th>Turma ou mentoria</th><th>Quanto</th><th style="text-align:right">Valor</th><th style="text-align:right">Total</th></tr></thead><tbody>
         ${x.linhas.map((l) => `<tr><td>${esc(l.rotulo)}${l.extra ? ` <span class="selo neutro">lançado pela coordenação${l.datas && l.datas[0] ? ` · ${dataBR(l.datas[0])}` : ''}</span>${!x.salvo || x.salvo.situacao !== 'pago' ? ` <button class="btn peq" type="button" data-extra-tirar="${esc(l.extra_id)}" data-quem="${x.p.id}" aria-label="Tirar este lançamento">✕</button>` : ''}` : ''}${l.sem_valor ? ' <span class="selo alerta">sem valor da hora</span>' : ''}${l.combinado ? ' <span class="selo neutro">valor combinado</span>' : ''}${l.sem_duracao ? ` <span class="selo alerta">${l.sem_duracao} sem duração</span>` : ''}${l.ajuste ? `<br><small class="apagado">ajuste: ${esc(l.ajuste)}</small>` : ''}</td>
@@ -230,7 +252,8 @@ function pagamentos(d, m, el, recarregar, mesParam) {
         ${x.salvo && x.salvo.situacao === 'pago' ? `<button class="btn peq" type="button" data-desfazer="${x.p.id}">Desfazer o pagamento</button>` : ''}
         ${x.salvo && x.salvo.situacao !== 'pago' ? `<button class="btn peq" type="button" data-recalcular="${x.p.id}">Recalcular</button>` : ''}
         ${m.sem60 || (x.salvo && x.salvo.situacao === 'pago') ? '' : `<button class="btn peq" type="button" data-extra-novo="${x.p.id}">+ Horas ou trabalho</button>`}
-        <span style="flex:1"></span><button class="btn peq" type="button" data-extrato="${x.p.id}">Extrato para o mentor</button>
+        ${x.salvo && x.salvo.situacao === 'pago' && !(x.salvo.recibo && x.salvo.recibo.numero) && (x.notas.length || (x.c && x.c.emite_nota)) ? `<button class="btn peq" type="button" data-recibo="${x.p.id}">🧾 Recibo</button>` : ''}
+        <span style="flex:1"></span><button class="btn peq" type="button" data-analitico="${x.p.id}">📄 Analítico</button><button class="btn peq" type="button" data-extrato="${x.p.id}">Extrato para o mentor</button>
       </div></div>`).join('') : '<div class="vazio">Nenhuma aula ou sessão de mentor parceiro neste mês.</div>'}`;
   el.querySelectorAll('[data-mes]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/financeiro/mentores/pagamentos/${b.dataset.mes}`; }));
   const achar = (id) => cartoes.find((x) => x.p.id === id);
@@ -242,6 +265,13 @@ function pagamentos(d, m, el, recarregar, mesParam) {
   el.addEventListener('click', async (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.extraNovo != null) return janelaExtra(d, m, mes, b.dataset.extraNovo || null, cartoes, recarregar);
+    if (b.dataset.analitico != null) {
+      return abrirAnalitico({ mes, cartoes, itensDe: (id) => itensDoMes(d, m, id, mes), dadosMentor: m.dadosMentor, conferencia: (id) => m.conferencia(id, mes),
+        quem: (d.pessoa(d.eu) || {}).nome, so: b.dataset.analitico || null });
+    }
+    if (b.dataset.recibo) { const x = achar(b.dataset.recibo); if (x && x.salvo) janelaRecibo(x, { d, mes, pagamentos: m.pagamentos, dadosMentor: m.dadosMentor, recarregar }); return; }
+    if (b.dataset.assinadoAnexar) { const x = achar(b.dataset.assinadoAnexar); if (x && x.salvo) anexarAssinado(x, { mes, d, recarregar }); return; }
+    if (b.dataset.assinadoVer) { const x = achar(b.dataset.assinadoVer); if (x && x.salvo && x.salvo.recibo && x.salvo.recibo.assinado) verAssinado(x.salvo.recibo.assinado.caminho); return; }
     if (b.dataset.extraTirar) {
       if (!confirm('Tirar este lançamento? O mentor deixa de ver no extrato dele.')) return;
       try {
@@ -375,7 +405,7 @@ function janelaPagar(d, x, mes, recarregar) {
     <p>Total: <b>${dinheiro(x.total)}</b> · ${F.nomeMes(mes)}</p>
     <div class="grade g2" style="gap:10px">
       <div class="campo"><label for="pg-dia">Pago em</label><input type="date" id="pg-dia" value="${hojeISO()}"></div>
-      <div class="campo"><label for="pg-conta">Conta</label><select id="pg-conta"><option>Sicoob</option><option>Unicred</option></select></div>
+      <div class="campo"><label for="pg-conta">Conta</label><select id="pg-conta"><option>Sicoob</option><option>Sicoob Mentorei</option><option>Unicred</option></select></div>
     </div>
     <p class="peq apagado">Cada turma ou mentoria ganha a despesa "Mentores e parceiros" com a parte dela.</p>
     <div class="linha"><button class="btn pri" type="submit">Marcar como pago</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 520 });

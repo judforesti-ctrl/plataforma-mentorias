@@ -35,7 +35,7 @@ async function carregar() {
     pedir('empresas', 'id, nome, cnpj, razao_social'), pedir('turmas', 'id, nome, empresa_id, status, inicio, fim_previsto, formato, local, viagem_padrao'),
     pedir('programas', 'id, nome, empresa_id, status, inicio, fim_previsto, sessoes_por_mentorado'),
     pedir('modulos', 'id, turma_id, numero, titulo, data_hora, duracao_min, formato, local'), pedir('oportunidades', 'id, empresa_id, turma_id, programa_id, valor, etapa, titulo'),
-    pedir('perfis', 'id, nome, papel, tambem_mentor, ativo', (q) => q.in('papel', ['admin', 'mentor'])),
+    pedir('perfis', 'id, nome, papel, tambem_mentor, ativo, whatsapp', (q) => q.in('papel', ['admin', 'mentor'])),
     // extratos do banco (script 56): saldo de cada conta e quantos movimentos faltam conferir
     pedir('fin_extratos', 'conta, periodo_ate, saldo_final'), pedir('fin_movimentos', 'id', (q) => q.eq('situacao', 'pendente')),
     // notas fiscais dos mentores ainda não conferidas (script 58)
