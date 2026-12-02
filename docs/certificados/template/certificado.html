@@ -38,6 +38,7 @@
   "qr_imagem": "",
   "cliente": "[NOME DO CLIENTE]",
   "cliente_logo": "",
+  "verso_texto": "",
   "modulos": [
     {"titulo": "[TÍTULO DO MÓDULO 1]", "descricao": "", "horas": "[X h]"},
     {"titulo": "[TÍTULO DO MÓDULO 2]", "descricao": "", "horas": "[X h]"},
@@ -170,6 +171,15 @@ body.tema-escura .qr.pendente span{ border-color: #0E3B44; color: #0E3B44; }
 .mod .t{ font: 500 calc(10.2pt * var(--k))/1.25 'Titulo'; color: var(--tinta); }
 .mod .d{ display: block; font: 400 calc(7.5pt * var(--k))/1.35 'Texto'; color: var(--t60); margin-top: .8mm; }
 .mod .h{ font: 500 calc(8.8pt * var(--k))/1 'Texto'; color: var(--tinta); padding-left: 5mm; font-feature-settings: "tnum"; white-space: nowrap; }
+/* texto livre do verso (opcional): abaixo dos módulos; sem módulos, ocupa o lugar deles com o mesmo fio no alto */
+.texto-livre{ margin-top: calc(5mm * var(--k)); font: 400 calc(9.6pt * var(--k))/1.5 'Texto'; color: var(--t72); letter-spacing: .005em; overflow-wrap: break-word; }
+.texto-livre.sozinho{ margin-top: calc(7.5mm * var(--k)); padding-top: calc(3.4mm * var(--k)); border-top: .2mm solid var(--acento); }
+.texto-livre p + p, .texto-livre p + ul, .texto-livre ul + p, .texto-livre ul + ul{ margin-top: calc(2.6mm * var(--k)); }
+.texto-livre b{ font-weight: 600; color: var(--tinta); }
+.texto-livre ul{ list-style: none; }
+.texto-livre li{ position: relative; padding-left: 4.6mm; }
+.texto-livre li + li{ margin-top: calc(1.3mm * var(--k)); }
+.texto-livre li::before{ content: ''; position: absolute; left: .4mm; top: .7em; width: 2mm; height: .3mm; background: var(--acento); }
 
 .autenticidade{ position: absolute; left: 140mm; top: 167.5mm; width: 127mm; }
 .autenticidade .linha-aut{ display: flex; gap: 8mm; margin-top: 2mm; font: 400 7.4pt/1.35 'Texto'; color: var(--t72); }
@@ -263,6 +273,7 @@ body.tema-escura .qr.pendente span{ border-color: #0E3B44; color: #0E3B44; }
       <div class="mod-cab"><span class="lbl">Módulos</span><span class="lbl">Carga</span></div>
       <div id="lista"></div>
     </div>
+    <div class="texto-livre" id="texto-livre"></div>
   </div>
 
   <div class="autenticidade">
@@ -309,7 +320,23 @@ body.tema-escura .qr.pendente span{ border-color: #0E3B44; color: #0E3B44; }
     caberLargura(document.querySelector('.medalhao .valor'), 31, 13, 46);
     var col = document.querySelector('.coluna'), k = 1;
     col.style.setProperty('--k', '1');
-    while (k > 0.62 && col.scrollHeight > col.clientHeight + 1) { k -= 0.03; col.style.setProperty('--k', k.toFixed(2)); }
+    var kMin = document.getElementById('texto-livre').innerHTML ? 0.5 : 0.62;
+    while (k > kMin && col.scrollHeight > col.clientHeight + 1) { k -= 0.03; col.style.setProperty('--k', k.toFixed(2)); }
+  }
+  // texto livre do verso: linha vazia separa parágrafos; linha que começa com "-" ou "•" vira item de lista; **assim** fica em negrito
+  function blocosTexto(t){
+    var linhas = txt(t).replace(/\r\n?/g, '\n').split('\n'), html = '', lista = false, par = [];
+    function neg(s){ return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+    function fecharPar(){ if (par.length) { html += '<p>' + par.map(neg).join('<br>') + '</p>'; par = []; } }
+    function fecharLista(){ if (lista) { html += '</ul>'; lista = false; } }
+    linhas.forEach(function(l){
+      var s = l.trim(), m = s.match(/^(?:[-\u2022\u2013]\s*|\*\s+)(.+)$/);
+      if (!s) { fecharPar(); fecharLista(); return; }
+      if (m) { fecharPar(); if (!lista) { html += '<ul>'; lista = true; } html += '<li>' + neg(m[1]) + '</li>'; return; }
+      fecharLista(); par.push(s);
+    });
+    fecharPar(); fecharLista();
+    return html;
   }
   function esperarImagens(){
     var imgs = Array.prototype.slice.call(document.images);
@@ -359,6 +386,8 @@ body.tema-escura .qr.pendente span{ border-color: #0E3B44; color: #0E3B44; }
     document.getElementById('lista').innerHTML = html;
     document.getElementById('qtd').textContent = mods.length ? ('em ' + mods.length + (mods.length === 1 ? ' módulo' : ' módulos')) : '';
     document.querySelector('.modulos').style.display = mods.length ? '' : 'none';
+    var tl = document.getElementById('texto-livre'), th = blocosTexto(d.verso_texto);
+    tl.innerHTML = th; tl.style.display = th ? '' : 'none'; tl.classList.toggle('sozinho', !mods.length);
 
     var fontes = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
     return Promise.all([fontes, esperarImagens()]).then(function(){

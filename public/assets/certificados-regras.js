@@ -38,6 +38,17 @@ export function horasTexto(h) { const n = numero(h); return n ? `${comVirgula(n)
 export function horasModulo(h) { const n = numero(h); return n ? `${comVirgula(n)}h` : ''; }
 export const somaHoras = (modulos) => (modulos || []).reduce((s, m) => s + numero(m.horas), 0);
 
+// Módulos que aparecem no verso: cada um tem a marca "mostrar" (sem a marca = aparece, como nas pastas antigas).
+export const modulosNoVerso = (modulos) => (modulos || []).filter((m) => m && m.mostrar !== false);
+
+// Texto livre do verso (script 87): guarda as quebras de linha; tira espaços sobrando e linhas vazias repetidas.
+export function textoVerso(t) {
+  return String(t == null ? '' : t).replace(/\r\n?/g, '\n').replace(/\u00A0/g, ' ')
+    .split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+export const TEXTO_VERSO_LONGO = 900;
+
 export const artigo = (tipo) => (FEMININOS.includes(String(tipo || '').toLowerCase().trim()) ? 'a' : 'o');
 
 // espaços duplicados, no começo e no fim, e o espaço que não quebra (vem de planilha e de site)
@@ -67,7 +78,7 @@ export function faltando(p) {
   if (!String(p.periodo_texto || '').trim()) f.push('período');
   if (!String(p.cidade || '').trim()) f.push('cidade');
   if (!p.data_emissao) f.push('data de emissão');
-  if ((p.modulos || []).some((m) => !String(m.titulo || '').trim())) f.push('título de algum módulo');
+  if (modulosNoVerso(p.modulos).some((m) => !String(m.titulo || '').trim())) f.push('título de algum módulo');
   return f;
 }
 
@@ -93,7 +104,8 @@ export function retrato(p) {
     mostrar_resp2: !!p.mostrar_resp2,
     resp2_nome: p.mostrar_resp2 ? limparNome(p.resp2_nome) : '',
     resp2_cargo: p.mostrar_resp2 ? limparNome(p.resp2_cargo) : '',
-    modulos: (p.modulos || []).filter((m) => limparNome(m.titulo)).map((m) => ({ titulo: limparNome(m.titulo), descricao: limparNome(m.descricao), horas: horasModulo(m.horas) })),
+    modulos: modulosNoVerso(p.modulos).filter((m) => limparNome(m.titulo)).map((m) => ({ titulo: limparNome(m.titulo), descricao: limparNome(m.descricao), horas: horasModulo(m.horas) })),
+    verso_texto: textoVerso(p.verso_texto),
     url_verificacao: URL_VERIFICACAO.replace(/^https?:\/\//, ''),
     // referências das imagens (não vão para o modelo)
     ref_resp1_assinatura: p.resp1_assinatura_id || null,

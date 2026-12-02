@@ -1184,6 +1184,19 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   proposta [feita]. O QR da plataforma (qrcode-generator) escolhe outra máscara que o `referencia/qr.py`: desenho
   diferente, mesmo conteúdo (conferido com jsQR). Teste local: launch.json "certificados-teste" (porta 8811), scratchpad da sessão
   76384cb3 (teste/ com cert_pastas no base-falso.js; `?sem47`).
+  VERSO SOB MEDIDA (02/12/2026, script 87 rodado pelo conector no mesmo dia; pedido da Juliana para a Cintia, que tinha um programa
+  fora do roteiro e queria autonomia no verso): (1) cada módulo da pasta ganhou a caixinha "aparece no verso" (`mostrar` dentro do
+  jsonb `cert_pastas.modulos`; sem a marca = aparece, como as pastas antigas) + "Marcar todos"/"Desmarcar todos"; o editor numera só
+  os marcados (os outros "–", tracejados) e a soma das horas olha só os marcados; `R.modulosNoVerso`; o retrato leva só os marcados
+  (a verificação pública conta só eles). (2) "Texto livre do verso" (`cert_pastas.verso_texto`, `R.textoVerso` limpa e guarda as
+  quebras de linha): no modelo, bloco `#texto-livre` dentro da `.coluna`, ABAIXO da lista de módulos; sem módulo marcado, ocupa o
+  lugar deles com o mesmo fio no alto (`.sozinho`). Linha em branco = parágrafo novo; linha com "-" ou "•" = item de lista;
+  **negrito**. Com texto, o `--k` pode descer até 0,5 (sem texto continua 0,62). TERCEIRA MUDANÇA NO DESENHO, feita nas duas cópias
+  (docs e public idênticas, sha1 conferido): sem texto livre o certificado sai IGUAL ao de antes (prints comparados pixel a pixel,
+  claro e escuro, frente e verso). Aviso no editor acima de 900 letras (`TEXTO_VERSO_LONGO`). Mexer na caixinha ou no texto mostra o
+  verso na prévia. Etiquetas da pasta: "N de M módulos no verso" e "Texto livre no verso". Os já emitidos só mudam com "Gerar de
+  novo todos". Testes (fora do git): /home/claude/teste-verso (t.py editor no Chrome sem janela com supabase-js falso; t2.py modelo
+  antigo × novo).
 - FINANCEIRO POR CNPJ E PLANILHA DA CINTIA (2026-11-11, script 69, rodado pelo conector no mesmo dia). Pedido da Juliana: "sempre
   separar os faturamentos por CNPJ", "explicações das pendências muito confusas" e "um campo para a Cintia importar a planilha que ela
   ainda usa para as notas, até parar de usar". CNPJs em `configuracoes.financeiro.cnpjs` (Ajustes → "Os CNPJs da Mentorei"; padrão

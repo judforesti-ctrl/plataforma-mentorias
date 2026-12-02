@@ -689,6 +689,11 @@ body.janela-flutuante > .cartao { margin-top: 10px; }
 .ct-mods { display: grid; gap: 8px; }
 .ct-mod { display: grid; grid-template-columns: 30px minmax(0, 1fr) 84px auto; gap: 8px; align-items: start; padding: 8px; border: 1px solid var(--linha); border-radius: 12px; background: var(--faixa); }
 .ct-mod-n { font-family: var(--f-titulo); font-weight: 800; color: var(--bege-escuro); padding-top: 10px; text-align: center; }
+.ct-mod-n { display: grid; justify-items: center; gap: 2px; padding-top: 8px; cursor: pointer; }
+.ct-mod-n input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--petroleo); }
+.ct-mod.fora { background: var(--papel); border-style: dashed; }
+.ct-mod.fora .ct-mod-txt, .ct-mod.fora > input[data-m=horas] { opacity: .5; }
+.ct-mod.fora .ct-mod-n span { color: var(--apagado); }
 .ct-mod-txt { display: grid; gap: 6px; } .ct-mod-txt input[data-m=descricao] { font-size: 13px; }
 .ct-mod-acoes { display: flex; gap: 2px; padding-top: 4px; }
 .ct-mod-acoes button { appearance: none; border: 1px solid var(--linha); background: var(--papel); border-radius: 8px; width: 30px; height: 30px; cursor: pointer; color: var(--petroleo); }

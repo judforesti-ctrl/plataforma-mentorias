@@ -302,8 +302,13 @@ async function editor(ctx, el, d, { existente = null, aviso = '', voltar = null,
         <div class="grade g3 mt" style="gap:12px"><div class="campo"><label for="ct-carga">Carga horária total (horas) *</label><input id="ct-carga" data-k="carga_horas" type="number" min="0" step="0.5" inputmode="decimal"></div>
           <div class="campo"><label for="ct-cid">Cidade *</label><input id="ct-cid" data-k="cidade" type="text"></div>
           <div class="campo"><label for="ct-emi">Data de emissão *</label><input id="ct-emi" data-k="data_emissao" type="date"></div></div></section>
-      <section><h3>Módulos do verso</h3><div class="ct-mods" id="ct-mods"></div>
+      <section><h3>Módulos do verso</h3><p class="peq apagado" id="ct-mods-ajuda" style="margin-bottom:8px"></p><div class="ct-mods" id="ct-mods"></div>
         <div class="linha mt"><button class="btn peq" type="button" id="ct-add">+ Adicionar módulo</button><span id="ct-soma"></span></div></section>
+      <section><h3>Texto livre do verso <span class="peq apagado" style="font-weight:400">(opcional)</span></h3>
+        <div class="campo"><label for="ct-vtexto">Escreva aqui o que quiser que apareça no verso</label>
+          <textarea id="ct-vtexto" data-k="verso_texto" rows="7" placeholder="Ex.: Programa personalizado com encontros presenciais e mentorias individuais.&#10;&#10;- Diagnóstico da liderança&#10;- Encontros em grupo&#10;- Mentoria individual"></textarea>
+          <small>Aparece no verso, abaixo dos módulos marcados. Se nenhum módulo estiver marcado, o texto fica no lugar deles. Dicas: deixe uma linha em branco para começar outro parágrafo; comece a linha com um tracinho (-) para virar item de lista; escreva **assim** para ficar em negrito.</small>
+          <p class="peq mt" id="ct-vtexto-aviso"></p></div></section>
       <section><h3>Assinaturas</h3>${ass(1)}
         <label class="check mt"><input type="checkbox" data-k="mostrar_resp2"><span>Incluir a assinatura de alguém do cliente</span></label>
         <div id="ct-ass2" class="mt">${ass(2)}</div>
@@ -424,13 +429,29 @@ async function editor(ctx, el, d, { existente = null, aviso = '', voltar = null,
   // módulos: título, descrição curta, horas; subir, descer e remover
   const mods = $('#ct-mods');
   const desenharMods = () => {
-    mods.innerHTML = d.modulos.length ? d.modulos.map((m, i) => `<div class="ct-mod" data-i="${i}"><span class="ct-mod-n">${String(i + 1).padStart(2, '0')}</span>
+    let n = 0;
+    const num = d.modulos.map((m) => (m.mostrar !== false ? String(++n).padStart(2, '0') : '–'));
+    const varios = d.modulos.length > 1, todos = d.modulos.every((m) => m.mostrar !== false), nenhum = d.modulos.every((m) => m.mostrar === false);
+    $('#ct-mods-ajuda').innerHTML = !d.modulos.length ? ''
+      : `Marque a caixinha dos módulos que vão aparecer no verso.${varios ? ` <span class="linha" style="display:inline-flex;gap:6px;margin-left:4px"><button class="btn peq" type="button" data-todos="1"${todos ? ' disabled' : ''}>Marcar todos</button><button class="btn peq" type="button" data-todos="0"${nenhum ? ' disabled' : ''}>Desmarcar todos</button></span>` : ''}`;
+    mods.innerHTML = d.modulos.length ? d.modulos.map((m, i) => `<div class="ct-mod${m.mostrar === false ? ' fora' : ''}" data-i="${i}"><label class="ct-mod-n" title="Aparece no verso"><input type="checkbox" data-mostrar${m.mostrar !== false ? ' checked' : ''} aria-label="Mostrar o módulo ${i + 1} no verso"><span>${num[i]}</span></label>
         <div class="ct-mod-txt"><input type="text" data-m="titulo" value="${esc(m.titulo)}" placeholder="Título do módulo" aria-label="Título do módulo ${i + 1}">
           <input type="text" data-m="descricao" value="${esc(m.descricao || '')}" placeholder="Descrição curta (opcional)" aria-label="Descrição do módulo ${i + 1}"></div>
         <input type="number" min="0" step="0.5" inputmode="decimal" data-m="horas" value="${esc(m.horas == null ? '' : m.horas)}" placeholder="Horas" aria-label="Horas do módulo ${i + 1}">
         <div class="ct-mod-acoes"><button type="button" data-a="cima" title="Subir" aria-label="Subir"${i ? '' : ' disabled'}>↑</button><button type="button" data-a="baixo" title="Descer" aria-label="Descer"${i < d.modulos.length - 1 ? '' : ' disabled'}>↓</button><button type="button" data-a="tirar" title="Remover" aria-label="Remover">✕</button></div></div>`).join('')
-      : '<p class="peq apagado">Nenhum módulo. Sem módulos, o verso mostra só a carga horária.</p>';
+      : '<p class="peq apagado">Nenhum módulo. Sem módulos, o verso mostra a carga horária e o texto livre (se houver).</p>';
   };
+  // mostra o verso na prévia quando se mexe no que só aparece nele
+  const verVerso = () => { el.querySelectorAll('#ct-face button').forEach((x) => x.classList.toggle('on', x.dataset.f === 'verso')); previa.face('verso'); };
+  $('#ct-mods-ajuda').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-todos]'); if (!b) return;
+    d.modulos.forEach((m) => { m.mostrar = b.dataset.todos === '1'; }); desenharMods(); atualizar(); verVerso();
+  });
+  mods.addEventListener('change', (ev) => {
+    const c = ev.target.closest('[data-mostrar]'); if (!c) return;
+    d.modulos[+c.closest('[data-i]').dataset.i].mostrar = c.checked; desenharMods(); atualizar(); verVerso();
+  });
+  $('#ct-vtexto').addEventListener('focus', () => verVerso());
   mods.addEventListener('input', (ev) => {
     const inp = ev.target.closest('[data-m]'); if (!inp) return;
     d.modulos[+inp.closest('[data-i]').dataset.i][inp.dataset.m] = inp.value; atualizar();
@@ -443,7 +464,7 @@ async function editor(ctx, el, d, { existente = null, aviso = '', voltar = null,
     desenharMods(); atualizar();
   });
   $('#ct-add').addEventListener('click', () => {
-    d.modulos.push({ titulo: '', descricao: '', horas: '' }); desenharMods(); atualizar();
+    d.modulos.push({ titulo: '', descricao: '', horas: '', mostrar: true }); desenharMods(); atualizar();
     const ins = mods.querySelectorAll('[data-m=titulo]'); if (ins.length) ins[ins.length - 1].focus();
   });
   desenharMods();
@@ -497,10 +518,15 @@ async function editor(ctx, el, d, { existente = null, aviso = '', voltar = null,
     $('#ct-frase').textContent = `No certificado: "concluiu ${art} ${d.tipo}" e, no verso, "Conteúdo ${art === 'a' ? 'da' : 'do'} ${d.tipo}".`;
     $('#ct-per-ajuda').innerHTML = d.periodo_manual && (d.inicio || d.fim)
       ? 'Texto escrito à mão. <button class="btn peq" type="button" data-auto>Voltar ao texto das datas</button>' : 'Escrito sozinho a partir das datas. Pode ajustar.';
-    const soma = R.somaHoras(d.modulos), total = numero(d.carga_horas);
-    $('#ct-soma').innerHTML = !d.modulos.length ? '' : !total ? '<span class="chip ct-alerta">Preencha a carga horária total</span>'
-      : Math.abs(soma - total) < 0.01 ? `<span class="chip ct-ok">Soma dos módulos: ${R.horasTexto(soma)} ✓</span>`
-        : `<span class="chip ct-alerta">Soma dos módulos: ${R.horasTexto(soma) || '0 horas'} · total: ${R.horasTexto(total)}</span>`;
+    const noVerso = R.modulosNoVerso(d.modulos), soma = R.somaHoras(noVerso), total = numero(d.carga_horas);
+    const qual = noVerso.length < d.modulos.length ? 'Soma dos módulos marcados' : 'Soma dos módulos';
+    $('#ct-soma').innerHTML = !noVerso.length ? (d.modulos.length ? '<span class="chip">Nenhum módulo marcado: o verso não mostra a lista</span>' : '')
+      : !total ? '<span class="chip ct-alerta">Preencha a carga horária total</span>'
+      : Math.abs(soma - total) < 0.01 ? `<span class="chip ct-ok">${qual}: ${R.horasTexto(soma)} ✓</span>`
+        : `<span class="chip ct-alerta">${qual}: ${R.horasTexto(soma) || '0 horas'} · total: ${R.horasTexto(total)}</span>`;
+    const tam = R.textoVerso(d.verso_texto).length;
+    $('#ct-vtexto-aviso').innerHTML = tam > R.TEXTO_VERSO_LONGO
+      ? `<span class="chip ct-alerta">Texto longo (${tam} letras): a letra do verso diminui para caber. Confira na prévia.</span>` : '';
     previa.enviar(R.dadosDoModelo(R.retrato(d), {
       participante: $('#ct-teste').value.trim() || 'Nome do Participante', codigo: CODIGO_EXEMPLO, qr: qrExemplo,
       imagens: { logo: d.cliente_logo && d.cliente_logo.caminho ? linkLogo({ caminho: R.caminhoLogo(d.cliente_logo, d.variacao) }) : '', resp1: imgAss(d.resp1_assinatura_id), resp2: imgAss(d.resp2_assinatura_id) },
@@ -532,7 +558,8 @@ function linhaDaPasta(d, nome) {
     mostrar_resp2: !!d.mostrar_resp2, resp2_nome: R.limparNome(d.resp2_nome) || null, resp2_cargo: R.limparNome(d.resp2_cargo) || null,
     resp2_assinatura_id: d.mostrar_resp2 ? (d.resp2_assinatura_id || null) : null,
     modulos: d.modulos.filter((m) => R.limparNome(m.titulo) || R.limparNome(m.descricao) || numero(m.horas))
-      .map((m) => ({ titulo: R.limparNome(m.titulo), descricao: R.limparNome(m.descricao), horas: numero(m.horas) || null })),
+      .map((m) => ({ titulo: R.limparNome(m.titulo), descricao: R.limparNome(m.descricao), horas: numero(m.horas) || null, mostrar: m.mostrar !== false })),
+    verso_texto: R.textoVerso(d.verso_texto) || null,
     origem: d.origem || { tipo: 'manual' },
   };
 }
@@ -573,10 +600,10 @@ async function pasta(ctx, el, id, aba) {
   const lista = certs.data || [];
   const validos = lista.filter((c) => c.status === 'valido').length;
   aba = aba === 'emitidos' || aba === 'emitir' ? aba : (lista.length ? 'emitidos' : 'emitir');
-  const nMods = (p.modulos || []).length;
+  const nTodos = (p.modulos || []).length, nMods = R.modulosNoVerso(p.modulos).length;
   el.innerHTML = `${titulo(esc(p.nome), `${esc(p.curso)} · ${esc(p.periodo_texto)}`, `<a class="btn" href="#/certificados/${p.id}/editar">✎ Editar informações</a>`, '<a href="#/certificados">← Emitir certificados</a>')}
     <div class="chips" style="margin:-8px 0 16px"><span class="chip">${amostra(p.variacao)}</span><span class="chip">${esc(p.tipo)}</span><span class="chip">${esc(R.horasTexto(p.carga_horas))}</span>
-      <span class="chip">${plural(nMods, 'módulo', 'módulos')}</span>${p.cliente_nome ? `<span class="chip">${esc(p.cliente_nome)}</span>` : ''}
+      <span class="chip">${nMods < nTodos ? `${nMods} de ${nTodos} módulos no verso` : plural(nMods, 'módulo', 'módulos')}</span>${R.textoVerso(p.verso_texto) ? '<span class="chip">Texto livre no verso</span>' : ''}${p.cliente_nome ? `<span class="chip">${esc(p.cliente_nome)}</span>` : ''}
       ${R.semAssinatura(p) ? `<a class="chip ct-alerta" href="#/certificados/${p.id}/editar" title="Escolher as assinaturas da pasta">Sem assinatura · escolher</a>` : ''}</div>
     <div class="abas" role="tablist"><button type="button" role="tab" data-aba="emitir">Emitir certificados</button><button type="button" role="tab" data-aba="emitidos">Emitidos (${validos})</button></div>
     <div id="ct-aba"></div>`;
