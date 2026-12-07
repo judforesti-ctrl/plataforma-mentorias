@@ -912,6 +912,7 @@ select.bs-escondido { position: absolute !important; opacity: 0 !important; poin
 .fn-pend-ic { font-size: 24px; line-height: 1; width: 32px; text-align: center; }
 .fn-pend-linhas { list-style: none; margin: 10px 0 0 44px; padding: 0; display: grid; gap: 6px; }
 .fn-pend-linhas li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 10px; border-radius: 8px; background: var(--fundo, #f3f5f4); }
+.fn-pend-botoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
 .fn-feliz { margin: 10px 0 0 44px; padding: 8px 12px; border-radius: 10px; background: var(--faixa); border-left: 4px solid var(--bege); color: var(--bege-texto); font-size: 14px; }
 @media (max-width: 640px) { .fn-pend-linhas, .fn-feliz { margin-left: 0; } .fn-pend-cab { flex-wrap: wrap; } }
 

@@ -259,6 +259,9 @@ export function sugerirSaida(mov, { despesas = [], ligadas = new Set(), regras =
   const iguais = despesas.filter((x) => !ligadas.has(x.id) && Math.abs(Number(x.valor) - v) < 0.01 && dist(x) <= 7).sort((a, b) => dist(a) - dist(b));
   if (iguais.length) return { tipo: 'existente', despesa: iguais[0], outras: iguais.slice(1), automatico: iguais.length === 1 || dist(iguais[0]) < dist(iguais[1]) };
   const t = textoDe(mov);
+  // conta fixa ainda não paga com OUTRO valor (07/12/2026, pedido da Cintia: "imposto nunca é o mesmo valor, cartão também não"):
+  const fixa = fixaParecida(mov, despesas, ligadas, t);
+  if (fixa) return fixa;
   if (REGEX_TARIFA.test(t)) return { tipo: 'nova', categoria: 'bancarias', descricao: /integr|subs/.test(t) ? 'Integralização de capital na cooperativa' : 'Tarifa do banco', automatico: true };
   if (REGEX_IMPOSTO.test(t)) return { tipo: 'nova', categoria: 'impostos', descricao: limpa(mov.historico), automatico: false };
   // nome da sócia no texto (a Unicred mostra; o Sicoob só mostra parte do CPF): primeiro nome e, se o cadastro tiver, um sobrenome
@@ -266,6 +269,36 @@ export function sugerirSaida(mov, { despesas = [], ligadas = new Set(), regras =
   const socia = socias.find((p) => { const ps = normal(p.nome).split(' ').filter((z) => z.length >= 3); return ps.length && tem(ps[0]) && (ps.length === 1 || ps.slice(1).some(tem)); });
   if (socia) return { tipo: 'retirada', pessoa: socia, automatico: false };
   return null;
+}
+
+// Conta fixa do mês (fixa_id, sem pago_em) que o banco pagou com valor diferente do previsto: até 12 dias do vencimento e
+// (a) imposto no texto do banco e conta fixa de impostos, (b) cartão/fatura no texto e na descrição da conta, (c) tarifa do banco
+// e conta fixa de tarifa (integralização com integralização), ou (d) valor até 20%
+// longe do previsto. Na mesma conta do banco. Automática só pelo texto (a, b, c) com uma conta só; o valor da despesa passa a ser
+// o do banco (valor).
+export const DIAS_FIXA = 12;
+export function fixasParecidas(mov, despesas = [], ligadas = new Set(), t = textoDe(mov)) {
+  const v = Math.abs(mov.valor);
+  const dist = (x) => Math.abs((new Date(`${x.data}T12:00:00Z`) - new Date(`${mov.data}T12:00:00Z`)) / 86400000);
+  const cartao = /cartao|fatura/;
+  const capital = /integr|subs|capital/;
+  return despesas.filter((x) => x.fixa_id && !x.pago_em && !x.partes && !ligadas.has(x.id) && x.data && dist(x) <= DIAS_FIXA && (!x.conta || !mov.conta || x.conta === mov.conta))
+    .map((x) => {
+      const desc = normal(x.descricao);
+      const imposto = REGEX_IMPOSTO.test(t) && x.categoria === 'impostos';
+      const doCartao = cartao.test(t) && cartao.test(desc);
+      const tarifa = REGEX_TARIFA.test(t) && x.categoria === 'bancarias' && capital.test(t) === capital.test(desc);
+      const perto = Number(x.valor) > 0 && Math.abs(Number(x.valor) - v) / Number(x.valor) <= 0.2;
+      return { x, porTexto: imposto || doCartao || tarifa, perto, dist: dist(x) };
+    })
+    .filter((c) => c.porTexto || c.perto)
+    .sort((a, b) => Number(b.porTexto) - Number(a.porTexto) || a.dist - b.dist);
+}
+function fixaParecida(mov, despesas, ligadas, t) {
+  const cs = fixasParecidas(mov, despesas, ligadas, t);
+  if (!cs.length) return null;
+  const porTexto = cs.filter((c) => c.porTexto);
+  return { tipo: 'existente', despesa: cs[0].x, outras: cs.slice(1).map((c) => c.x), valor: Math.abs(mov.valor), automatico: porTexto.length === 1 && cs[0].porTexto };
 }
 
 // Texto que identifica quem recebeu ou pagou, para a regra "lembrar" (o nome do favorecido, o CNPJ ou o pedaço do CPF que o banco mostra)

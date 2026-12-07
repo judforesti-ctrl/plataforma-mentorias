@@ -29,7 +29,7 @@ export function calcularMargens(d, mentores) {
   const pagos = new Set(m ? m.pagamentos.filter((p) => p.situacao === 'pago').map((p) => `${p.perfil_id}|${p.mes}`) : []);
   const cidadeDe = (pessoa) => (socias.has(pessoa) ? cfg.cidade_socias : ((m && m.cad(pessoa)) || {}).cidade_saida) || '';
   const nomeDe = (id) => (d.pessoa(id) || {}).nome || 'Mentor';
-  return d.planos.filter((p) => p.turma_id || p.programa_id).map((plano) => {
+  return d.planos.filter((p) => (p.turma_id || p.programa_id) && p.modo !== 'sem').map((plano) => {   // 'sem' = sem faturamento (script 88)
     const linhas = d.receber.filter((l) => l.plano_id === plano.id && l.situacao !== 'cancelado');
     const receita = F.soma(linhas, (l) => l.valor);
     const doPlano = (x) => (plano.turma_id && x.turma_id === plano.turma_id) || (plano.programa_id && x.programa_id === plano.programa_id);

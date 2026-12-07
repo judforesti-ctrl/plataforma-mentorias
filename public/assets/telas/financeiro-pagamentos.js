@@ -86,7 +86,7 @@ export async function abaPagamentos(ctx, d, el, recarregar, mentores) {
           <button class="btn peq" type="button" data-devolver="${i.n.id}">Devolver</button></td></tr>`;
     }
     if (i.tipo === 'fixa') return `<tr><td><span class="selo neutro">Conta fixa</span></td><td><b>${esc(i.f.descricao)}</b><br><small class="apagado">vence ${dataBR(i.venc)}${i.f.conta ? ` · ${esc(i.f.conta)}` : ''}</small></td>
-      <td class="fn-num" style="text-align:right">${dinheiro(i.valor)}</td><td></td>
+      <td class="fn-num" style="text-align:right">${dinheiro(i.valor)}<br><small class="apagado">previsto</small></td><td></td>
       <td><button class="btn peq" type="button" data-pagar-fixa="${i.f.id}|${i.mes}">Marcar como paga</button></td></tr>`;
     if (i.tipo === 'reembolso') return `<tr><td><span class="selo neutro">Reembolso</span></td><td><b>${esc((d.pessoa(i.r.pessoa_id) || {}).nome || '')}</b> · ${esc(i.r.titulo || i.r.arquivo || '')}<br><small class="apagado">quando o PIX aparecer no extrato, fica pago sozinho</small></td>
       <td class="fn-num" style="text-align:right">${dinheiro(i.valor)}</td><td></td><td><a class="btn peq" href="#/financeiro/despesas">Ver</a></td></tr>`;
@@ -140,19 +140,16 @@ export async function abaPagamentos(ctx, d, el, recarregar, mentores) {
         avisar('Nota devolvida ao mentor.'); return recarregar();
       }
       if (b.dataset.data) return janelaData(nota(b.dataset.data), recarregar);
+      // 07/12/2026: abre a janela com o valor previsto para trocar pelo pago de verdade (imposto e cartão mudam todo mês)
       if (b.dataset.pagarFixa) {
         const [fid, mes] = b.dataset.pagarFixa.split('|');
         const f = d.fixas.find((x) => x.id === fid);
         const desp = d.despesas.find((x) => x.fixa_id === fid && x.competencia === mes);
-        const r = desp ? await sb.from('fin_despesas').update({ pago_em: hoje }).eq('id', desp.id)
-          : await sb.from('fin_despesas').insert({ data: `${mes}-${String(f.dia).padStart(2, '0')}`, descricao: f.descricao, valor: f.valor, categoria: f.categoria, conta: f.conta, fixa_id: f.id, competencia: mes, origem: 'fixa', pago_em: hoje });
-        if (r.error) throw r.error;
-        avisar('Marcada como paga.'); return recarregar();
+        return janelaContaPaga(d, desp ? { despesa: desp } : { fixa: f, mes }, recarregar);
       }
       if (b.dataset.pagarConta) {
-        const { error } = await sb.from('fin_despesas').update({ pago_em: hoje }).eq('id', b.dataset.pagarConta);
-        if (error) throw error;
-        avisar('Marcada como paga.'); return recarregar();
+        const desp = d.despesas.find((x) => x.id === b.dataset.pagarConta);
+        if (desp) return janelaContaPaga(d, { despesa: desp }, recarregar);
       }
     } catch (e) { avisar(explicarErro(e), true); }
   });
@@ -195,4 +192,62 @@ function janelaData(n, recarregar) {
   j.corpo.querySelector('form').addEventListener('submit', (ev) => { ev.preventDefault(); salvar(j.corpo.querySelector('#pd-dia').value || null); });
   const v = j.corpo.querySelector('#pd-voltar');
   if (v) v.addEventListener('click', () => salvar(null));
+}
+
+// "Já paguei" / "Marcar como paga" com o valor DE VERDADE (07/12/2026, feedback da Cintia com print do Conferir: "ele tá puxando
+// valores iguais dos meses anteriores, mas nem sempre é o mesmo valor; aí eu não consigo marcar que está paga se o valor não está
+// igual; imposto nunca é o mesmo valor, cartão também não"). A janela traz o valor previsto já escrito: ela troca pelo que pagou,
+// escolhe o dia e a conta. Numa conta fixa dá para levar o valor novo para a previsão dos próximos meses.
+// alvo = { despesa } (despesa já lançada, fixa ou não) ou { fixa, mes } (conta fixa de um mês que ainda não tem a despesa)
+const CONTAS_PAGAR = ['Sicoob', 'Sicoob Mentorei', 'Unicred'];
+export function janelaContaPaga(d, alvo, depois) {
+  const hoje = hojeISO();
+  const fixa = alvo.fixa || (alvo.despesa && alvo.despesa.fixa_id && d.fixas.find((f) => f.id === alvo.despesa.fixa_id)) || null;
+  const desp = alvo.despesa || null;
+  const mes = desp ? desp.competencia || F.mesDe(desp.data) : alvo.mes;
+  const venc = desp ? desp.data : `${mes}-${String(fixa.dia).padStart(2, '0')}`;
+  const previsto = Number((desp || fixa).valor || 0);
+  const conta = (desp && desp.conta) || (fixa && fixa.conta) || 'Sicoob';
+  const contas = [...new Set([...CONTAS_PAGAR, conta])];
+  const varia = (fixa && ['impostos'].includes(fixa.categoria)) || /cart[aã]o|fatura/i.test((fixa || desp).descricao || '');
+  const j = janela(`Conta paga · ${(desp || fixa).descricao}`, `<form class="grade" style="gap:12px" novalidate>
+    <p class="apagado">Vence ${dataBR(venc)}. ${fixa ? `O valor abaixo é o <b>previsto</b> (${dinheiro(previsto)}), o da conta fixa. ` : ''}Escreva o valor que foi pago de verdade${varia ? ': imposto e fatura de cartão mudam todo mês, confira no boleto ou no extrato' : ''}.</p>
+    <div class="grade g3" style="gap:10px">
+      <div class="campo"><label for="cp-valor">Valor pago (R$) *</label><input type="number" id="cp-valor" min="0.01" step="0.01" inputmode="decimal" value="${previsto ? previsto.toFixed(2) : ''}"></div>
+      <div class="campo"><label for="cp-dia">Pago em *</label><input type="date" id="cp-dia" value="${venc && venc <= hoje ? venc : hoje}" max="${hoje}"></div>
+      <div class="campo"><label for="cp-conta">Conta</label><select id="cp-conta">${contas.map((c) => `<option${c === conta ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+    </div>
+    <p id="cp-dif" class="peq"></p>
+    ${fixa ? `<label class="check"><input type="checkbox" id="cp-prever"><span>Prever este valor também nos próximos meses <small class="apagado">(muda a conta fixa "${esc(fixa.descricao)}")</small></span></label>` : ''}
+    <div class="linha"><button class="btn pri" type="submit">Marcar como paga</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 640 });
+  const f = j.corpo.querySelector('form');
+  const $ = (s) => f.querySelector(s);
+  const dif = () => {
+    const v = Number($('#cp-valor').value);
+    $('#cp-dif').innerHTML = v > 0 && previsto && Math.abs(v - previsto) >= 0.01 ? `${v > previsto ? 'Mais' : 'Menos'} ${dinheiro(Math.abs(v - previsto))} que o previsto. Tudo bem: fica o valor pago.` : '';
+  };
+  f.addEventListener('input', dif); dif();
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const valor = Number($('#cp-valor').value), dia = $('#cp-dia').value;
+    if (!(valor > 0)) { avisar('Escreva o valor que foi pago.', true); return; }
+    if (!dia) { avisar('Escolha o dia do pagamento.', true); return; }
+    const b = $('[type="submit"]'); b.disabled = true;
+    try {
+      const mud = { valor, pago_em: dia, conta: $('#cp-conta').value };
+      const r = desp ? await sb.from('fin_despesas').update(mud).eq('id', desp.id)
+        : await sb.from('fin_despesas').insert({ data: venc, descricao: fixa.descricao, categoria: fixa.categoria, fixa_id: fixa.id, competencia: mes, origem: 'fixa', ...mud });
+      if (r.error) throw r.error;
+      if (desp) Object.assign(desp, mud);
+      if (fixa && $('#cp-prever') && $('#cp-prever').checked && Math.abs(valor - Number(fixa.valor)) >= 0.01) {
+        const u = await sb.from('fin_despesas_fixas').update({ valor }).eq('id', fixa.id);
+        if (u.error) throw u.error;
+        // os meses seguintes que já entraram e continuam com o valor antigo também mudam
+        const seguintes = d.despesas.filter((x) => x.fixa_id === fixa.id && !x.pago_em && (x.competencia || '') > mes && Math.abs(Number(x.valor) - Number(fixa.valor)) < 0.01);
+        if (seguintes.length) { const s = await sb.from('fin_despesas').update({ valor }).in('id', seguintes.map((x) => x.id)); if (s.error) throw s.error; }
+        fixa.valor = valor;
+      }
+      j.fechar(); avisar(`Marcada como paga: ${dinheiro(valor)} em ${dataBR(dia)}. 👌`); depois();
+    } catch (e) { b.disabled = false; avisar(explicarErro(e), true); }
+  });
 }

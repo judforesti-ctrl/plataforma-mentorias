@@ -1647,6 +1647,35 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Também: a linha lançada pela coordenação com valor fechado aparece como "valor fechado" (antes "1 atendimento"); "Marcar como pago"
   ganhou a conta "Sicoob Mentorei"; o Financeiro passou a ler `perfis.whatsapp` (o "Abrir no WhatsApp" do extrato do mentor nunca
   aparecia). Testes (fora do git): /home/claude/teste-recibo (t.py no Chrome sem janela com web/teste/supabase-falso.js).
+- FEEDBACK DA CINTIA NO CONFERIR (2026-12-07, script 88 rodado pelo conector no mesmo dia; prints dela pelo WhatsApp, repassados
+  pela Juliana). (1) MENTORES "VALOR PROVISÓRIO" QUE NÃO SAÍA: ela salvou o cadastro dos 11 em 01/12, mas o cartão olhava só o recado
+  "Valor provisório… Conferir o combinado com o mentor." das observações (carga de 30/10). Agora `F.situacaoValorMentor(c, valores)`
+  (financeiro-regras.js): sem_cadastro | provisorio (recado E conferido_em vazio) | sem_valor (valor nulo e nenhum valor por turma; a
+  Yngrid só tem valor por turma = ok) | ok. Cartão "N mentores parceiros com o valor para confirmar" com "Está certo" (grava
+  conferido_em e tira o recado, `F.semRecadoProvisorio`) e "Abrir o cadastro"/"Completar o cadastro" (`abrirCadastroMentor`, exportada
+  de financeiro-mentores.js). A janela do cadastro mostra as observações sem o recado (some do banco no próximo salvar) e o aviso
+  "ainda é o provisório"; a tabela do cadastro tem o selo "provisório: confirmar". Os recados antigos NÃO foram apagados no banco.
+  (2) "NÃO TEM FATURAMENTO" (turmas importadas sem cobrança): script 88 = `fin_planos.modo` aceita 'sem' + `sem_motivo`. Botão em cada
+  linha do cartão "sem plano" do Conferir (com "Montar plano") e na aba Turmas e mentorias (`janelaSemFaturamento` em financeiro.js:
+  outro contrato, já cobrada fora, cortesia ou outro + detalhe). O plano 'sem' não tem linhas, fica no cartão "Sem faturamento (N)" da
+  aba com "Desfazer" (apaga o plano) e fica fora da Margem e da importação da planilha. Os cartões do Conferir agora aceitam vários
+  botões por linha (`botoes: [{ botao, acao|href, pri }]`, `.fn-pend-botoes`). (3) MENTOR PAGO SEM NOTA: o cartão pago sem nota
+  fiscal na plataforma mostra "📎 Anexar a nota fiscal" (`janelaAnexarNota` em financeiro-documentos.js: cria a nota em
+  fin_notas_mentor com observacao 'Anexada pela coordenação', paga se o mês já foi pago (pago_em e pagamento_previsto = pago_em),
+  senão conferida com a data da regra; arquivo em financeiro/notas-mentores/<mentor>/<mês>/; caixa "emite nota fiscal" marca o cadastro;
+  avisado_em já preenchido = nenhum e-mail), "🧾 Emitir recibo" e "Não precisa de recibo" (`fin_pagamentos.recibo.dispensado` {em, por,
+  motivo}; "Voltar a pedir recibo" tira; gerar recibo depois apaga o dispensado). Antes de pagar, "📎 Anexar a nota fiscal" fica na
+  linha de botões do cartão. A nota tem "Ver a nota". Conferir: "N mentores pagos sem nota fiscal e sem recibo" com "Resolver" (leva
+  ao mês) e "Não precisa de recibo". Analítico: "Sem recibo". (4) CONTA FIXA COM OUTRO VALOR ("imposto nunca é o mesmo valor, cartão
+  também não"): "Já paguei" (Conferir) e "Marcar como paga" (Agenda de pagamentos) abrem `janelaContaPaga` (exportada de
+  financeiro-pagamentos.js): valor pago (vem o previsto), dia (vem o vencimento, se já passou), conta e "Prever este valor também nos
+  próximos meses" (muda fin_despesas_fixas.valor e os meses seguintes não pagos que estavam com o valor antigo). EXTRATO:
+  `X.fixasParecidas` (financeiro-extrato.js) liga a saída do banco à conta fixa do mês não paga com OUTRO valor, até 12 dias do
+  vencimento e na mesma conta: automática quando o texto do banco diz o que é (imposto + conta de impostos; cartão/fatura nos dois;
+  tarifa + conta de tarifas, integralização com integralização) e há uma só; sugestão quando o valor está até 20% do previsto. Ao
+  conferir, a despesa fica com o valor do banco (`aplicar`, `desfazer.despesa.valor` volta o previsto); a janela manual lista essas
+  contas em "Despesa que já está lançada". Testes (fora do git): /home/claude/teste-fin (regras.mjs no Node; t.py e t2.py no Chrome
+  sem janela com web/assets/supabase-falso.js e web/teste.html, banco em window.__DB).
 
 ## Pendências conhecidas
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67

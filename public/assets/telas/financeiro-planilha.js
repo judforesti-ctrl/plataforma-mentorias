@@ -78,14 +78,14 @@ function sugerirOnde(d, r) {
   if (r.parecida) return `l:${r.parecida.id}`;   // a linha parecida (mesmo nome, valor um pouco diferente): corrigir o valor
   const minhas = new Set(P.palavras(r.item.cliente));
   const nota = (texto) => { const ps = P.palavras(texto); return ps.length && ps.every((w) => minhas.has(w)) ? ps.length : 0; };
-  const planos = d.planos.map((p) => ({ v: `p:${p.id}`, n: nota(`${d.empresa(p.empresa_id).nome} ${p.titulo}`) })).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n);
+  const planos = d.planos.filter((p) => p.modo !== 'sem').map((p) => ({ v: `p:${p.id}`, n: nota(`${d.empresa(p.empresa_id).nome} ${p.titulo}`) })).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n);
   if (planos.length === 1 || (planos.length > 1 && planos[0].n > planos[1].n)) return planos[0].v;
   const emps = d.empresas.map((e) => ({ v: `e:${e.id}`, n: nota(e.nome) })).filter((x) => x.n >= 1).sort((a, b) => b.n - a.n);
   return emps.length && (emps.length === 1 || emps[0].n > emps[1].n) ? emps[0].v : '';
 }
 
 function opcoesOnde(d, atual, parecida) {
-  const planos = [...d.planos].sort((a, b) => d.empresa(a.empresa_id).nome.localeCompare(d.empresa(b.empresa_id).nome) || a.titulo.localeCompare(b.titulo));
+  const planos = d.planos.filter((p) => p.modo !== 'sem').sort((a, b) => d.empresa(a.empresa_id).nome.localeCompare(d.empresa(b.empresa_id).nome) || a.titulo.localeCompare(b.titulo));
   const emps = [...d.empresas].sort((a, b) => a.nome.localeCompare(b.nome));
   const op = (v, t) => `<option value="${v}"${v === atual ? ' selected' : ''}>${esc(t)}</option>`;
   return `<option value="">Não pôr na plataforma</option>

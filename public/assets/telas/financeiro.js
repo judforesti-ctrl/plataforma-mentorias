@@ -107,7 +107,8 @@ export async function render(ctx, el, params) {
   const recarregar = () => ctx.irPara(location.hash);
   // todas as pendências do Financeiro (aba Conferir, pedido da Juliana em 11/11/2026)
   const pend = d.falta ? null : await (await import('./financeiro-pendencias.js')).pendencias(d, { semPlano, modulosSemLinha,
-    editorPlano: (p) => editorPlano(ctx, d, { plano: p }, recarregar), ajustes: () => janelaAjustes(d, recarregar) }).catch((e) => { console.error(e); return null; });
+    editorPlano: (p) => editorPlano(ctx, d, { plano: p }, recarregar), ajustes: () => janelaAjustes(d, recarregar),
+    montarPlano: (x) => editorPlano(ctx, d, { tipo: x.tipo, id: x.id }, recarregar), semFaturamento: (x, fim) => janelaSemFaturamento(d, x, fim) }).catch((e) => { console.error(e); return null; });
   d.pendencias = pend || [];
   const nConferir = d.pendencias.length + (d.aConferir.planos.length ? 1 : 0) + (d.aConferir.despesas.length ? 1 : 0);
   el.innerHTML = `
@@ -589,12 +590,15 @@ function abaPlanos(ctx, d, el, recarregar) {
       nota: F.soma(ls.filter((l) => l.situacao === 'faturado'), (l) => l.valor), aberto: F.soma(ls.filter((l) => l.situacao === 'aberto'), (l) => l.valor), n: ls.length };
   };
   const nomeDe = (p) => (p.turma_id ? 'Turma' : p.programa_id ? 'Mentoria individual' : 'Avulso');
-  const planos = [...d.planos].sort((a, b) => d.empresa(a.empresa_id).nome.localeCompare(d.empresa(b.empresa_id).nome) || a.titulo.localeCompare(b.titulo));
+  const porNome = (a, b) => d.empresa(a.empresa_id).nome.localeCompare(d.empresa(b.empresa_id).nome) || a.titulo.localeCompare(b.titulo);
+  // turmas e mentorias marcadas "Não tem faturamento" (script 88): plano com modo 'sem', numa lista à parte
+  const semFat = d.planos.filter((p) => p.modo === 'sem').sort(porNome);
+  const planos = d.planos.filter((p) => p.modo !== 'sem').sort(porNome);
   el.innerHTML = `
     ${faltam.length ? `<div class="cartao" style="margin-bottom:14px"><h3>Sem plano de faturamento (${faltam.length})</h3>
-      <p class="apagado">Turmas e mentorias em andamento ou planejadas. "Montar plano" já traz o valor da proposta, quando há.</p>
+      <p class="apagado">Turmas e mentorias em andamento ou planejadas. "Montar plano" já traz o valor da proposta, quando há. Se não tem cobrança (faz parte de outro contrato, já foi cobrada fora da plataforma ou é cortesia), clique em <b>Não tem faturamento</b>.</p>
       <div class="tabela mt"><table><tbody>${faltam.map((x) => `<tr><td><b>${esc(d.empresa(x.empresa_id).nome)}</b></td><td>${esc(x.nome)}</td><td>${x.tipo === 'turma' ? 'Turma' : 'Mentoria individual'}</td>
-        <td style="text-align:right"><button class="btn peq pri" type="button" data-montar="${x.tipo}:${x.id}">Montar plano</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+        <td style="text-align:right;white-space:nowrap"><button class="btn peq pri" type="button" data-montar="${x.tipo}:${x.id}">Montar plano</button> <button class="btn peq" type="button" data-sem="${x.tipo}:${x.id}">Não tem faturamento</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="linha" style="margin-bottom:10px"><input type="search" id="busca" placeholder="Procurar cliente ou turma…" style="width:auto;min-width:240px" aria-label="Procurar cliente ou turma"><span style="flex:1"></span><button class="btn peq" type="button" id="avulso">+ Plano avulso (palestra, diagnóstico…)</button></div>
     ${planos.length ? `<div class="tabela cartao" style="padding:0"><table><thead><tr><th>Cliente</th><th>Turma ou mentoria</th><th>CNPJ da nota</th><th style="text-align:right">Total</th><th style="text-align:right">Recebido</th><th style="text-align:right">Nota emitida</th><th style="text-align:right">Falta faturar</th><th></th></tr></thead>
       <tbody>${planos.map((p) => { const r = resumo(p); const novos = modulosSemLinha(d, p).length; return `<tr data-linha="${esc(norm(`${d.empresa(p.empresa_id).nome} ${p.titulo}`))}">
@@ -602,14 +606,63 @@ function abaPlanos(ctx, d, el, recarregar) {
         <td>${esc(d.cnpjs[p.emissor || 'principal'].apelido || d.cnpjs[p.emissor || 'principal'].nome)}</td>
         <td class="fn-num" style="text-align:right">${dinheiro(r.total)}</td><td class="fn-num" style="text-align:right">${dinheiro(r.recebido)}</td><td class="fn-num" style="text-align:right">${dinheiro(r.nota)}</td><td class="fn-num" style="text-align:right">${dinheiro(r.aberto)}</td>
         <td><button class="btn peq" type="button" data-abrir="${p.id}">Abrir</button></td></tr>`; }).join('')}</tbody></table></div>`
-      : '<div class="vazio">Nenhum plano ainda. Comece pelas turmas e mentorias acima.</div>'}`;
+      : '<div class="vazio">Nenhum plano ainda. Comece pelas turmas e mentorias acima.</div>'}
+    ${semFat.length ? `<div class="cartao mt"><h3>Sem faturamento (${semFat.length})</h3>
+      <p class="apagado">Turmas e mentorias que não geram nota. Se mudar de ideia, "Desfazer" devolve para a lista "Sem plano de faturamento".</p>
+      <div class="tabela mt"><table><tbody>${semFat.map((p) => `<tr data-linha="${esc(norm(`${d.empresa(p.empresa_id).nome} ${p.titulo}`))}"><td><b>${esc(d.empresa(p.empresa_id).nome)}</b></td><td>${esc(p.titulo)}<br><small class="apagado">${p.turma_id ? 'Turma' : 'Mentoria individual'}</small></td>
+        <td>${esc(p.sem_motivo || 'Não tem faturamento')}<br><small class="apagado">marcado em ${dataBR(p.atualizado_em || p.criado_em)}</small></td>
+        <td style="text-align:right"><button class="btn peq" type="button" data-desfazer-sem="${p.id}">Desfazer</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   const busca = el.querySelector('#busca');
   busca.addEventListener('input', () => { const t = norm(busca.value); el.querySelectorAll('[data-linha]').forEach((tr) => { tr.hidden = !!t && !tr.dataset.linha.includes(t); }); });
-  el.addEventListener('click', (ev) => {
-    const m = ev.target.closest('[data-montar]'), a = ev.target.closest('[data-abrir]');
+  el.addEventListener('click', async (ev) => {
+    const m = ev.target.closest('[data-montar]'), a = ev.target.closest('[data-abrir]'), s = ev.target.closest('[data-sem]'), ds = ev.target.closest('[data-desfazer-sem]');
     if (m) { const [tipo, id] = m.dataset.montar.split(':'); editorPlano(ctx, d, { tipo, id }, recarregar); }
     if (a) editorPlano(ctx, d, { plano: d.plano(a.dataset.abrir) }, recarregar);
+    if (s) { const [tipo, id] = s.dataset.sem.split(':'); const x = faltam.find((y) => y.tipo === tipo && y.id === id); if (x) janelaSemFaturamento(d, x, recarregar); }
+    if (ds) {
+      ds.disabled = true;
+      const { error } = await sb.from('fin_planos').delete().eq('id', ds.dataset.desfazerSem).eq('modo', 'sem');
+      if (error) { ds.disabled = false; avisar(explicarErro(error), true); return; }
+      avisar('Pronto: voltou para a lista "Sem plano de faturamento".'); recarregar();
+    }
     if (ev.target.id === 'avulso') editorPlano(ctx, d, { tipo: 'avulso' }, recarregar);
+  });
+}
+
+// "Não tem faturamento" (07/12/2026, pedido da Cintia: turmas importadas que não têm cobrança; script 88): grava um plano com
+// modo 'sem' e o motivo. Ele não cria linha a receber, então a turma sai de "sem plano" e não aparece em Emitir nota.
+const MOTIVOS_SEM = [
+  ['contrato', 'Faz parte de outro contrato, que já é cobrado (ex.: encontro dentro de uma mentoria)', 'Faz parte de outro contrato, que já é cobrado'],
+  ['fora', 'Já foi cobrada fora da plataforma (antes do Financeiro)', 'Já foi cobrada fora da plataforma'],
+  ['cortesia', 'Cortesia: não cobramos', 'Cortesia: não cobramos'],
+  ['outro', 'Outro motivo (escreva abaixo)', ''],
+];
+function janelaSemFaturamento(d, x, depois) {
+  const j = janela('Não tem faturamento', `<form class="grade" style="gap:12px" novalidate>
+    <p><b>${esc(d.empresa(x.empresa_id).nome)}</b> · ${esc(x.nome)}</p>
+    <p class="apagado">Esta ${x.tipo === 'turma' ? 'turma' : 'mentoria'} sai da lista "sem plano de faturamento" e não gera nota. Se mudar de ideia, é só clicar em "Desfazer" em Financeiro → Turmas e mentorias.</p>
+    <div class="campo"><label>Por que não tem faturamento?</label><div class="grade" style="gap:6px">
+      ${MOTIVOS_SEM.map(([k, t], i) => `<label class="check"><input type="radio" name="sf-motivo" value="${k}"${i === 0 ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></div>
+    <div class="campo"><label for="sf-texto">Algum detalhe? <small class="apagado">(opcional; obrigatório em "Outro motivo")</small></label><input type="text" id="sf-texto" maxlength="200" placeholder="Ex.: está na parcela da mentoria da Brasdiesel"></div>
+    <div class="linha"><button class="btn pri" type="submit">Marcar: não tem faturamento</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 620 });
+  const f = j.corpo.querySelector('form');
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const k = (f.querySelector('input[name="sf-motivo"]:checked') || {}).value;
+    const texto = f.querySelector('#sf-texto').value.trim();
+    if (k === 'outro' && !texto) { avisar('Escreva o motivo.', true); return; }
+    const motivo = [(MOTIVOS_SEM.find((m) => m[0] === k) || [])[2], texto].filter(Boolean).join(': ');
+    const corpo = { empresa_id: x.empresa_id, turma_id: x.tipo === 'turma' ? x.id : null, programa_id: x.tipo === 'programa' ? x.id : null, titulo: x.nome,
+      modo: 'sem', sem_motivo: motivo, emissor: 'principal', prazo_dias: 30, atualizado_em: new Date().toISOString() };
+    const b = f.querySelector('[type="submit"]'); b.disabled = true;
+    const { data, error } = await sb.from('fin_planos').insert(corpo).select('*').single();
+    if (error) {
+      b.disabled = false;
+      const semScript = error.code === '23514' || /sem_motivo|modo_check/.test(String(error.message));
+      avisar(semScript ? 'Falta rodar o script 88-turma-sem-faturamento.sql no Supabase.' : explicarErro(error), true); return;
+    }
+    d.planos.push(data);
+    j.fechar(); avisar('Pronto: saiu da lista. Não vou mais pedir plano para ela. 💛'); depois();
   });
 }
 

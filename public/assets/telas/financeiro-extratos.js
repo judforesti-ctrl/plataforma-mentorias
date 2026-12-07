@@ -93,7 +93,7 @@ function textoSugestao(x, s) {
   const { d } = x;
   if (s.tipo === 'regra') return `${ACOES[s.regra.acao === 'despesa' ? 'despesa_nova' : s.regra.acao]}${s.regra.descricao ? ` · ${esc(s.regra.descricao)}` : ''}${s.regra.pessoa_id ? ` · ${esc((d.pessoa(s.regra.pessoa_id) || {}).nome || '')}` : ''} <small class="apagado">(regra)</small>`;
   if (s.tipo === 'recebimento') return rotuloNota(d, s.cand);
-  if (s.tipo === 'existente') return `Despesa lançada: ${esc(s.despesa.descricao)} (${dataBR(s.despesa.data)})`;
+  if (s.tipo === 'existente') return `${s.despesa.fixa_id ? 'Conta fixa' : 'Despesa lançada'}: ${esc(s.despesa.descricao)} (${dataBR(s.despesa.data)})${s.valor != null && Math.abs(Number(s.despesa.valor) - s.valor) >= 0.01 ? ` · previsto ${dinheiro(s.despesa.valor)}, fica o valor do banco` : ''}`;
   if (s.tipo === 'nova') return `Despesa nova: ${esc(F.nomeCategoria(s.categoria))} · ${esc(s.descricao)}`;
   if (s.tipo === 'retirada') return `Retirada de ${esc(s.pessoa.nome)}`;
   if (s.tipo === 'reembolso') return `Reembolso de ${esc((d.pessoa(s.reembolsos[0].pessoa_id) || {}).nome || '')} · ${dinheiro(F.soma(s.reembolsos, (r) => r.total))}${s.reembolsos.length > 1 ? ` (${s.reembolsos.length} planilhas)` : ''}`;
@@ -107,7 +107,7 @@ function escolhaDe(s) {
       onde: { empresa_id: r.empresa_id, turma_id: r.turma_id, programa_id: r.programa_id } };
   }
   if (s.tipo === 'recebimento') return { acao: 'recebimento', linhas: s.cand.linhas };
-  if (s.tipo === 'existente') return { acao: 'despesa', despesa: s.despesa };
+  if (s.tipo === 'existente') return { acao: 'despesa', despesa: s.despesa };   // conta fixa com outro valor: aplicar() põe o valor do banco
   if (s.tipo === 'nova') return { acao: 'despesa_nova', categoria: s.categoria, descricao: s.descricao, onde: {} };
   if (s.tipo === 'retirada') return { acao: 'retirada', pessoa_id: s.pessoa.id };
   if (s.tipo === 'reembolso') return { acao: 'reembolso', reembolsos: s.reembolsos };
@@ -159,8 +159,10 @@ async function aplicar(x, mov, e) {
     const mud = {};
     if (!dp.pago_em) mud.pago_em = mov.data;
     if (!dp.conta) mud.conta = mov.conta;
+    // conta fixa ainda não paga com outro valor (imposto, cartão): fica o valor que o banco pagou (07/12/2026, pedido da Cintia)
+    if (dp.fixa_id && !dp.pago_em && Math.abs(Number(dp.valor) - Math.abs(mov.valor)) >= 0.01) mud.valor = Math.abs(mov.valor);
     if (Object.keys(mud).length) {
-      reg.desfazer = { despesa: { id: dp.id, pago_em: dp.pago_em || null, conta: dp.conta || null } };
+      reg.desfazer = { despesa: { id: dp.id, pago_em: dp.pago_em || null, conta: dp.conta || null, ...('valor' in mud ? { valor: Number(dp.valor) } : {}) } };
       const { error } = await sb.from('fin_despesas').update(mud).eq('id', dp.id);
       if (error) throw error;
       Object.assign(dp, mud);
@@ -211,7 +213,7 @@ async function desfazer(x, mov) {
     const { error } = await sb.from('fin_receber').update({ situacao: r.situacao, recebido_em: r.recebido_em, valor_recebido: r.valor_recebido, atualizado_em: new Date().toISOString() }).eq('id', r.id);
     if (error) throw error;
   }
-  if (u.despesa) { const { error } = await sb.from('fin_despesas').update({ pago_em: u.despesa.pago_em, conta: u.despesa.conta }).eq('id', u.despesa.id); if (error) throw error; }
+  if (u.despesa) { const { error } = await sb.from('fin_despesas').update({ pago_em: u.despesa.pago_em, conta: u.despesa.conta, ...(u.despesa.valor != null ? { valor: u.despesa.valor } : {}) }).eq('id', u.despesa.id); if (error) throw error; }
   if (u.apagar_despesa) { const { error } = await sb.from('fin_despesas').delete().eq('id', u.apagar_despesa); if (error) throw error; }
   if (u.apagar_grupo) { const { error } = await sb.from('fin_despesas').delete().eq('grupo', u.apagar_grupo); if (error) throw error; }
   for (const y of u.despesas || []) { const { error } = await sb.from('fin_despesas').update({ pago_em: y.pago_em, conta: y.conta }).eq('id', y.id); if (error) throw error; }
@@ -288,7 +290,7 @@ export async function abaExtratos(ctx, d, el, recarregar, params) {
         <td>${ex.caminho ? `<button class="btn peq" type="button" data-arquivo="${esc(ex.caminho)}">Arquivo</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="apagado mt">Nenhum.</p>'}
     </details>
     <details class="cartao mt"><summary><b>O que a plataforma já sabe conferir sozinha</b> (${x.regras.length} regra${x.regras.length === 1 ? '' : 's'})</summary>
-      <p class="peq apagado mt">Além das regras abaixo: tarifas do banco, despesa já lançada com o mesmo valor (até 7 dias de diferença) e recebimento já marcado no mesmo dia. Uma regra nasce quando você marca "Lembrar" ao conferir.</p>
+      <p class="peq apagado mt">Além das regras abaixo: tarifas do banco, despesa já lançada com o mesmo valor (até 7 dias de diferença), conta fixa do mês com outro valor quando o banco diz o que é (imposto, fatura do cartão, tarifa: fica o valor do banco) e recebimento já marcado no mesmo dia. Uma regra nasce quando você marca "Lembrar" ao conferir.</p>
       ${x.regras.length ? `<div class="tabela mt"><table><tbody>${x.regras.map((r) => `<tr><td>Quando o extrato tiver <b>${esc(r.texto)}</b> (${r.sentido === 'entrada' ? 'entrada' : 'saída'})</td>
         <td>${esc(ACOES[r.acao === 'despesa' ? 'despesa_nova' : r.acao])}${r.categoria ? ` · ${esc(F.nomeCategoria(r.categoria))}` : ''}${r.descricao ? ` · ${esc(r.descricao)}` : ''}${r.pessoa_id ? ` · ${esc((d.pessoa(r.pessoa_id) || {}).nome || '')}` : ''}</td>
         <td><button class="btn peq" type="button" data-tirar-regra="${r.id}" aria-label="Apagar a regra">✕</button></td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -356,8 +358,12 @@ async function janelaMovimento(x, mov, s, recarregar) {
     const v = Math.abs(mov.valor);
     const iguais = x.despesasExtrato.filter((y) => !x.ligD.has(y.id) && Math.abs(Number(y.valor) - v) < 0.01 && Math.abs(F.diasEntre(y.pago_em || y.data, mov.data)) <= 40)
       .sort((a, b) => Math.abs(F.diasEntre(a.pago_em || a.data, mov.data)) - Math.abs(F.diasEntre(b.pago_em || b.data, mov.data))).slice(0, 6);
-    x.iguais = iguais;
-    if (iguais.length) html += op('despesa', 'Despesa que já está lançada', iguais.map((y, i) => `<label class="check"><input type="radio" name="dp" value="${i}"${i === 0 ? ' checked' : ''}><span>${esc(y.descricao)} · ${dataBR(y.data)} · ${esc(F.nomeCategoria(y.categoria))}</span></label>`).join(''), pre === 'despesa');
+    // contas fixas do mês ainda não pagas com OUTRO valor (imposto, cartão): entram também, e ficam com o valor do banco
+    const fixasOutroValor = X.fixasParecidas(mov, x.despesasExtrato, x.ligD).map((c) => c.x).filter((y) => !iguais.includes(y));
+    if (s && s.tipo === 'existente' && !iguais.includes(s.despesa) && !fixasOutroValor.includes(s.despesa)) fixasOutroValor.unshift(s.despesa);
+    x.iguais = [...iguais, ...fixasOutroValor].slice(0, 8);
+    const valorDif = (y) => Math.abs(Number(y.valor) - v) >= 0.01;
+    if (x.iguais.length) html += op('despesa', 'Despesa que já está lançada', x.iguais.map((y, i) => `<label class="check"><input type="radio" name="dp" value="${i}"${(s && s.tipo === 'existente' ? y === s.despesa : i === 0) ? ' checked' : ''}><span>${esc(y.descricao)} · ${dataBR(y.data)} · ${esc(F.nomeCategoria(y.categoria))}${valorDif(y) ? ` <small class="apagado">(previsto ${dinheiro(y.valor)}: fica o valor do banco)</small>` : ''}</span></label>`).join(''), pre === 'despesa');
     const sn = s && s.tipo === 'nova' ? s : s && s.tipo === 'regra' ? s.regra : {};
     html += op('despesa_nova', 'Despesa nova', `<div class="grade g2" style="gap:10px">
         <div class="campo"><label for="mv-cat">Tipo <button class="btn peq" type="button" id="mv-nova-cat" style="margin-left:6px">+ Nova</button></label><select id="mv-cat">${F.CATEGORIAS.filter(([k]) => k !== 'socia').map(([k, n]) => `<option value="${k}"${k === (sn.categoria || 'outros') ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>

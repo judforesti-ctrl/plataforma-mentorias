@@ -145,6 +145,7 @@ function documentoFiscal(x) {
   const r = x.salvo && x.salvo.recibo;
   const partes = x.notas.map((n) => `Nota fiscal${n.numero ? ` nº ${esc(n.numero)}` : ''} · ${br(n.valor)}${Math.abs(Number(n.valor) - x.total) < 0.01 ? '' : ' <b>(diferente do total)</b>'}`);
   if (r && r.numero) partes.push(`Recibo nº ${esc(r.numero)}${r.assinado ? ' (assinado)' : ' (falta voltar assinado)'}`);
+  else if (r && r.dispensado) partes.push(`Sem recibo${r.dispensado.motivo ? ` (${esc(r.dispensado.motivo)})` : ''}`);
   return partes.length ? partes.join('<br>') : (x.c && x.c.emite_nota ? 'Emite nota fiscal: ainda não enviou a deste mês' : 'Sem nota fiscal');
 }
 function dadosParaPagar(x, dm) {
@@ -314,7 +315,7 @@ export function janelaRecibo(x, { d, mes, pagamentos, dadosMentor, recarregar })
     if (docNum.length !== 11 && docNum.length !== 14) return avisar('O CPF tem 11 números (o CNPJ, 14). Confira e escreva de novo.', true);
     const chave = $('#rc-pagador').value;
     const r = {
-      ...(salvo.recibo || {}), numero, nome, documento: F.mascaraDocumento(docNum),
+      ...(salvo.recibo || {}), dispensado: undefined, numero, nome, documento: F.mascaraDocumento(docNum),
       pagador: { chave, nome: d.cnpjs[chave].nome, cnpj: d.cnpjs[chave].cnpj },
       descricao: $('#rc-desc').value.trim() || v.descricao, forma_pagamento: $('#rc-forma').value.trim(), cidade: $('#rc-cidade').value.trim(),
       data: $('#rc-data').value || v.data, detalhe: $('#rc-detalhe').checked, total: Number(salvo.total), pago_em: salvo.pago_em,
@@ -370,4 +371,76 @@ export async function verAssinado(caminho) {
   const { data, error } = await sb.storage.from('financeiro').createSignedUrl(caminho, 600);
   if (error || !data) { try { w.close(); } catch (_) { /* nada */ } return avisar(explicarErro(error), true); }
   w.location.href = data.signedUrl;
+}
+
+// ---------- nota fiscal que chega por fora e "não precisa de recibo" (07/12/2026, feedback da Cintia com print do cartão da Carla:
+// "não estou sabendo onde colocar a nota fiscal do mentor que recebeu; fica lá como pendente fazer os recibos, mas nem todos
+// precisam de recibo; preciso de uma opção 'sem recibo' e 'colocar a nota fiscal'") ----------
+
+// A coordenação anexa a nota fiscal que o mentor mandou por e-mail ou WhatsApp. Vira uma nota do mês em fin_notas_mentor (a mesma
+// tabela das que o mentor envia em Notas fiscais): já conferida, ou paga se o pagamento do mês já foi feito. O mentor vê na lista dele.
+export function janelaAnexarNota(x, { mes, d, recarregar, feriado }) {
+  const pago = !!(x.salvo && x.salvo.situacao === 'pago');
+  const nome = primeiro(x.p.nome);
+  const j = janela(`Nota fiscal de ${x.p.nome} · ${F.nomeMes(mes)}`, `<form class="grade" style="gap:12px" novalidate>
+    <p class="apagado">Para a nota que ${esc(nome)} mandou por fora (e-mail, WhatsApp). Ela fica guardada junto com o pagamento de ${esc(F.nomeMes(mes))}${pago ? ', já como paga' : ''}, e ${esc(nome)} também vê em Notas fiscais.</p>
+    <div class="grade g3" style="gap:10px">
+      <div class="campo"><label for="an-valor">Valor da nota (R$) *</label><input type="number" id="an-valor" min="0.01" step="0.01" inputmode="decimal" value="${Number(x.total || 0).toFixed(2)}"></div>
+      <div class="campo"><label for="an-num">Número da nota</label><input type="text" id="an-num" maxlength="30" inputmode="numeric"></div>
+      <div class="campo"><label for="an-emissao">Emitida em</label><input type="date" id="an-emissao"></div>
+    </div>
+    <div class="campo"><label for="an-arq">Arquivo da nota (PDF ou foto, até 10 MB) *</label><input type="file" id="an-arq" accept="application/pdf,image/*"></div>
+    ${x.c && !x.c.emite_nota ? `<label class="check"><input type="checkbox" id="an-sempre" checked><span>${esc(nome)} emite nota fiscal (marca no cadastro: nos próximos meses a plataforma não pede recibo)</span></label>` : ''}
+    <div class="linha"><button class="btn pri" type="submit">Guardar a nota</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 640 });
+  const f = j.corpo.querySelector('form');
+  const $ = (s) => f.querySelector(s);
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const valor = Number($('#an-valor').value);
+    const arq = $('#an-arq').files[0];
+    if (!(valor > 0)) return avisar('Escreva o valor da nota.', true);
+    if (!arq) return avisar('Escolha o arquivo da nota (PDF ou foto).', true);
+    if (arq.size > 10 * 1024 * 1024) return avisar('O arquivo passa de 10 MB. Mande um PDF menor ou uma foto.', true);
+    const b = $('[type="submit"]'); b.disabled = true;
+    const id = crypto.randomUUID();
+    const ext = (arq.name.match(/\.[a-z0-9]{2,5}$/i) || [arq.type === 'application/pdf' ? '.pdf' : '.jpg'])[0].toLowerCase();
+    const caminho = `notas-mentores/${x.p.id}/${mes}/${id}${ext}`;
+    try {
+      const up = await sb.storage.from('financeiro').upload(caminho, arq, { contentType: arq.type || 'application/pdf', upsert: false });
+      if (up.error) throw up.error;
+      const agora = new Date().toISOString();
+      const previsto = pago ? x.salvo.pago_em : F.pagamentoDaNota({ enviadaEm: agora, mesReferencia: mes, feriado });
+      const { error } = await sb.from('fin_notas_mentor').insert({ id, perfil_id: x.p.id, mes_referencia: mes, valor, numero: $('#an-num').value.trim() || null,
+        emitida_em: $('#an-emissao').value || null, arquivo: caminho, arquivo_nome: arq.name.slice(0, 120), observacao: 'Anexada pela coordenação',
+        enviada_em: agora, pagamento_previsto: previsto, situacao: pago ? 'paga' : 'conferida', pago_em: pago ? x.salvo.pago_em : null,
+        conferida_por: d.eu, conferida_em: agora, avisado_em: agora });
+      if (error) { await sb.storage.from('financeiro').remove([caminho]); throw error; }
+      if ($('#an-sempre') && $('#an-sempre').checked) await sb.from('fin_mentores').update({ emite_nota: true, atualizado_em: agora }).eq('perfil_id', x.p.id);
+      j.fechar(); avisar(`Nota de ${nome} guardada. ${pago ? 'O recibo não é mais pedido. ' : ''}🗂️`); recarregar();
+    } catch (e) { b.disabled = false; avisar(explicarErro(e), true); }
+  });
+}
+
+// "Não precisa de recibo" deste mês: fica em fin_pagamentos.recibo.dispensado { em, por, motivo } e sai do Conferir.
+export function janelaSemRecibo(x, { mes, d, recarregar }) {
+  const nome = primeiro(x.p.nome);
+  const j = janela('Não precisa de recibo', `<form class="grade" style="gap:12px" novalidate>
+    <p>${esc(x.p.nome)} · ${esc(F.nomeMes(mes))} · ${br(x.total)}</p>
+    <p class="apagado">O pagamento fica sem nota e sem recibo e sai da lista do Conferir. Se ${esc(nome)} mandou nota fiscal, use "📎 Anexar a nota fiscal" em vez disso.</p>
+    <div class="campo"><label for="sr-motivo">Por quê? <small class="apagado">(opcional)</small></label><input type="text" id="sr-motivo" maxlength="160" placeholder="Ex.: pago pela empresa dela, que manda a fatura"></div>
+    <div class="linha"><button class="btn pri" type="submit">Não precisa de recibo</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 560 });
+  const f = j.corpo.querySelector('form');
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const r = { ...(x.salvo.recibo || {}), dispensado: { em: new Date().toISOString(), por: d.eu, motivo: f.querySelector('#sr-motivo').value.trim() || null } };
+    const { error } = await sb.from('fin_pagamentos').update({ recibo: r }).eq('id', x.salvo.id);
+    if (error) { avisar(explicarErro(error), true); return; }
+    j.fechar(); avisar('Pronto: sem recibo neste mês. 👌'); recarregar();
+  });
+}
+export async function desfazerSemRecibo(x, { recarregar }) {
+  const { dispensado, ...resto } = x.salvo.recibo || {};
+  const { error } = await sb.from('fin_pagamentos').update({ recibo: Object.keys(resto).length ? resto : null }).eq('id', x.salvo.id);
+  if (error) { avisar(explicarErro(error), true); return; }
+  avisar('Voltou a pedir o recibo ou a nota.'); recarregar();
 }

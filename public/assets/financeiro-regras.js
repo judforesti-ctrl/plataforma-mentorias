@@ -534,6 +534,21 @@ export function caixaPorSemana({ hoje, saldo = 0, movimentos = [], semanas = 13 
 export const DIAS_PAGAMENTO = [5, 15, 25];
 // base dos mentores parceiros sem cadastro (30/10, decisão dela: a mesma do Isaac na planilha, R$ 187 por hora)
 export const BASE_ISAAC = { forma: 'hora', valor: 187 };
+// Recado que a carga de 30/10 deixou no cadastro de cada mentor ("Valor provisório: a mesma base do Isaac… Conferir o combinado com
+// o mentor."). 07/12/2026 (feedback da Cintia, com print): ela conferiu e salvou o cadastro de todos em 01/12 e o aviso "valor
+// provisório" continuava no Conferir, porque a tela só olhava esse recado. Agora o valor é provisório só enquanto ninguém salvou o
+// cadastro (conferido_em vazio); o recado some da tela e, no primeiro salvar, do banco.
+const RECADO_PROVISORIO = /valor provis[oó]rio:[^]*?conferir o combinado com o mentor\.?/gi;
+export const temRecadoProvisorio = (t) => /valor provis[oó]rio/i.test(t || '');
+export const semRecadoProvisorio = (t) => String(t || '').replace(RECADO_PROVISORIO, '').replace(/[ \t]{2,}/g, ' ').trim();
+// Situação do valor de um mentor parceiro: 'sem_cadastro' | 'provisorio' | 'sem_valor' | 'ok'. valoresCombinados = as linhas de
+// fin_mentor_valores dele (quem não tem valor padrão mas tem o valor de cada turma está certo, como a Yngrid).
+export function situacaoValorMentor(c, valoresCombinados = []) {
+  if (!c) return 'sem_cadastro';
+  if (temRecadoProvisorio(c.observacoes) && !c.conferido_em) return 'provisorio';
+  if (c.valor == null && !valoresCombinados.some((v) => v.valor != null)) return 'sem_valor';
+  return 'ok';
+}
 const diaDaSemana = (dia) => new Date(`${dia}T12:00:00Z`).getUTCDay();
 export const diaUtil = (dia, feriado = () => null) => diaDaSemana(dia) % 6 !== 0 && !feriado(dia);
 const ajustar = (dia, passo, feriado) => { let d = dia; while (!diaUtil(d, feriado)) d = somarDias(d, passo); return d; };

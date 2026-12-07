@@ -11,7 +11,8 @@ import { janela, faltaScript } from './agenda-dados.js';
 import { dinheiro, linkWhats } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 import { VERSAO as CONTRATO_VERSAO, liberadoSemAssinar } from '../contrato-mentor.js';
-import { abrirAnalitico, janelaRecibo, anexarAssinado, verAssinado, unidadeTexto } from './financeiro-documentos.js';
+import { abrirAnalitico, janelaRecibo, anexarAssinado, verAssinado, unidadeTexto, janelaAnexarNota, janelaSemRecibo, desfazerSemRecibo } from './financeiro-documentos.js';
+import { feriadoDe } from '../agenda-regras.js';
 
 const AVISO_54 = '<div class="aviso">Falta rodar o script <b>54-financeiro-recibos-mentores.sql</b> no Supabase (SQL Editor → New query → colar → Run).</div>';
 const v2 = (v) => (v == null || v === '' ? '' : Number(v).toFixed(2));
@@ -113,8 +114,9 @@ function cadastro(d, m, el, recarregar) {
   const linha = (p) => {
     const c = m.cad(p.id); const al = alocacoes(d, m, p.id);
     const conferidos = al.filter((a) => { const v = valorDe(m, p.id, a.chave); return v && v.conferido_em; }).length;
+    const sit = F.situacaoValorMentor(c, m.valores.filter((v) => v.perfil_id === p.id));
     return `<tr><td><b>${esc(p.nome)}</b></td>
-      <td>${c && c.valor != null ? `${esc(F.nomeForma(c.forma))} · ${c.forma === 'percentual' ? `${c.valor}%` : dinheiro(c.valor)}` : '<span class="selo alerta">Completar o cadastro</span>'}</td>
+      <td>${c && c.valor != null ? `${esc(F.nomeForma(c.forma))} · ${c.forma === 'percentual' ? `${c.valor}%` : dinheiro(c.valor)}` : c && sit === 'ok' ? '<span class="apagado">valor de cada turma</span>' : '<span class="selo alerta">Completar o cadastro</span>'}${sit === 'provisorio' ? ' <span class="selo alerta">provisório: confirmar</span>' : ''}</td>
       <td>${c && c.cidade_saida ? esc(c.cidade_saida) : '<span class="apagado">—</span>'}</td>
       <td>${al.length ? `${conferidos} de ${al.length} conferidas` : '<span class="apagado">nenhuma</span>'}</td>
       <td>${(() => { const ct = m.contrato(p.id); return ct === undefined ? '<span class="apagado">—</span>' : ct && ct.aceito_em ? `<span class="selo ok">assinado ${esc(dataBR(ct.aceito_em))}</span>` : liberadoSemAssinar(ct) ? '<a class="selo escuro" href="#/contrato">liberado sem assinar</a>' : '<a class="selo alerta" href="#/contrato">não assinou</a>'; })()}</td>
@@ -126,8 +128,17 @@ function cadastro(d, m, el, recarregar) {
   el.addEventListener('click', (ev) => { const b = ev.target.closest('[data-editar]'); if (b) janelaCadastro(d, m, m.parceiros.find((p) => p.id === b.dataset.editar), recarregar); });
 }
 
+// Abre o cadastro financeiro de um mentor de fora desta aba (pelos botões do Conferir, 07/12/2026)
+export async function abrirCadastroMentor(d, perfilId, depois) {
+  const m = await carregar(d);
+  if (m.falta) { avisar('Falta rodar o script 54 no Supabase.', true); return; }
+  const p = m.parceiros.find((x) => x.id === perfilId) || d.pessoa(perfilId);
+  if (p) janelaCadastro(d, m, p, depois);
+}
+
 function janelaCadastro(d, m, p, recarregar) {
   const c = m.cad(p.id) || { ...F.BASE_ISAAC };   // cadastro novo já vem com a base do Isaac (decisão dela, 30/10)
+  const provisorio = F.situacaoValorMentor(m.cad(p.id), m.valores.filter((v) => v.perfil_id === p.id)) === 'provisorio';
   const al = alocacoes(d, m, p.id);
   // o que o próprio mentor informou em "Notas fiscais" (script 58) completa o que está vazio aqui
   const dm = (m.dadosMentor && m.dadosMentor(p.id)) || {};
@@ -135,6 +146,8 @@ function janelaCadastro(d, m, p, recarregar) {
   if (!c.documento && dm.documento) c.documento = dm.documento;
   if (!c.pix && dm.pix) c.pix = dm.pix;
   const j = janela(`Cadastro financeiro · ${p.nome}`, `<form class="grade" style="gap:12px" novalidate>
+    ${provisorio ? '<div class="aviso">Este valor ainda é o <b>provisório</b> (a base do Isaac, R$ 187 por hora). Confira e mude se precisar: ao salvar, ele passa a valer como o combinado e sai do Conferir.</div>'
+      : !m.cad(p.id) ? '<div class="aviso">Cadastro novo: já vem com a base do Isaac (R$ 187 por hora). Mude para o combinado com o mentor.</div>' : ''}
     ${dm.perfil_id ? `<div class="aviso ok">O mentor informou: ${esc(dm.nome_pagamento || '')} · ${esc(dm.tipo === 'pf' ? 'CPF' : 'CNPJ')} ${esc(dm.documento || '')} · PIX (${esc(dm.pix_tipo || '')}) ${esc(dm.pix || '')}${dm.banco ? ` · ${esc(dm.banco)} ag. ${esc(dm.agencia || '')} conta ${esc(dm.conta || '')}` : ''} · atualizado em ${dataBR(dm.atualizado_em)}</div>` : ''}
     <div class="grade g3" style="gap:10px">
       <div class="campo"><label for="c-forma">Como recebe</label><select id="c-forma">${opcoesForma(c.forma)}</select></div>
@@ -147,7 +160,7 @@ function janelaCadastro(d, m, p, recarregar) {
       <div class="campo"><label for="c-pix">Chave PIX</label><input type="text" id="c-pix" maxlength="120" value="${esc(c.pix || '')}"></div>
     </div>
     <label class="check"><input type="checkbox" id="c-nota"${c.emite_nota ? ' checked' : ''}><span>Emite nota fiscal para a Mentorei</span></label>
-    <div class="campo"><label for="c-obs">Observações</label><textarea id="c-obs" rows="2">${esc(c.observacoes || '')}</textarea></div>
+    <div class="campo"><label for="c-obs">Observações</label><textarea id="c-obs" rows="2">${esc(F.semRecadoProvisorio(c.observacoes))}</textarea></div>
     <h3>Valor em cada turma e mentoria</h3>
     ${al.length ? `<p class="peq apagado">Vazio = o valor padrão acima. Marque "Conferido" depois de olhar o combinado com o cliente.</p>
       <div class="tabela"><table><thead><tr><th>Turma ou mentoria</th><th>Como recebe</th><th>Valor</th><th>Conferido</th></tr></thead><tbody>
@@ -220,8 +233,15 @@ function pagamentos(d, m, el, recarregar, mesParam) {
       <div class="linha" style="margin-top:6px"><button class="btn peq" type="button" data-assinado-ver="${x.p.id}">Ver o recibo assinado</button><button class="btn peq" type="button" data-recibo="${x.p.id}">Ver ou corrigir o recibo</button><button class="btn peq" type="button" data-assinado-anexar="${x.p.id}">Trocar o arquivo assinado</button></div></div>`;
     if (r && r.numero) return `<div class="aviso mt">🧾 Recibo nº ${esc(r.numero)} gerado em ${dataBR(r.emitido_em)}: falta voltar assinado por ${nome}.
       <div class="linha" style="margin-top:6px"><button class="btn peq pri" type="button" data-assinado-anexar="${x.p.id}">📎 Anexar o recibo assinado</button><button class="btn peq" type="button" data-recibo="${x.p.id}">Ver ou corrigir o recibo</button></div></div>`;
-    if (!x.notas.length && !(x.c && x.c.emite_nota)) return `<div class="aviso mt">🧾 Pago sem nota fiscal. Se ${nome} não emite nota, gere aqui o recibo para assinar.
-      <div class="linha" style="margin-top:6px"><button class="btn peq pri" type="button" data-recibo="${x.p.id}">🧾 Emitir recibo</button></div></div>`;
+    // 07/12/2026 (pedido da Cintia): sem recibo marcado neste mês
+    if (r && r.dispensado) return `<div class="aviso ok mt">✓ Sem recibo neste mês${r.dispensado.motivo ? `: ${esc(r.dispensado.motivo)}` : ''} <small class="apagado">(marcado em ${dataBR(r.dispensado.em)}${(d.pessoa(r.dispensado.por) || {}).nome ? ` por ${esc(d.pessoa(r.dispensado.por).nome.split(' ')[0])}` : ''})</small>
+      <div class="linha" style="margin-top:6px"><button class="btn peq" type="button" data-sem-recibo-desfazer="${x.p.id}">Voltar a pedir recibo</button><button class="btn peq" type="button" data-nota-anexar="${x.p.id}">📎 Anexar a nota fiscal</button></div></div>`;
+    // pago sem nota fiscal na plataforma: as três saídas, cada uma com um botão (07/12/2026, pedido da Cintia)
+    if (!x.notas.length && !(x.c && x.c.emite_nota)) return `<div class="aviso mt">🧾 Pago sem nota fiscal na plataforma. Escolha o que fazer:
+      <div class="linha" style="margin-top:6px"><button class="btn peq pri" type="button" data-nota-anexar="${x.p.id}">📎 Anexar a nota fiscal</button><button class="btn peq" type="button" data-recibo="${x.p.id}">🧾 Emitir recibo</button><button class="btn peq" type="button" data-sem-recibo="${x.p.id}">Não precisa de recibo</button></div>
+      <small class="apagado">Anexar a nota fiscal: ${nome} emitiu nota e mandou por fora. Emitir recibo: ${nome} não emite nota e assina o recibo. Não precisa de recibo: nenhum dos dois.</small></div>`;
+    if (!x.notas.length && x.c && x.c.emite_nota) return `<div class="aviso mt">${nome} emite nota fiscal, mas a deste mês ainda não está na plataforma. Se ela chegou por fora, anexe aqui.
+      <div class="linha" style="margin-top:6px"><button class="btn peq pri" type="button" data-nota-anexar="${x.p.id}">📎 Anexar a nota fiscal</button></div></div>`;
     return '';
   };
   el.innerHTML = `
@@ -236,7 +256,8 @@ function pagamentos(d, m, el, recarregar, mesParam) {
     ${m.sem60 ? '<div class="aviso" style="margin-bottom:10px">Falta rodar o script <b>60-extrato-do-mentor.sql</b> no Supabase para lançar horas e o mentor ver o extrato.</div>' : '<div class="linha" style="margin-bottom:12px"><button class="btn" type="button" data-extra-novo="">+ Lançar horas ou trabalho para um mentor</button></div>'}
     ${cartoes.length ? cartoes.map((x) => `<div class="cartao" style="margin-bottom:12px">
       <div class="linha"><h3 style="flex:1">${esc(x.p.nome)}</h3>${selo(x)}<b>${dinheiro(x.total)}</b></div>
-      ${x.notas.map((n) => { const dif = F.arred(Number(n.valor) - x.total); return `<div class="aviso mt${Math.abs(dif) < 0.01 ? ' ok' : ''}">Nota fiscal enviada pelo mentor: <b>${dinheiro(n.valor)}</b>${n.numero ? ` (nº ${esc(n.numero)})` : ''} · pagamento previsto ${dataBR(n.pagar_em || n.pagamento_previsto)}${Math.abs(dif) < 0.01 ? ' · confere com o calculado' : ` · <b>diferença de ${dinheiro(dif)}</b> do calculado`}${n.situacao === 'paga' ? ' · paga' : ''}</div>`; }).join('')}
+      ${x.notas.map((n) => { const dif = F.arred(Number(n.valor) - x.total); return `<div class="aviso mt${Math.abs(dif) < 0.01 ? ' ok' : ''}">${n.observacao === 'Anexada pela coordenação' ? 'Nota fiscal anexada pela coordenação' : 'Nota fiscal enviada pelo mentor'}: <b>${dinheiro(n.valor)}</b>${n.numero ? ` (nº ${esc(n.numero)})` : ''} · ${n.situacao === 'paga' ? `paga em ${dataBR(n.pago_em)}` : `pagamento previsto ${dataBR(n.pagar_em || n.pagamento_previsto)}`}${Math.abs(dif) < 0.01 ? ' · confere com o calculado' : ` · <b>diferença de ${dinheiro(dif)}</b> do calculado`}
+        <button class="btn peq" type="button" data-ver-nota="${esc(n.arquivo)}" style="margin-left:6px">Ver a nota</button></div>`; }).join('')}
       ${(() => { const c = m.conferencia(x.p.id, mes); if (!c) return ''; const igual = Math.abs(Number(c.total) - x.total) < 0.01;
         return `<div class="aviso mt${igual ? ' ok' : ''}">${igual ? `✓ ${esc(x.p.nome.split(' ')[0])} conferiu o extrato em ${dataBR(c.conferido_em)}: está certo.` : `${esc(x.p.nome.split(' ')[0])} conferiu ${dinheiro(c.total)} em ${dataBR(c.conferido_em)}; o valor mudou depois (o extrato pede para conferir de novo).`}</div>`; })()}
       ${x.recados.map((r) => `<div class="aviso mt">Recado do mentor (${dataBR(r.criado_em)}): ${esc(r.texto)}${r.resposta ? `<br><small>Resposta: ${esc(r.resposta)}</small>` : ''}</div>`).join('')}
@@ -252,6 +273,7 @@ function pagamentos(d, m, el, recarregar, mesParam) {
         ${x.salvo && x.salvo.situacao === 'pago' ? `<button class="btn peq" type="button" data-desfazer="${x.p.id}">Desfazer o pagamento</button>` : ''}
         ${x.salvo && x.salvo.situacao !== 'pago' ? `<button class="btn peq" type="button" data-recalcular="${x.p.id}">Recalcular</button>` : ''}
         ${m.sem60 || (x.salvo && x.salvo.situacao === 'pago') ? '' : `<button class="btn peq" type="button" data-extra-novo="${x.p.id}">+ Horas ou trabalho</button>`}
+        ${(!x.salvo || x.salvo.situacao !== 'pago') && !x.notas.length ? `<button class="btn peq" type="button" data-nota-anexar="${x.p.id}">📎 Anexar a nota fiscal</button>` : ''}
         ${x.salvo && x.salvo.situacao === 'pago' && !(x.salvo.recibo && x.salvo.recibo.numero) && (x.notas.length || (x.c && x.c.emite_nota)) ? `<button class="btn peq" type="button" data-recibo="${x.p.id}">🧾 Recibo</button>` : ''}
         <span style="flex:1"></span><button class="btn peq" type="button" data-analitico="${x.p.id}">📄 Analítico</button><button class="btn peq" type="button" data-extrato="${x.p.id}">Extrato para o mentor</button>
       </div></div>`).join('') : '<div class="vazio">Nenhuma aula ou sessão de mentor parceiro neste mês.</div>'}`;
@@ -270,6 +292,17 @@ function pagamentos(d, m, el, recarregar, mesParam) {
         quem: (d.pessoa(d.eu) || {}).nome, so: b.dataset.analitico || null });
     }
     if (b.dataset.recibo) { const x = achar(b.dataset.recibo); if (x && x.salvo) janelaRecibo(x, { d, mes, pagamentos: m.pagamentos, dadosMentor: m.dadosMentor, recarregar }); return; }
+    // nota fiscal que chegou por fora e "não precisa de recibo" (07/12/2026)
+    if (b.dataset.notaAnexar) { const x = achar(b.dataset.notaAnexar); if (x) janelaAnexarNota(x, { mes, d, recarregar, feriado: feriadoDe }); return; }
+    if (b.dataset.semRecibo) { const x = achar(b.dataset.semRecibo); if (x && x.salvo) janelaSemRecibo(x, { mes, d, recarregar }); return; }
+    if (b.dataset.semReciboDesfazer) { const x = achar(b.dataset.semReciboDesfazer); if (x && x.salvo) desfazerSemRecibo(x, { recarregar }); return; }
+    if (b.dataset.verNota) {
+      const w = window.open('', '_blank');   // já no clique, senão o navegador bloqueia
+      const { data, error } = await sb.storage.from('financeiro').createSignedUrl(b.dataset.verNota, 600);
+      if (error || !data) { if (w) w.close(); return avisar(explicarErro(error), true); }
+      if (w) w.location.href = data.signedUrl; else window.open(data.signedUrl, '_blank', 'noopener');
+      return;
+    }
     if (b.dataset.assinadoAnexar) { const x = achar(b.dataset.assinadoAnexar); if (x && x.salvo) anexarAssinado(x, { mes, d, recarregar }); return; }
     if (b.dataset.assinadoVer) { const x = achar(b.dataset.assinadoVer); if (x && x.salvo && x.salvo.recibo && x.salvo.recibo.assinado) verAssinado(x.salvo.recibo.assinado.caminho); return; }
     if (b.dataset.extraTirar) {

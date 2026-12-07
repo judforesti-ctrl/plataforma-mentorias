@@ -15,9 +15,10 @@ const DIAS_EXTRATO = 15;
 // Lê o que falta (tomadores e mentores) e monta os cartões. ajuda = { semPlano, modulosSemLinha, editorPlano, ajustes }
 export async function pendencias(d, ajuda) {
   const hoje = hojeISO();
-  const [tom, ment, pags, nfs] = await Promise.all([sb.from('fin_tomadores').select('*'), sb.from('fin_mentores').select('perfil_id, observacoes, emite_nota'),
+  const [tom, ment, pags, nfs, vals] = await Promise.all([sb.from('fin_tomadores').select('*'), sb.from('fin_mentores').select('perfil_id, observacoes, emite_nota, valor, conferido_em'),
     // recibos dos mentores que não emitem nota (script 86)
-    sb.from('fin_pagamentos').select('perfil_id, mes, total, pago_em, recibo').eq('situacao', 'pago'), sb.from('fin_notas_mentor').select('perfil_id, mes_referencia, situacao')]);
+    sb.from('fin_pagamentos').select('id, perfil_id, mes, total, pago_em, recibo').eq('situacao', 'pago'), sb.from('fin_notas_mentor').select('perfil_id, mes_referencia, situacao'),
+    sb.from('fin_mentor_valores').select('perfil_id, valor')]);
   const tomadores = new Map(((tom.error ? [] : tom.data) || []).map((t) => [t.documento, t]));
   const cad = ment.error ? null : ment.data || [];
   const est = d.receber.map((l) => ({ l, e: F.estado(l, hoje) }));
@@ -91,10 +92,12 @@ export async function pendencias(d, ajuda) {
 
   // 6) turmas e mentorias sem plano de faturamento
   const faltaPlano = ajuda.semPlano(d);
+  // 07/12/2026 (pedido da Cintia): cada linha tem "Montar plano" e "Não tem faturamento" (turma importada que não se cobra, script 88)
   add({ k: 'plano', icone: '🗓️', n: faltaPlano.length, titulo: `${plural(faltaPlano.length, 'turma ou mentoria sem plano de faturamento', 'turmas e mentorias sem plano de faturamento')}`,
-    texto: 'Sem o plano, a plataforma não sabe quando nem quanto cobrar.',
-    feliz: 'Monte o plano uma vez e eu crio sozinha a nota de cada módulo, no dia certo. 🪄', href: '#/financeiro/planos', botao: 'Ir para Turmas e mentorias',
-    linhas: faltaPlano.slice(0, 8).map((x) => ({ texto: `${esc(d.empresa(x.empresa_id).nome)} · ${esc(x.nome)}` })) });
+    texto: 'Sem o plano, a plataforma não sabe quando nem quanto cobrar. Se não tem cobrança (faz parte de outro contrato, já foi cobrada fora ou é cortesia), clique em "Não tem faturamento".',
+    feliz: 'Monte o plano uma vez e eu crio sozinha a nota de cada módulo, no dia certo. Marcou que não tem faturamento? Eu paro de perguntar. 🪄', href: '#/financeiro/planos', botao: 'Ir para Turmas e mentorias',
+    linhas: faltaPlano.slice(0, 20).map((x) => ({ texto: `${esc(d.empresa(x.empresa_id).nome)} · ${esc(x.nome)}`,
+      botoes: [{ botao: 'Montar plano', pri: true, acao: () => ajuda.montarPlano(x) }, { botao: 'Não tem faturamento', acao: (fim) => ajuda.semFaturamento(x, fim) }] })) });
   const novos = d.planos.map((p) => ({ p, ms: ajuda.modulosSemLinha(d, p) })).filter((x) => x.ms.length);
   add({ k: 'modulos', icone: '➕', n: novos.length, titulo: `${plural(F.soma(novos, (x) => x.ms.length), 'módulo novo', 'módulos novos')} sem linha no faturamento`,
     texto: 'A turma ganhou módulo depois que o plano foi montado.',
@@ -127,14 +130,36 @@ export async function pendencias(d, ajuda) {
   add({ k: 'recados', icone: '💬', n: d.recadosNovos, titulo: `${plural(d.recadosNovos, 'recado de mentor', 'recados de mentores')} sobre pagamento`,
     texto: 'Um mentor escreveu sobre o pagamento dele.',
     feliz: 'Você responde ali mesmo e eu mostro a resposta na tela dele. Mentor feliz, parceria longa! 🤝', href: '#/financeiro/pagamentos', botao: 'Ler os recados' });
+  // 07/12/2026 (feedback da Cintia: "eu já conferi os valores de cada mentor mas ele fica ali para conferir"): o valor deixa de
+  // ser provisório quando alguém salva o cadastro (conferido_em), não pelo recado antigo nas observações. Cada linha tem o botão:
+  // "Está certo" (confirma ali mesmo) ou "Abrir o cadastro" (pôr ou mudar o valor).
   if (cad) {
+    const valores = vals.error ? [] : vals.data || [];
     const parceiros = d.perfis.filter((p) => p.papel === 'mentor' && p.ativo !== false);
-    const sem = parceiros.filter((p) => !cad.some((c) => c.perfil_id === p.id));
-    const provisorios = parceiros.filter((p) => cad.some((c) => c.perfil_id === p.id && /provis[oó]rio/i.test(c.observacoes || '')));
-    add({ k: 'mentores', icone: '🤝', n: sem.length + provisorios.length, titulo: `${plural(sem.length + provisorios.length, 'mentor parceiro', 'mentores parceiros')} sem o valor combinado`,
-      texto: `${sem.length ? `${plural(sem.length, 'sem cadastro financeiro', 'sem cadastro financeiro')}. ` : ''}${provisorios.length ? `${plural(provisorios.length, 'com o valor provisório', 'com o valor provisório')} de R$ 187 por hora, esperando a confirmação.` : ''}`,
+    const comSituacao = parceiros.map((p) => {
+      const c = cad.find((x) => x.perfil_id === p.id) || null;
+      return { p, c, s: F.situacaoValorMentor(c, valores.filter((v) => v.perfil_id === p.id)) };
+    }).filter((x) => x.s !== 'ok');
+    const conta = (s) => comSituacao.filter((x) => x.s === s).length;
+    const ROTULO = { sem_cadastro: 'sem cadastro financeiro', sem_valor: 'sem o valor da hora', provisorio: 'valor provisório' };
+    const { abrirCadastroMentor } = await import('./financeiro-mentores.js');
+    const estaCerto = (x) => async (fim) => {
+      const corpo = { conferido_em: new Date().toISOString(), conferido_por: d.eu, observacoes: F.semRecadoProvisorio(x.c.observacoes) || null, atualizado_em: new Date().toISOString() };
+      const { error } = await sb.from('fin_mentores').update(corpo).eq('perfil_id', x.p.id);
+      if (error) { avisar(explicarErro(error), true); return; }
+      avisar(`Pronto: o valor de ${String(x.p.nome).split(' ')[0]} está confirmado. 💛`); fim();
+    };
+    add({ k: 'mentores', icone: '🤝', n: comSituacao.length, titulo: `${plural(comSituacao.length, 'mentor parceiro', 'mentores parceiros')} com o valor para confirmar`,
+      texto: [conta('sem_cadastro') && plural(conta('sem_cadastro'), 'sem cadastro financeiro', 'sem cadastro financeiro'),
+        conta('sem_valor') && `${plural(conta('sem_valor'), 'sem', 'sem')} o valor da hora`,
+        conta('provisorio') && `${plural(conta('provisorio'), 'ainda com', 'ainda com')} o valor provisório de R$ 187 por hora. Se você já combinou e está certo, é só clicar em "Está certo"`]
+        .filter(Boolean).join('. ') + '.',
       feliz: 'Com o valor de cada um certinho, eu faço sozinha o extrato do mês do mentor e confiro a nota dele com o que ele deu de aula. 🧮', href: '#/financeiro/mentores', botao: 'Ir para Mentores',
-      linhas: [...sem, ...provisorios].slice(0, 12).map((p) => ({ texto: `${esc(p.nome)}${sem.includes(p) ? ' <small class="apagado">sem cadastro</small>' : ' <small class="apagado">valor provisório</small>'}` })) });
+      linhas: comSituacao.slice(0, 15).map((x) => ({ texto: `${esc(x.p.nome)} <small class="apagado">${ROTULO[x.s]}${x.s === 'provisorio' && x.c && x.c.valor != null ? ` · hoje ${dinheiro(x.c.valor)}${x.c.forma === 'hora' ? ' por hora' : ''}` : ''}</small>`,
+        botoes: [
+          ...(x.s === 'provisorio' ? [{ botao: 'Está certo', pri: true, acao: estaCerto(x) }] : []),
+          { botao: x.s === 'sem_cadastro' ? 'Completar o cadastro' : x.s === 'sem_valor' ? 'Pôr o valor' : 'Abrir o cadastro', acao: (fim) => abrirCadastroMentor(d, x.p.id, fim) },
+        ] })) });
   }
 
   // 9b) recibos (01/12/2026, pedido da Cintia): pago sem nota fiscal e sem "emite nota" no cadastro = recibo para emitir;
@@ -146,14 +171,21 @@ export async function pendencias(d, ajuda) {
     const emite = (id) => cad.some((c) => c.perfil_id === id && c.emite_nota);
     const pagos = (pags.data || []).filter((pg) => pg.mes >= desdeMes && !temNota(pg) && !emite(pg.perfil_id))
       .sort((a, b) => b.mes.localeCompare(a.mes) || nomeDe(a.perfil_id).localeCompare(nomeDe(b.perfil_id)));
-    const semRecibo = pagos.filter((pg) => !(pg.recibo && pg.recibo.numero));
+    // 07/12/2026 (pedido da Cintia): "não precisa de recibo" (recibo.dispensado) também resolve
+    const semRecibo = pagos.filter((pg) => !(pg.recibo && (pg.recibo.numero || pg.recibo.dispensado)));
     const semAssinatura = pagos.filter((pg) => pg.recibo && pg.recibo.numero && !pg.recibo.assinado);
     const linhaPg = (pg, botao) => ({ texto: `${esc(nomeDe(pg.perfil_id))} <small class="apagado">${esc(F.nomeMes(pg.mes))} · ${dinheiro(pg.total)}${pg.recibo && pg.recibo.numero ? ` · recibo ${esc(pg.recibo.numero)}` : ''}</small>`,
       botao, href: `#/financeiro/mentores/pagamentos/${pg.mes}` });
-    add({ k: 'recibos', icone: '🧾', n: semRecibo.length, titulo: `${plural(semRecibo.length, 'recibo de mentor', 'recibos de mentores')} para emitir`,
-      texto: 'Receberam sem nota fiscal. Se a pessoa emite nota, marque "Emite nota fiscal" no cadastro financeiro dela e ela sai daqui.',
-      feliz: 'Você confere o CPF e eu monto o recibo com o número, o valor por extenso e o detalhe de cada turma. É só mandar para assinar! ✍️',
-      linhas: semRecibo.slice(0, 15).map((pg) => linhaPg(pg, 'Emitir o recibo')) });
+    const naoPrecisa = (pg) => async (fim) => {
+      const r = { ...(pg.recibo || {}), dispensado: { em: new Date().toISOString(), por: d.eu, motivo: null } };
+      const { error } = await sb.from('fin_pagamentos').update({ recibo: r }).eq('id', pg.id);
+      if (error) { avisar(explicarErro(error), true); return; }
+      avisar(`Pronto: ${nomeDe(pg.perfil_id).split(' ')[0]} sem recibo em ${F.nomeMes(pg.mes)}. 👌`); fim();
+    };
+    add({ k: 'recibos', icone: '🧾', n: semRecibo.length, titulo: `${plural(semRecibo.length, 'mentor pago', 'mentores pagos')} sem nota fiscal e sem recibo`,
+      texto: 'Em "Resolver" você escolhe: anexar a nota fiscal que a pessoa mandou por fora, emitir o recibo para assinar ou dizer que não precisa de recibo.',
+      feliz: 'Anexou a nota, eu guardo junto com o pagamento. Pediu o recibo, eu monto com o número, o valor por extenso e o detalhe de cada turma. ✍️',
+      linhas: semRecibo.slice(0, 15).map((pg) => ({ ...linhaPg(pg), botoes: [{ botao: 'Resolver', pri: true, href: `#/financeiro/mentores/pagamentos/${pg.mes}` }, { botao: 'Não precisa de recibo', acao: naoPrecisa(pg) }] })) });
     add({ k: 'recibos-assinar', icone: '✍️', n: semAssinatura.length, titulo: `${plural(semAssinatura.length, 'recibo esperando', 'recibos esperando')} voltar assinado`,
       texto: 'O recibo já foi gerado. Quando a pessoa devolver assinado, anexe no cartão dela em Mentores → Pagamento do mês.',
       feliz: 'Anexou, eu guardo o recibo junto com o pagamento e ele fica fácil de achar quando a contabilidade pedir. 🗂️',
@@ -163,12 +195,13 @@ export async function pendencias(d, ajuda) {
   // 10) contas fixas que já venceram e não foram marcadas como pagas
   const fixas = d.despesas.filter((x) => x.fixa_id && !x.pago_em && x.data && x.data < hoje).sort((a, b) => a.data.localeCompare(b.data));
   add({ k: 'fixas', icone: '📌', n: fixas.length, titulo: `${plural(fixas.length, 'conta fixa vencida', 'contas fixas vencidas')} sem marcar como paga · ${dinheiro(F.soma(fixas, (x) => x.valor))}`,
-    texto: 'Se já foi paga, é só marcar. Se o extrato mostrar o pagamento, ele também marca.',
+    // 07/12/2026 (pedido da Cintia): "Já paguei" abre a janela com o valor previsto para ela trocar pelo valor pago (imposto e cartão
+    // mudam todo mês); o extrato também liga a conta fixa com outro valor (fixasParecidas em financeiro-extrato.js)
+    texto: 'O valor é o previsto (o da conta fixa). Em "Já paguei" você escreve o valor que pagou de verdade, o dia e a conta. Se o extrato mostrar o pagamento, eu marco sozinha com o valor do banco.',
     feliz: 'Marcou como paga, eu tiro do caixa previsto e o número da sobra fica certo. 👌', href: '#/financeiro/pagamentos', botao: 'Ir para Agenda de pagamentos',
-    linhas: fixas.map((x) => ({ texto: `${esc(x.descricao)} · ${dataBR(x.data)} · ${dinheiro(x.valor)}`, botao: 'Já paguei', acao: async (fim) => {
-      const { error } = await sb.from('fin_despesas').update({ pago_em: x.data }).eq('id', x.id);
-      if (error) { avisar(explicarErro(error), true); return; }
-      x.pago_em = x.data; avisar('Marcada como paga.'); fim();
+    linhas: fixas.map((x) => ({ texto: `${esc(x.descricao)} · vence ${dataBR(x.data)} · <small class="apagado">previsto</small> ${dinheiro(x.valor)}`, botao: 'Já paguei', acao: async (fim) => {
+      const { janelaContaPaga } = await import('./financeiro-pagamentos.js');
+      janelaContaPaga(d, { despesa: x }, fim);
     } })) });
 
   // 11) Ajustes: onde sai a nota do segundo CNPJ
@@ -193,17 +226,21 @@ export function desenhar(el, itens, { nome, extras = 0, depois }) {
     ${itens.map((x, i) => `<div class="cartao fn-pend" data-i="${i}">
       <div class="fn-pend-cab"><span class="fn-pend-ic" aria-hidden="true">${x.icone}</span><div><h3>${x.titulo}</h3><p class="apagado">${x.texto}</p></div>
         ${x.href ? `<a class="btn peq pri" href="${x.href}">${esc(x.botao)}</a>` : ''}</div>
-      ${x.linhas && x.linhas.length ? `<ul class="fn-pend-linhas">${x.linhas.map((l, j) => `<li><span>${l.texto}</span>${l.botao ? (l.href ? `<a class="btn peq" href="${l.href}">${esc(l.botao)}</a>` : `<button class="btn peq" type="button" data-l="${i}:${j}">${esc(l.botao)}</button>`) : ''}</li>`).join('')}</ul>` : ''}
+      ${x.linhas && x.linhas.length ? `<ul class="fn-pend-linhas">${x.linhas.map((l, j) => `<li><span>${l.texto}</span>${botoesDa(l).length ? `<span class="fn-pend-botoes">${botoesDa(l).map((b, k) => (b.href
+        ? `<a class="btn peq${b.pri ? ' pri' : ''}" href="${b.href}">${esc(b.botao)}</a>`
+        : `<button class="btn peq${b.pri ? ' pri' : ''}" type="button" data-l="${i}:${j}:${k}">${esc(b.botao)}</button>`)).join('')}</span>` : ''}</li>`).join('')}</ul>` : ''}
       <p class="fn-feliz">${x.feliz}</p></div>`).join('')}`;
   el.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-l]');
     if (!b) return;
-    const [i, j] = b.dataset.l.split(':').map(Number);
-    const l = itens[i].linhas[j];
+    const [i, j, k] = b.dataset.l.split(':').map(Number);
+    const alvo = botoesDa(itens[i].linhas[j])[k || 0];
     b.disabled = true;
-    try { await l.acao(depois); } finally { b.disabled = false; }
+    try { await alvo.acao(depois); } finally { b.disabled = false; }
   });
 }
+// cada linha pode ter um botão (botao + acao/href) ou vários (botoes: [{ botao, acao|href, pri }])
+const botoesDa = (l) => l.botoes || (l.botao ? [{ botao: l.botao, acao: l.acao, href: l.href }] : []);
 
 // Números das notas emitidas: um campo por linha, agrupadas pelo cliente
 function janelaNumeros(d, linhas, depois) {
