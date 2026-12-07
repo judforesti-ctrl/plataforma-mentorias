@@ -49,6 +49,16 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
 - Variáveis na Netlify: `SUPABASE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BREVO_API_KEY`
   (e-mails da agenda; sem ela os avisos ficam só na plataforma), `BREVO_API_KEY_MARKETING` (opcional: conta do Brevo dos funis de
   listas frias) e `BREVO_REMETENTE_MARKETING` (opcional). Nunca mostrar chaves.
+- CHAVES DO SUPABASE (07/12/2026, e-mail avisando que a API ia vencer): as chaves antigas `anon` e `service_role` (JWT) param de
+  funcionar no fim de 2026. Conferido pelo conector e pelos logs (`request.sb.apikey.apikey.prefix` em edge_logs): o site e o
+  Dinamiquei usam a publicável (`sb_publishable_`), as funções da Netlify e o backup do PC usam a secreta (`sb_secret_`); o banco não
+  tem webhook, pg_net nem cron com chave. As duas Edge Functions do Supabase que recebem os formulários dos sites (`lead-do-site`,
+  cooperativas; `lead-formacao-mentores`, sejamentor) ainda liam `SUPABASE_SERVICE_ROLE_KEY`: trocadas no mesmo dia para a secreta
+  nova (`SUPABASE_SECRET_KEYS`, 'default' ou a primeira; a antiga só de reserva; chave só no cabeçalho apikey, sem Bearer) e
+  testadas com `?verificar=1&chave=<a do webhook>` (GET, só lê `empresas`, responde `chave_do_banco: "nova"`). O código das duas
+  NÃO fica no git (tem a chave do webhook e o repositório é público): ler com `get_edge_function`. Radar e Calendário usam outro
+  projeto (ywdkpmwdgsjhepaxehpo, outra conta do Supabase, fora do conector): pelas notas, já com publicável e secreta.
+  Código novo: nunca usar `anon`/`service_role`.
 - Banco: scripts numerados em `supabase/` (01, 02...). Desde 11/11/2026 o CLAUDE roda cada script novo (ver "ACESSO DIRETO" no alto);
   só sem acesso entregue o bloco SQL completo para ela colar (SQL Editor → New query → colar → Run). Segurança por Row Level Security (admin vê tudo; mentor só os seus
   mentorados; mentorado só o que é dele). Código novo deve funcionar mesmo antes de ela rodar o script (ou avisar claramente).
