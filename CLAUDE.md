@@ -1676,6 +1676,20 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   conferir, a despesa fica com o valor do banco (`aplicar`, `desfazer.despesa.valor` volta o previsto); a janela manual lista essas
   contas em "Despesa que já está lançada". Testes (fora do git): /home/claude/teste-fin (regras.mjs no Node; t.py e t2.py no Chrome
   sem janela com web/assets/supabase-falso.js e web/teste.html, banco em window.__DB).
+- CONFERIR VÁRIOS MOVIMENTOS DO EXTRATO DE UMA VEZ (2026-12-08, sem script novo; reclamação da Cintia repassada pela Juliana: importou
+  um extrato com mais de 70 movimentos e CADA "Confirmar" recarregava o Financeiro inteiro, ~20 consultas e a tela voltando ao topo).
+  Financeiro → Extratos (`telas/financeiro-extratos.js`): caixinha em cada linha com sugestão + "marcar todas" no cabeçalho e a barra
+  presa embaixo (`.ex-barra` em app.css) com "N marcadas · entra/sai R$" e "✓ Confirmar as N marcadas": confere uma por uma na ordem
+  dos dias, refazendo a sugestão antes de cada uma (`assinatura`/`alvoDe`: se a nota/despesa sugerida já ficou com outro movimento,
+  só confere se a nova sugestão for do mesmo tipo e automática; senão a linha fica com o selo "olhe de novo"; erro de gravação também
+  fica com "olhe de novo" e o resto continua) e RECARREGA UMA VEZ no fim, com o resumo no alto ("Pronto: N conferidos…"). Linhas com
+  a mesma nota/despesa sugerida para dois movimentos avisam. "Confirmar" avulso, a janela "Outra coisa"/"Conferir" e "Desfazer" NÃO
+  recarregam mais: mudam a memória da tela e redesenham só a lista (`desenharLista`; o que foi mexido continua na lista com "(agora)"
+  até sair da aba; o número da aba Extratos acompanha). `desfazer` agora volta também a memória (linhas a receber, despesas,
+  reembolsos) e `refazerLigacoes` remonta notas/despesas já ligadas (inclui as partes de despesa nova dividida, que antes podiam
+  voltar como sugestão). Marcadas e "olhe de novo" ficam em `MARCADOS`/`OLHAR` no módulo (sobrevivem ao redesenho). `conferirSozinho`
+  devolve os ids. Teste (fora do git): /home/claude/teste-extrato (t.py no Chrome sem janela, 70 movimentos com 2 conflitos e 1 falha
+  de gravação de propósito; web/assets/supabase-falso.js conta os pedidos ao banco).
 
 ## Pendências conhecidas
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67
