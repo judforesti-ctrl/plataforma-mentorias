@@ -1486,7 +1486,8 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Vendas › Clientes. Teste (fora do git): /home/claude/teste-painel (t.mjs regras com dados.json real; t.py tela no Chrome sem janela
   com supabase-falso.js). Em 30/11: 10 ativas de 21; 12 "parecem ter terminado".
 
-- GRUPO RH E ROI DOS TREINAMENTOS (2026-12-08, script 89; pedido da Juliana: "vender a plataforma também para a área de RH como
+- GRUPO RH E ROI DOS TREINAMENTOS (2026-12-08, script 89 rodado pelo conector no mesmo dia, com as 2 simulações gravadas e
+  conferidas no site; pedido da Juliana: "vender a plataforma também para a área de RH como
   uma plataforma de gestão da educação, com o ROI de todos os treinamentos, preenchendo as informações antes de cada treinamento" e
   "assim como temos Mentoria, Gestão e Negócio, quero outro para o RH, com tudo que o RH precisa"). Desenho de base: quadro "Painel do
   RH e Acordo de Resultados" (10/11, https://claude.ai/artifact/Hzx4AjW6q4sYY9pvFzUb7o). MENU: grupo novo "RH" (`GRUPO_RH` em app.js;
@@ -1514,6 +1515,8 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   negativo conta zero. Horas = horas/semana das pesquisas de participantes (quem não respondeu conta zero) × participantes × semanas
   (limitadas às semanas que já passaram desde o início) × certeza × valor da hora. Investimento = treinamento + participantes × horas
   × valor da hora + estrutura + outros. ROI mostrado arredondado para baixo. Percepções (1 a 5) = ganho intangível, nunca em reais.
+  Participação da trilha = média da presença de cada encontro, cada um limitado a 100% (o encontro aberto da Cooprem teve 55
+  presentes para 32 participantes e inflava a média).
   TELAS: `telas/roi.js` (lista, novo acordo, todas as pesquisas), `roi-acordo.js` (Acordo em 3 passos com salvamento automático;
   "número de hoje" grava em roi_medicoes "antes"; calculadora do custo de 1 desligamento; ponto de equilíbrio ao vivo), `roi-painel.js`
   (abas Resumo com os 5 andares, Resultados e ROI com a memória de cálculo, Evolução e aplicação, Acordo), `roi-numeros.js` (lançar por

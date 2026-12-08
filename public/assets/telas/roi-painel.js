@@ -20,7 +20,8 @@ export function andares(d, calc) {
     const comPresenca = feitos.filter((m) => m.presentes != null);
     const base = part || (t.turma && (t.turma.alunos || t.turma.previstos)) || 0;
     if (comPresenca.length && base) {
-      participacao = Math.min(100, (comPresenca.reduce((s, m) => s + Number(m.presentes), 0) / comPresenca.length / base) * 100);
+      // cada encontro conta no máximo 100% (aula aberta com convidados não infla a média)
+      participacao = comPresenca.reduce((s, m) => s + Math.min(100, (Number(m.presentes) / base) * 100), 0) / comPresenca.length;
       partTexto = `presença média em ${comPresenca.length} de ${feitos.length} encontros`;
     } else partTexto = feitos.length ? 'presença ainda não registrada' : 'nenhum encontro realizado ainda';
   } else if (t.tipo === 'mentoria') {
