@@ -28,7 +28,15 @@ function situacaoAluno(a, t) {
 
 export async function render(ctx, el, [empresaId]) {
   const previa = ctx.ehAdmin;
-  if (previa && !empresaId) { el.innerHTML = '<div class="vazio">Escolha a empresa em Painel → Empresas e programas → "Acesso do RH" → "Ver como o RH vê".</div>'; return; }
+  // administração sem empresa escolhida (grupo RH do menu): escolhe qual empresa ver como o RH vê
+  if (previa && !empresaId) {
+    const { data: lista } = await sb.rpc('roi_minhas_empresas');
+    el.innerHTML = `<div class="cab"><div><h1>Painel da empresa</h1><p class="sub">Escolha a empresa para ver o painel exatamente como o RH dela vê.</p></div></div>
+      ${Array.isArray(lista) && lista.length ? `<div class="cartao" style="max-width:620px"><div class="campo"><label for="rh-esc">Empresa</label><select id="rh-esc"><option value="">Escolha…</option>${lista.map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select></div></div>`
+        : '<div class="vazio">Escolha a empresa em Painel → Empresas e programas → "Acesso do RH" → "Ver como o RH vê".</div>'}`;
+    el.querySelector('#rh-esc')?.addEventListener('change', (ev) => { if (ev.target.value) ctx.irPara(`#/rh/${ev.target.value}`); });
+    return;
+  }
   const { data: d, error } = await sb.rpc('painel_rh', { p_empresa: empresaId || null });
   if (error) {
     el.innerHTML = `<div class="vazio">${/painel_rh|PGRST202|schema cache/.test(`${error.code} ${error.message}`) ? (previa ? 'Falta rodar o script 49-presenca-rh-envios-lembretes.sql no Supabase.' : 'O painel da empresa ainda está sendo preparado pela Mentorei. Volte daqui a pouco.') : esc(explicarErro(error))}</div>`;
@@ -71,7 +79,8 @@ export async function render(ctx, el, [empresaId]) {
       <p class="sub">Acompanhamento dos programas contratados com a Mentorei: presença, conclusão e avaliação. Só números, nada do conteúdo das conversas.</p></div>
       <div class="acoes">${logoUrl ? `<img src="${esc(logoUrl)}" alt="Logo de ${esc(d.empresa.nome)}" style="max-height:48px;max-width:160px">` : ''}
         ${(d.empresas || []).length > 1 ? `<select id="rh-empresa" aria-label="Empresa" style="width:auto">${d.empresas.map((e) => `<option value="${e.id}"${e.id === d.empresa.id ? ' selected' : ''}>${esc(e.nome)}</option>`).join('')}</select>` : ''}
-        <button class="btn" type="button" id="rh-excel">Baixar em Excel</button></div></div>
+        <a class="btn pri" href="#/roi">ROI dos treinamentos</a><button class="btn" type="button" id="rh-excel">Baixar em Excel</button></div></div>
+    <div id="rh-roi"></div>
 
     ${trilhas.length ? `<h2>Trilhas em grupo</h2>
     <div class="grade g4 mt">
@@ -102,6 +111,7 @@ export async function render(ctx, el, [empresaId]) {
       As avaliações dos encontros são anônimas: as notas aparecem quando há pelo menos 3 respostas. Dúvidas: <a href="mailto:contato@mentorei.com.br">contato@mentorei.com.br</a>.</p>`;
 
   el.querySelector('#rh-empresa')?.addEventListener('change', (ev) => ctx.irPara(`#/rh/${ev.target.value}`));
+  cartaoRoi(ctx, el.querySelector('#rh-roi'), d.empresa, previa).catch(() => null);
   el.querySelector('#rh-excel').addEventListener('click', () => baixarExcel(d).catch((e) => avisar(explicarErro(e), true)));
 }
 
@@ -152,4 +162,15 @@ async function baixarExcel(d) {
     ...(d.programas || []).flatMap((p) => p.mentorados.map((m) => [p.nome, m.nome, ST_MENTORADO[m.status] || m.status, p.sessoes_por_mentorado, m.feitas, m.faltas, pct(m.feitas, m.feitas + m.faltas) ?? '', m.tarefas, m.tarefas_feitas]))]);
   if (!livro.SheetNames.length) { avisar('Ainda não há números para baixar.', true); return; }
   XLSX.writeFile(livro, `Mentorei - ${d.empresa.nome} - acompanhamento.xlsx`);
+}
+
+// ROI dos treinamentos da empresa (script 89): os acordos e o atalho para combinar um novo. Sem o script, o cartão não aparece.
+async function cartaoRoi(ctx, alvo, empresa, previa) {
+  const { data, error } = await sb.from('roi_acordos').select('id, titulo, status, simulacao, combinado_em').eq('empresa_id', empresa.id).order('criado_em', { ascending: false });
+  if (error) return;
+  const lista = (data || []).filter((a) => !previa || !a.simulacao);   // o RH nunca vê simulações; na prévia, também não
+  const st = { rascunho: 'Acordo em preparação', combinado: 'Acordo combinado', medindo: 'Medindo resultados', concluido: 'Concluído' };
+  alvo.innerHTML = `<div class="cartao destaque mt"><div class="linha"><h3 style="flex:1">ROI dos treinamentos</h3><a class="btn pri peq" href="#/roi/novo/${empresa.id}">+ Combinar os resultados de um treinamento</a></div>
+    ${lista.length ? `<div class="lista mt">${lista.map((a) => `<a class="item" href="#/roi/${a.id}" style="color:var(--texto)"><span class="avatar" aria-hidden="true">R</span><span class="nome">${esc(a.titulo)}</span><span class="selo">${esc(st[a.status] || a.status)}</span></a>`).join('')}</div>`
+      : '<p class="peq mt" style="opacity:.85">Antes de cada treinamento, combine o que medir, os números de hoje e a meta. Depois a plataforma calcula o retorno do investimento sozinha.</p>'}</div>`;
 }

@@ -45,7 +45,7 @@ export function enviarLinkPorEmail({ email, nome, link, tipo = 'c', trilha = nul
       titulo: `Olá${primeiro ? `, ${primeiro}` : ''}! Seu acesso está pronto`,
       blocos: [
         { p: rh
-          ? `Você foi convidado(a) para acompanhar, na plataforma da Mentorei, os programas${rh.empresa ? ` da ${rh.empresa}` : ''}: trilhas e mentorias, presença, conclusão e a avaliação dos encontros.`
+          ? `Você foi convidado(a) para acompanhar, na plataforma da Mentorei, os programas${rh.empresa ? ` da ${rh.empresa}` : ''}: trilhas e mentorias, presença, conclusão, a avaliação dos encontros e o ROI dos treinamentos.`
           : trilha
           ? `Você foi convidado(a) para a área dos alunos da trilha ${trilha.nome}${trilha.empresa ? ` (${trilha.empresa})` : ''} na plataforma da Mentorei. Lá ficam os módulos com as datas, o link para entrar nas aulas online, os slides, as tarefas e as gravações das aulas.`
           : 'Você foi convidado(a) para a plataforma de mentorias da Mentorei. Lá ficam o seu programa, as datas das sessões, os resumos, as tarefas e as ferramentas.' },

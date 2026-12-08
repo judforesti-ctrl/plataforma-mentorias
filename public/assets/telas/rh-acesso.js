@@ -30,7 +30,8 @@ export async function janelaRh(ctx, empresa) {
     j.corpo.innerHTML = `<div class="grade" style="gap:12px">
       <p class="peq">Quem do RH da empresa acompanha os programas. Essa pessoa entra com senha e vê <b>só números</b>: alunos, presença em cada encontro,
         conclusão, nota média das avaliações (a partir de 3 respostas), certificados e, nas mentorias individuais, sessões feitas, faltas e tarefas cumpridas.
-        Nunca vê percepções, anotações, envios nem as respostas das avaliações.</p>
+        Nunca vê percepções, anotações, envios nem as respostas das avaliações. No grupo <b>RH</b> do menu, também preenche o Acordo de Resultados,
+        lança os números, cria as pesquisas de resultado e acompanha o <b>ROI dos treinamentos</b> da empresa (simulações nunca aparecem para o RH).</p>
       <div class="linha"><a class="btn peq" href="#/rh/${empresa.id}" data-ver>Ver como o RH vê</a></div>
       ${lista.length ? `<div class="tabela"><table><tr><th>Pessoa</th><th>E-mail (login)</th><th>Situação</th><th></th></tr>
         ${lista.map((r) => { const [st, cls] = situacao(r); return `<tr${r.ativo ? '' : ' class="apagado"'}><td><b>${esc(r.nome)}</b>${r.cargo ? `<br><span class="peq apagado">${esc(r.cargo)}</span>` : ''}</td>
@@ -84,7 +85,7 @@ export async function janelaRh(ctx, empresa) {
             nota: x.ja_tem_login ? 'Esta pessoa já entra na plataforma: a mensagem só avisa que a empresa está no painel.' : 'O link não expira: vale até a pessoa criar a senha. Nenhum e-mail foi enviado.',
             texto: x.ja_tem_login
               ? `Oi, ${primeiro}! Aqui é da Mentorei. O acompanhamento da ${empresa.nome} já está no seu painel da plataforma, com a mesma senha.\n\nhttps://plataforma.mentorei.com.br`
-              : `Oi, ${primeiro}! Aqui é da Mentorei. Preparamos para você o painel de acompanhamento da ${empresa.nome}: presença, conclusão e avaliação dos programas.\n\nCrie a sua senha neste link (ele não expira):\n${x.link}\n\nDepois é só entrar em plataforma.mentorei.com.br com o e-mail ${r.email}.`,
+              : `Oi, ${primeiro}! Aqui é da Mentorei. Preparamos para você o painel de acompanhamento da ${empresa.nome}: presença, conclusão e avaliação dos programas, e o ROI dos treinamentos.\n\nCrie a sua senha neste link (ele não expira):\n${x.link}\n\nDepois é só entrar em plataforma.mentorei.com.br com o e-mail ${r.email}.`,
           });
         } catch (e) { avisar(explicarErro(e), true); }
         w.disabled = false;

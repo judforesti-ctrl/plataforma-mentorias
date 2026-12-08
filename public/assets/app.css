@@ -962,3 +962,68 @@ tr.ex-feito td { background: var(--ok-claro); }
 .vm-tab td .cv-trilho { margin-bottom: 4px; }
 .vm-total td { background: var(--faixa); border-top: 2px solid var(--linha); }
 @media (max-width: 700px) { .cv-linha { grid-template-columns: 1fr; gap: 4px; } .cv-num { text-align: left; } }
+
+/* ROI dos treinamentos (script 89, grupo RH do menu): acordo em 3 passos, painel, lançar números e pesquisas */
+.roi-como .roi-passos-como { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; }
+.roi-passos-como li::marker { color: var(--bege-escuro); font-weight: 800; }
+.roi-stepper { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.roi-stepper button { appearance: none; display: flex; align-items: center; gap: 10px; border: 1px solid var(--linha); background: var(--papel); border-radius: 14px; padding: 10px 14px; font: inherit; font-weight: 600; color: var(--apagado); cursor: pointer; text-align: left; }
+.roi-stepper button b { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--faixa); border: 1.5px solid var(--linha); font-family: var(--f-titulo); color: var(--apagado); flex: none; }
+.roi-stepper button.atual { border-color: var(--petroleo); color: var(--texto); box-shadow: var(--sombra); }
+.roi-stepper button.atual b { background: var(--petroleo); border-color: var(--petroleo); color: var(--bege); }
+.roi-stepper button.feito b { background: var(--bege); border-color: var(--bege); color: var(--petroleo); }
+@media (max-width: 640px) { .roi-stepper button span { display: none; } .roi-stepper button { justify-content: center; } }
+.roi-opcao { padding: 10px 12px; border: 1px solid var(--linha); border-radius: 12px; background: var(--papel); }
+.roi-opcao:has(input:checked) { border-color: var(--petroleo); background: var(--faixa); }
+.roi-ind + .roi-ind { margin-top: 14px; }
+.roi-recortes td { vertical-align: middle; padding: 6px 6px; }
+.roi-recortes input, .roi-recortes select { padding: 8px 9px; font-size: 14px; }
+.roi-recortes td:nth-child(4) input, .roi-recortes td:nth-child(5) input { max-width: 120px; }
+input.roi-ok { border-color: var(--ok) !important; box-shadow: 0 0 0 3px var(--ok-claro) !important; }
+.roi-equil { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.roi-equil b { color: var(--bege); font-family: var(--f-titulo); font-size: 18px; }
+.cartao.destaque .roi-equil li { color: #fff; }
+.roi-sim { border-left-color: #C9A227; background: #FFF8E3; }
+.cartao.numero.roi-grande b { font-size: 44px; }
+.cartao.destaque.numero b { color: var(--bege); } .cartao.destaque.numero span { color: #C6CFD3; }
+.roi-barra { height: 12px; background: var(--faixa); border: 1px solid var(--linha); border-radius: 99px; overflow: hidden; }
+.roi-barra i { display: block; height: 100%; background: var(--bege-escuro); border-radius: 99px; }
+.roi-andares { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.roi-andar { position: relative; background: var(--papel); border: 1px solid var(--linha); border-top: 4px solid var(--bege); border-radius: var(--raio); padding: 14px 14px 12px; box-shadow: var(--sombra); display: grid; gap: 4px; align-content: start; }
+.roi-andar:last-child { background: var(--petroleo); color: #fff; border-color: var(--petroleo); border-top-color: var(--bege); }
+.roi-andar-n { position: absolute; top: 10px; right: 12px; font: 800 12px var(--f-titulo); color: var(--bege-escuro); }
+.roi-andar b { font: 800 26px var(--f-titulo); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.roi-andar:last-child b { color: var(--bege); }
+.roi-andar p { font-size: 12.5px; color: var(--apagado); }
+.roi-andar:last-child p { color: #C6CFD3; }
+@media (max-width: 900px) { .roi-andares { grid-template-columns: repeat(2, minmax(0, 1fr)); } .roi-andar:last-child { grid-column: 1 / -1; } }
+tr.roi-total-linha td { background: var(--bege-claro) !important; }
+.roi-alertas { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.roi-alertas li::marker { color: var(--bege-escuro); }
+.roi-alertas li.pend { font-weight: 600; }
+.roi-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.roi-tl li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--faixa); font-size: 14px; }
+.roi-tl li span { color: var(--apagado); font-size: 13px; }
+.roi-tl li em { font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--linha); color: var(--apagado); }
+.roi-tl li.roi-tl-feito em { background: var(--ok-claro); color: var(--ok); }
+.roi-tl li.roi-tl-pendente em { background: var(--ocre-claro); color: #7A4A20; }
+.roi-tl li.roi-tl-parcial em { background: var(--bege-claro); color: var(--bege-texto); }
+.roi-valor { font: 800 20px var(--f-titulo); color: var(--petroleo); }
+tr.roi-usado td { background: var(--ok-claro) !important; }
+.roi-regras { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.roi-regras li::before { content: '✓ '; color: var(--ok); font-weight: 800; }
+.roi-regras li.nao { color: var(--apagado); text-decoration: line-through; } .roi-regras li.nao::before { content: '✕ '; color: var(--apagado); }
+.roi-mini { display: block; height: 7px; background: var(--faixa); border-radius: 99px; overflow: hidden; margin: 3px 0; }
+.roi-mini i { display: block; height: 100%; background: var(--bege); border-radius: 99px; }
+.roi-mini + .roi-mini i { background: var(--petroleo); }
+.roi-mini.g { height: 12px; margin: 0; } .roi-mini.g i { background: var(--bege-escuro); }
+.roi-barras { display: grid; gap: 8px; }
+.roi-barra-l { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) 48px; gap: 10px; align-items: center; font-size: 14px; }
+.roi-barra-l b { text-align: right; font-variant-numeric: tabular-nums; }
+.roi-historias { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+.roi-lancar td { vertical-align: middle; }
+.roi-agora { background: var(--bege-claro) !important; }
+.roi-agora input { max-width: 140px; padding: 8px 10px; font-weight: 700; }
+.roi-agora span { display: block; margin-top: 3px; }
+.roi-bom { color: var(--ok); } .roi-ruim { color: var(--erro); }
+.roi-pq canvas { background: #fff; border: 1px solid var(--linha); }

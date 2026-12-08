@@ -88,7 +88,17 @@ if (aluno || mentorado) {
 // Menu: UMA lista (grupo → itens com nome, ícone, rota e quem pode ver), usada pelos dois formatos (topo e lateral) e pelo celular.
 // As permissões são as mesmas do menu antigo; grupo sem nenhum item visível some. O mentorado continua com os 3 itens dele
 // (Minha mentoria, Ferramentas, Meus dados), todos em Mentoria.
+// Grupo RH (pedido da Juliana, 08/12/2026: "assim como temos Mentoria, Gestão e Negócio, quero outro para o RH, com tudo que o RH
+// precisa"): painel da empresa, ROI dos treinamentos (Acordo de Resultados, números, pesquisas) e, só para a administração, os
+// acessos do RH de cada cliente. Para o RH do cliente ele vem primeiro; para a administração, depois de Negócio.
+const GRUPO_RH = { id: 'rh', nome: 'RH', icone: 'building-2', itens: [
+  { nome: 'Painel da empresa', icone: 'layout-dashboard', rota: '#/rh', pode: rh || ehAdmin },
+  { nome: 'ROI dos treinamentos', icone: 'target', rota: '#/roi', pode: rh || ehAdmin },
+  { nome: 'Pesquisas de resultado', icone: 'clipboard-list', rota: '#/roi/pesquisas', pode: rh || ehAdmin },
+  { nome: 'Acessos do RH', icone: 'key-round', rota: '#/rh-acessos', pode: ehAdmin },
+] };
 const GRUPOS = [
+  ...(rh ? [GRUPO_RH] : []),
   { id: 'mentoria', nome: aluno || mentorado || rh ? 'Minha área' : 'Mentoria', icone: 'compass', itens: [
     { nome: 'Mentorados', icone: 'users', rota: '#/mentorados', pode: ehAdmin },
     { nome: 'Meus mentorados', icone: 'user-check', rota: '#/meus', pode: individual },
@@ -98,7 +108,6 @@ const GRUPOS = [
     { nome: 'Minha mentoria', icone: 'compass', rota: '#/minha-area', pode: mentorado },
     { nome: 'Minha trilha', icone: 'layers', rota: '#/trilha', pode: temTrilha },
     { nome: 'Ferramentas', icone: 'wrench', rota: '#/biblioteca', pode: mentorado },
-    { nome: 'Painel da empresa', icone: 'layout-dashboard', rota: '#/rh', pode: rh },
     { nome: 'Meus dados', icone: 'circle-user', rota: '#/perfil', pode: mentorado || aluno || rh },
     { nome: 'Meu contrato', icone: 'file-signature', rota: '#/contrato', pode: perfil.papel === 'mentor' && CONTRATO_LIBERADO },
     { nome: 'Notas fiscais', icone: 'wallet', rota: '#/notas', pode: perfil.papel === 'mentor' },
@@ -123,6 +132,7 @@ const GRUPOS = [
     { nome: 'Financeiro', icone: 'wallet', rota: '#/financeiro', pode: ehAdmin },
     { nome: 'Equipe', icone: 'users-round', rota: '#/equipe', pode: ehAdmin },
   ] },
+  ...(rh ? [] : [GRUPO_RH]),
 ];
 // papel de quem está usando, em letra pequena embaixo do nome (ex.: "Admin · Mentor(a)")
 const papelTexto = [ehAdmin && 'Admin', atende && 'Mentor(a)', mentorado && 'Mentorado(a)', aluno && 'Aluno(a)', rh && 'RH da empresa'].filter(Boolean).join(' · ');
@@ -167,6 +177,8 @@ const ROTAS = {
   certificados: () => import('./telas/certificados.js'),
   trilha: () => import('./telas/minha-trilha.js'),
   rh: () => import('./telas/painel-rh.js'),
+  roi: () => import('./telas/roi.js'),
+  'rh-acessos': () => import('./telas/rh-acessos.js'),
   contrato: () => import('./telas/contrato.js'),
   notas: () => import('./telas/notas-mentor.js'),
   tutoriais: () => import('./telas/tutoriais.js'),
@@ -204,7 +216,7 @@ async function abrir() {
   if (!rota || !ROTAS[rota]) { location.replace(inicio); return; }
   if (telaAtual && telaAtual.sair) telaAtual.sair();
   const caminho = montarTopo(rota === 'mentorado' || rota === 'sessao' ? (ehAdmin ? 'mentorados' : 'meus') : rota === 'carregar-arsenal' ? 'arsenal'
-    : rota === 'ferramenta' ? (params[1] ? (ehAdmin || atende ? 'turmas' : 'trilha') : perfil.papel === 'mentorado' ? 'minha-area' : 'arsenal') : rota === 'pessoa' ? (params[1] === 'mentores' ? 'mentores' : 'equipe') : rota === 'turma' || rota === 'modulo' || rota === 'importar-proposta' || (rota === 'trilha' && (ehAdmin || atende)) ? 'turmas' : rota === 'relatorio-turmas' || rota === 'relatorio-mentorado' || rota === 'relatorio-empresa' || rota === 'horas-mentores' ? 'relatorios' : rota === 'rh' && ehAdmin ? 'painel' : rota,
+    : rota === 'ferramenta' ? (params[1] ? (ehAdmin || atende ? 'turmas' : 'trilha') : perfil.papel === 'mentorado' ? 'minha-area' : 'arsenal') : rota === 'pessoa' ? (params[1] === 'mentores' ? 'mentores' : 'equipe') : rota === 'turma' || rota === 'modulo' || rota === 'importar-proposta' || (rota === 'trilha' && (ehAdmin || atende)) ? 'turmas' : rota === 'relatorio-turmas' || rota === 'relatorio-mentorado' || rota === 'relatorio-empresa' || rota === 'horas-mentores' ? 'relatorios' : rota === 'roi' ? (params[0] === 'pesquisas' ? 'roi/pesquisas' : 'roi') : rota,
   precisaPrimeiroAcesso);
   // cada tela nasce num elemento novo, para os cliques de uma tela não se acumularem na outra
   const alvo = document.createElement('div');

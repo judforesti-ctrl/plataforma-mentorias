@@ -45,10 +45,11 @@ export const TERMO_ALUNO = `
 // RH da empresa cliente (script 49). Mesma ressalva do jurídico acima.
 export const TERMO_RH = `
 <p><b>Bem-vindo à área de acompanhamento da sua empresa na Mentorei.</b></p>
-<p>Aqui você acompanha os programas que a sua empresa contratou: trilhas em grupo e mentorias individuais. A plataforma é operada pela Mentorei.</p>
+<p>Aqui você acompanha os programas que a sua empresa contratou (trilhas em grupo e mentorias individuais) e o retorno do investimento (ROI) dos treinamentos da empresa. A plataforma é operada pela Mentorei.</p>
 <ul>
   <li><b>O que você vê.</b> Só números: quem está inscrito, presença nos encontros e nas sessões, conclusão, tarefas cumpridas, a nota média das avaliações dos encontros e os certificados emitidos.</li>
-  <li><b>O que você não vê.</b> O conteúdo das conversas, as anotações dos mentores, o que os participantes enviam aos mentores e as respostas individuais às avaliações (elas são anônimas).</li>
+  <li><b>ROI dos treinamentos.</b> Você preenche o Acordo de Resultados de cada treinamento (o que medir, os números de antes e de depois e o investimento), cria pesquisas anônimas com participantes, gestores e equipes e acompanha o ROI calculado pela plataforma. Os números que você lança são da sua empresa e ficam visíveis só para você, as outras pessoas do RH cadastradas pela Mentorei e a administração da Mentorei.</li>
+  <li><b>O que você não vê.</b> O conteúdo das conversas, as anotações dos mentores, o que os participantes enviam aos mentores, as respostas individuais às avaliações e quem respondeu às pesquisas de resultado (elas são anônimas e só aparecem a partir de 3 respostas).</li>
   <li><b>Confidencialidade.</b> Os nomes e números dos participantes são informação interna da sua empresa: use só para acompanhar o desenvolvimento das pessoas e não compartilhe fora das áreas responsáveis.</li>
   <li><b>Seus dados.</b> Guardamos o seu nome, e-mail, cargo e os seus acessos. Você pode pedir a correção ou o fim do uso dos seus dados pelo e-mail ${CONTATO_DADOS}.</li>
 </ul>

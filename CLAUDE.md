@@ -1486,6 +1486,52 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Vendas › Clientes. Teste (fora do git): /home/claude/teste-painel (t.mjs regras com dados.json real; t.py tela no Chrome sem janela
   com supabase-falso.js). Em 30/11: 10 ativas de 21; 12 "parecem ter terminado".
 
+- GRUPO RH E ROI DOS TREINAMENTOS (2026-12-08, script 89; pedido da Juliana: "vender a plataforma também para a área de RH como
+  uma plataforma de gestão da educação, com o ROI de todos os treinamentos, preenchendo as informações antes de cada treinamento" e
+  "assim como temos Mentoria, Gestão e Negócio, quero outro para o RH, com tudo que o RH precisa"). Desenho de base: quadro "Painel do
+  RH e Acordo de Resultados" (10/11, https://claude.ai/artifact/Hzx4AjW6q4sYY9pvFzUb7o). MENU: grupo novo "RH" (`GRUPO_RH` em app.js;
+  ícones building-2, target, clipboard-list, key-round em menu.js): Painel da empresa (#/rh; a administração sem empresa escolhe numa
+  lista), ROI dos treinamentos (#/roi), Pesquisas de resultado (#/roi/pesquisas) e, só administração, Acessos do RH (#/rh-acessos,
+  `telas/rh-acessos.js`: empresas com o RH cadastrado e a situação do convite; "Gerenciar" = janelaRh). Para o papel rh o grupo vem
+  primeiro (o "Painel da empresa" saiu de "Minha área"); para a administração, depois de Negócio.
+  BANCO (script 89): `roi_acordos` (empresa; turma_id OU programa_id da Mentorei OU `fornecedor` = treinamento de outro fornecedor ou
+  interno; participantes, inicio, fim, status rascunho/combinado/medindo/concluido, `simulacao`, `exibir_como`, `config` jsonb com
+  objetivos, indicadores e recortes (ids de texto criados na tela), método, regras, momentos, investimento e `manual` {presenca, nota,
+  intencao} para treinamento de fora); `roi_medicoes` (acordo + recorte_id + momento antes/fim/30d/60d/90d/6m/12m, único; gatilho grava
+  quem lançou e guarda o valor anterior em `historico`); `roi_pesquisas` (público participante/gestor/equipe/pares/mentor, momento
+  inicio/fim/…, `retro` = pergunta antes e agora na mesma resposta, `token` do link) e `roi_respostas` (ANÔNIMAS: só respostas jsonb;
+  só a administração lê a tabela). RLS: administração tudo; RH da empresa (`eh_rh_da_empresa`, empresa_rh ativo) lê/cria/muda os
+  acordos da empresa dele e apaga só rascunho; SIMULAÇÕES NUNCA aparecem para o RH (`pode_ver_roi`). Funções: roi_minhas_empresas,
+  roi_treinamentos_da_empresa, roi_dados_treinamento (presença por encontro, nota/NPS/"vai usar no trabalho" só com 3+ avaliações;
+  mentoria: sessões e nota), roi_pesquisas_resumo (respostas só com 3+, embaralhadas, sem data), roi_pesquisa_abrir e
+  roi_pesquisa_responder (anon; devolvem só o necessário para responder e limpam cada resposta). Dinheiro do acordo (investimento) fica
+  só em roi_acordos, que mentor/aluno/mentorado não leem.
+  CONTAS: `public/assets/roi-regras.js` (puro; testado no Node: o exemplo do quadro dá benefício R$ 192.960, investimento R$ 124.080,
+  ROI 55%, ponto de equilíbrio 7 / 10,4 / 1.551). Ganho de cada número = melhora dos recortes "participantes" (soma ou média) do
+  "antes" ao último momento lançado (até 12 meses), isolada pelo método do acordo: comparação (melhora − melhora do grupo de
+  comparação), tendência (− o que mudaria sozinho), estimativa (× atribuição × certeza; a do Acordo vale sempre, a MÉDIA DAS PESQUISAS
+  só entra quando não há grupo de comparação) ou combinado = o MENOR dos disponíveis; sem nenhum, antes e depois puro com aviso;
+  negativo conta zero. Horas = horas/semana das pesquisas de participantes (quem não respondeu conta zero) × participantes × semanas
+  (limitadas às semanas que já passaram desde o início) × certeza × valor da hora. Investimento = treinamento + participantes × horas
+  × valor da hora + estrutura + outros. ROI mostrado arredondado para baixo. Percepções (1 a 5) = ganho intangível, nunca em reais.
+  TELAS: `telas/roi.js` (lista, novo acordo, todas as pesquisas), `roi-acordo.js` (Acordo em 3 passos com salvamento automático;
+  "número de hoje" grava em roi_medicoes "antes"; calculadora do custo de 1 desligamento; ponto de equilíbrio ao vivo), `roi-painel.js`
+  (abas Resumo com os 5 andares, Resultados e ROI com a memória de cálculo, Evolução e aplicação, Acordo), `roi-numeros.js` (lançar por
+  momento, crescimento e situação contra a meta, modelo em Excel e importação), `roi-pesquisas.js` (link, QR, WhatsApp, fechar),
+  `roi-dados.js` (leitura/gravação; lerNumero aceita "18.000", "12,5", "R$"). Página pública `public/pesquisa.html?t=<token>` (celular,
+  anônima, mesmo visual do avaliar.html). Relatório de 1 página para a diretoria `public/relatorio-roi.html?id=` +
+  `assets/relatorio-roi.js` (conferido: cabe em 1 A4). O painel do RH ganhou o cartão "ROI dos treinamentos" e o botão no alto.
+  TERMO_RH e o e-mail/WhatsApp do convite do RH agora falam do ROI (nenhum RH tinha aceitado o termo em 08/12).
+  O RH VÊ "VAI USAR NO TRABALHO" (agregado, 3+) no andar "Intenção de usar" do ROI: decisão tomada pelo Claude em 08/12 ao montar o
+  ROI (o painel_rh continua sem); a Juliana pode pedir para tirar.
+  SIMULAÇÕES (só administração; gerador fora do git: /home/claude/teste-roi/simulacao.mjs, que também faz o SQL): (a) "Cooperativa em
+  Movimento · piloto do ROI" ligada à turma real da Sicoob Cooprem (17/10 a 05/12/2026), números de exemplo de antes e fim, pesquisas
+  retro de participantes (25) e gestores (9): ROI −10%, 91% recuperado no fim da trilha; (b) "Trilha de Líderes (exemplo completo)"
+  apresentada como "Cooperativa Exemplo" (exibir_como), ciclo até 90 dias com os números do quadro: ROI 55%. Plano: a diretoria da
+  Cooprem topar o piloto com a trilha que já aconteceu (números retroativos de antes + os de hoje).
+  Testes (fora do git): /home/claude/teste-roi (regras.mjs; telas.mjs no Chrome sem janela com web/supabase-falso.js, banco em
+  window.__DB; medir.mjs mede o relatório em modo impressão).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

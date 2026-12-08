@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROI do treinamento · Mentorei</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/simbolo-m.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/relatorio-a4.css">
+<style>
+  /* Relatório de 1 página para a diretoria (ROI dos treinamentos, script 89): o desenho A4 dos outros relatórios, mais compacto. */
+  @page { size: A4; margin: 10mm 12mm 10mm; }
+  .folha { padding: 12mm 13mm; font-size: 9.5pt; line-height: 1.45; }
+  .topo { margin-bottom: 5mm; }
+  .topo .cliente { max-height: 7mm; max-width: 40mm; }
+  h2 { font-size: 18pt; margin-bottom: 1.5mm; }
+  .linha-sub { color: var(--apagado); font-size: 9pt; margin-bottom: 4mm; }
+  .sim { background: #FFF4D6; color: #6B5330; border-radius: 2mm; padding: 1.2mm 3mm; font-weight: 700; font-size: 8pt; margin-bottom: 2.5mm; }
+  .numeros { margin: 3mm 0 4mm; gap: 3mm; }
+  .numero { padding: 3mm 3.5mm; }
+  .numero b { font-size: 15pt; white-space: nowrap; }
+  .numero.escuro { background: var(--petroleo); border-color: var(--petroleo); }
+  .numero.escuro b { color: var(--bege); font-size: 22pt; } .numero.escuro span { color: #C6CFD3; }
+  .recup { display: grid; grid-template-columns: 42mm 1fr 16mm; gap: 3mm; align-items: center; font-size: 8.5pt; margin-bottom: 4mm; }
+  .recup .trilho { height: 3.6mm; background: var(--faixa); border-radius: 2mm; overflow: hidden; border: 1px solid var(--linha); }
+  .recup .trilho i { display: block; height: 100%; background: var(--bege); }
+  .recup b { font: 800 10pt 'Manrope', Arial, sans-serif; color: var(--petroleo); text-align: right; }
+  .andares { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2mm; margin: 2mm 0 4mm; }
+  .andar { border-radius: 2.5mm; background: var(--faixa); border-top: 1.2mm solid var(--bege); padding: 2.4mm 2.6mm; break-inside: avoid; }
+  .andar:last-child { background: var(--petroleo); color: #fff; border-color: var(--bege); }
+  .andar small { font-size: 6.4pt; letter-spacing: .05em; text-transform: uppercase; color: var(--bege-texto); font-weight: 700; }
+  .andar:last-child small { color: var(--bege); }
+  .andar b { display: block; font: 800 13pt 'Manrope', Arial, sans-serif; margin: .6mm 0; color: var(--petroleo); }
+  .andar:last-child b { color: var(--bege); }
+  .andar p { margin: 0; font-size: 6.6pt; line-height: 1.2; color: var(--apagado); }
+  .andar:last-child p { color: #C6CFD3; }
+  h3 { margin: 3mm 0 2mm; font-size: 10.5pt; }
+  .tab { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+  .tab th { text-align: left; font: 700 6.8pt 'Inter', Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--bege-texto); background: var(--bege-claro); padding: 1.6mm 2mm; }
+  .tab td { padding: 1.4mm 2mm; border-bottom: 1px solid var(--linha); vertical-align: top; }
+  .tab td.v { text-align: right; white-space: nowrap; font-weight: 700; color: var(--petroleo); }
+  .tab th:last-child { text-align: right; }
+  .tab tr.total td { font-weight: 800; border-bottom: 0; background: var(--faixa); }
+  .duas { margin-top: 3mm; gap: 3.5mm; }
+  .bloco { padding: 2.6mm 3.2mm; font-size: 7.6pt; line-height: 1.35; }
+  .bloco h4 { font-size: 9.5pt; margin-bottom: 2mm; }
+  .bloco li { margin-bottom: .8mm; }
+  .duas .bloco { break-inside: auto; }
+  .perc { display: grid; grid-template-columns: 1fr 12mm 12mm 12mm; gap: 1mm 2mm; align-items: center; font-size: 8.3pt; }
+  .perc span.c { color: var(--apagado); font-size: 7pt; text-align: right; } .perc b { text-align: right; font-variant-numeric: tabular-nums; }
+  .rodape-a4 { margin-top: 3mm; display: flex; justify-content: space-between; align-items: center; gap: 4mm; font-size: 7.5pt; color: var(--apagado); border-top: 1.5px solid var(--bege); padding-top: 2.5mm; }
+  .rodape-a4 img { height: 5mm; }
+</style>
+</head>
+<body>
+<div class="barra"><a id="voltar" href="/app.html#/roi">← Voltar ao painel</a>
+  <button type="button" id="pdf">Baixar o PDF</button>
+  <span>Na janela que abrir, em <b>Destino</b>, escolha <b>Salvar como PDF</b> e clique em <b>Salvar</b>.</span></div>
+<div id="doc"><p class="aviso">Carregando o relatório…</p></div>
+<script type="module" src="/assets/relatorio-roi.js"></script>
+</body>
+</html>
