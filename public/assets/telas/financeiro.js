@@ -60,6 +60,8 @@ async function carregar() {
   d.cnpjDe = (l) => F.cnpjDaLinha(l, d.plano(l.plano_id));
   d.empresa = (id) => d.empresas.find((e) => e.id === id) || { nome: '—' };
   d.plano = (id) => d.planos.find((p) => p.id === id) || null;
+  // plano sem nota fiscal (permuta etc., script 90): a linha leva o motivo, e F.estado nunca a põe em "Emitir nota"
+  for (const l of d.receber) { const p = d.plano(l.plano_id); l.sem_nota = (p && p.sem_nota) || null; }
   d.modulo = (id) => d.modulos.find((m) => m.id === id) || null;
   d.pessoa = (id) => d.perfis.find((p) => p.id === id) || null;
   d.socias = Array.isArray(d.config.socias) && d.config.socias.length ? d.perfis.filter((p) => d.config.socias.includes(p.id))
@@ -168,7 +170,7 @@ function abaGeral(d, el, recarregar, mesParam) {
   const anoPassado = F.faturadoNoMes(F.somarMeses(mes, -12), ctxMes);
   const estados = d.receber.map((l) => ({ l, e: F.estado(l, hoje) }));
   const aEmitir = estados.filter((x) => x.e === 'a_emitir').map((x) => x.l);
-  const aReceber = estados.filter((x) => x.e === 'atrasado' || x.e === 'a_vencer').map((x) => x.l);
+  const aReceber = estados.filter((x) => x.e === 'atrasado' || x.e === 'a_vencer' || x.e === 'sem_nota').map((x) => x.l);
   const atrasado = estados.filter((x) => x.e === 'atrasado').map((x) => x.l);
   const recebidoMes = F.soma(d.receber.filter((l) => l.situacao === 'recebido' && F.mesDe(l.recebido_em) === mes), (l) => l.valor_recebido ?? l.valor);
   const despMes = d.despesas.filter((x) => F.mesDe(x.data) === mes);
@@ -195,7 +197,7 @@ function abaGeral(d, el, recarregar, mesParam) {
       <div class="cartao numero destaque"><b>${faturado == null ? '—' : dinheiro(faturado)}</b><span>faturado no mês${meta ? ` · ${Math.round((faturado || 0) / meta * 100)}% da meta de ${dinheiro(meta)}` : ''}</span>
         ${anoPassado ? `<span>${F.nomeMes(F.somarMeses(mes, -12), true)}: ${dinheiro(anoPassado)}</span>` : ''}</div>
       <div class="cartao numero"><b>${dinheiro(recebidoMes)}</b><span>recebido no mês</span></div>
-      <div class="cartao numero"><b>${dinheiro(F.soma(aReceber, (l) => l.valor))}</b><span>a receber (nota emitida)${atrasado.length ? ` · <b style="font-size:13px;color:var(--erro)">${dinheiro(F.soma(atrasado, (l) => l.valor))} atrasado</b>` : ''}</span></div>
+      <div class="cartao numero"><b>${dinheiro(F.soma(aReceber, (l) => l.valor))}</b><span>a receber${atrasado.length ? ` · <b style="font-size:13px;color:var(--erro)">${dinheiro(F.soma(atrasado, (l) => l.valor))} atrasado</b>` : ''}</span></div>
       <div class="cartao numero"><b>${dinheiro(despesas)}</b><span>despesas do mês${faturado ? ` · sobra ${dinheiro(faturado - despesas)}` : ''}</span></div>
     </div>
     ${blocoPorCnpj(d, mes, { aEmitir, aReceber, atrasado })}
@@ -507,10 +509,13 @@ function abaReceber(d, el, recarregar) {
     for (const l of lista) { const k = `${l.empresa_id}|${l.nota_numero || l.id}`; if (!g.has(k)) g.set(k, []); g.get(k).push(l); }
     return [...g.values()];
   };
-  const abertas = porNota(d.receber.filter((l) => l.situacao === 'faturado')).sort((a, b) => (a[0].vencimento || '9').localeCompare(b[0].vencimento || '9'));
+  // com nota emitida, e as parcelas de plano sem nota fiscal (permuta etc., script 90) que já chegaram
+  const abertas = porNota(d.receber.filter((l) => l.situacao === 'faturado' || F.estado(l, hoje) === 'sem_nota')).sort((a, b) => (a[0].vencimento || a[0].data || '9').localeCompare(b[0].vencimento || b[0].data || '9'));
+  const semNota = (g) => g[0].situacao === 'aberto' && !!g[0].sem_nota;
   const porCnpjNotas = F.porCnpj(abertas, (g) => d.cnpjDe(g[0]));
   const recentes = porNota(d.receber.filter((l) => l.situacao === 'recebido' && l.recebido_em && l.recebido_em >= F.somarDias(hoje, -60))).sort((a, b) => b[0].recebido_em.localeCompare(a[0].recebido_em));
   const prazo = (g) => {
+    if (semNota(g)) return '<small class="apagado">data da parcela</small>';
     const v = g[0].vencimento; if (!v) return '<span class="selo neutro">Sem vencimento</span>';
     const k = F.diasEntre(hoje, v);
     return k < 0 ? `<span class="selo erro">Atrasado ${-k} dia${k === -1 ? '' : 's'}</span>` : k === 0 ? '<span class="selo alerta">Vence hoje</span>' : `<span class="selo neutro">Vence em ${k} dia${k === 1 ? '' : 's'}</span>`;
@@ -525,15 +530,15 @@ function abaReceber(d, el, recarregar) {
     </div>
     ${abertas.length ? porCnpjNotas.map(([k, gs]) => `${tituloCnpj(d, k, `${gs.length} nota${gs.length > 1 ? 's' : ''} · ${dinheiro(F.soma(gs.flat(), (l) => l.valor))}`)}
       <div class="tabela cartao" style="padding:0;margin-bottom:16px"><table><thead><tr><th>Nota</th><th>Cliente</th><th>O que</th><th>Vencimento</th><th style="text-align:right">Valor</th><th></th></tr></thead><tbody>
-      ${gs.map((g) => `<tr><td><b>${g[0].nota_numero || '—'}</b><br><small>${dataBR(g[0].nota_emitida_em)}</small></td>
+      ${gs.map((g) => `<tr><td>${semNota(g) ? `<span class="selo neutro">Sem nota</span><br><small>${esc(g[0].sem_nota)}</small>` : `<b>${g[0].nota_numero || '—'}</b><br><small>${dataBR(g[0].nota_emitida_em)}</small>`}</td>
         <td>${esc(d.empresa(g[0].empresa_id).nome)}${d.plano(g[0].plano_id) && d.plano(g[0].plano_id).pagador_nome ? `<br><small>paga: ${esc(d.plano(g[0].plano_id).pagador_nome)}</small>` : ''}</td>
         <td>${g.map((l) => esc(l.descricao)).join('<br>')}</td>
-        <td>${dataBR(g[0].vencimento)}<br>${prazo(g)}</td>
+        <td>${dataBR(semNota(g) ? g[0].data : g[0].vencimento)}<br>${prazo(g)}</td>
         <td class="fn-num" style="text-align:right">${dinheiro(total(g))}</td>
-        <td><div class="linha" style="gap:6px;flex-wrap:nowrap">${g[0].nota_arquivo ? `<button class="btn peq" type="button" data-ver-nota="${esc(g[0].nota_arquivo)}" title="Abrir o PDF da nota">📎 Nota</button>` : `<button class="btn peq" type="button" data-anexar="${idsDe(g)}" title="Anexar o PDF da nota">Anexar PDF</button>`}<button class="btn peq escuro" type="button" data-receber="${idsDe(g)}">Recebido</button><button class="btn peq" type="button" data-desfazer-nota="${idsDe(g)}" title="A nota foi cancelada: a linha volta para Emitir nota">Voltar</button></div></td></tr>`).join('')}
+        <td><div class="linha" style="gap:6px;flex-wrap:nowrap">${semNota(g) ? '' : g[0].nota_arquivo ? `<button class="btn peq" type="button" data-ver-nota="${esc(g[0].nota_arquivo)}" title="Abrir o PDF da nota">📎 Nota</button>` : `<button class="btn peq" type="button" data-anexar="${idsDe(g)}" title="Anexar o PDF da nota">Anexar PDF</button>`}<button class="btn peq escuro" type="button" data-receber="${idsDe(g)}">Recebido</button>${semNota(g) ? '' : `<button class="btn peq" type="button" data-desfazer-nota="${idsDe(g)}" title="A nota foi cancelada: a linha volta para Emitir nota">Voltar</button>`}</div></td></tr>`).join('')}
       </tbody></table></div>`).join('') : '<div class="vazio">Nenhuma nota esperando pagamento.</div>'}
     ${recentes.length ? `<details class="cartao mt"><summary><b>Recebidos nos últimos 60 dias</b> · ${dinheiro(F.soma(recentes.flat(), (l) => l.valor_recebido ?? l.valor))}</summary>
-      <div class="tabela mt"><table><tbody>${recentes.map((g) => `<tr><td>${dataBR(g[0].recebido_em)}</td><td>Nota ${g[0].nota_numero || '—'}</td><td>${esc(d.cnpjs[d.cnpjDe(g[0])].apelido)}</td><td>${esc(d.empresa(g[0].empresa_id).nome)}</td>
+      <div class="tabela mt"><table><tbody>${recentes.map((g) => `<tr><td>${dataBR(g[0].recebido_em)}</td><td>${g[0].sem_nota && !g[0].nota_numero ? 'Sem nota' : `Nota ${g[0].nota_numero || '—'}`}</td><td>${esc(d.cnpjs[d.cnpjDe(g[0])].apelido)}</td><td>${esc(d.empresa(g[0].empresa_id).nome)}</td>
         <td class="fn-num" style="text-align:right">${dinheiro(F.soma(g, (l) => l.valor_recebido ?? l.valor))}</td><td style="white-space:nowrap">${g[0].nota_arquivo ? `<button class="btn peq" type="button" data-ver-nota="${esc(g[0].nota_arquivo)}">📎 Nota</button> ` : `<button class="btn peq" type="button" data-anexar="${idsDe(g)}">Anexar PDF</button> `}<button class="btn peq" type="button" data-desfazer-receb="${idsDe(g)}">Desfazer</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
   const pegar = (ids) => ids.split(',').map((id) => d.receber.find((l) => l.id === id));
   el.addEventListener('click', async (ev) => {
@@ -558,7 +563,7 @@ function abaReceber(d, el, recarregar) {
 function janelaRecebido(linhas, recarregar) {
   const total = F.soma(linhas, (l) => l.valor);
   const j = janela('Pagamento recebido', `<form class="grade" style="gap:12px" novalidate>
-    <p class="apagado">Nota ${linhas[0].nota_numero || '—'} · ${dinheiro(total)}</p>
+    <p class="apagado">${linhas[0].sem_nota && !linhas[0].nota_numero ? `Sem nota fiscal (${esc(linhas[0].sem_nota)})` : `Nota ${linhas[0].nota_numero || '—'}`} · ${dinheiro(total)}</p>
     <div class="grade g2" style="gap:10px">
       <div class="campo"><label for="r-dia">Recebido em</label><input type="date" id="r-dia" value="${hojeISO()}"></div>
       <div class="campo"><label for="r-valor">Valor que entrou (R$)</label><input type="number" id="r-valor" min="0" step="0.01" value="${v2(total)}"><small>Se veio com desconto de imposto retido, coloque o que caiu na conta.</small></div>
@@ -602,7 +607,7 @@ function abaPlanos(ctx, d, el, recarregar) {
     <div class="linha" style="margin-bottom:10px"><input type="search" id="busca" placeholder="Procurar cliente ou turma…" style="width:auto;min-width:240px" aria-label="Procurar cliente ou turma"><span style="flex:1"></span><button class="btn peq" type="button" id="avulso">+ Plano avulso (palestra, diagnóstico…)</button></div>
     ${planos.length ? `<div class="tabela cartao" style="padding:0"><table><thead><tr><th>Cliente</th><th>Turma ou mentoria</th><th>CNPJ da nota</th><th style="text-align:right">Total</th><th style="text-align:right">Recebido</th><th style="text-align:right">Nota emitida</th><th style="text-align:right">Falta faturar</th><th></th></tr></thead>
       <tbody>${planos.map((p) => { const r = resumo(p); const novos = modulosSemLinha(d, p).length; return `<tr data-linha="${esc(norm(`${d.empresa(p.empresa_id).nome} ${p.titulo}`))}">
-        <td><b>${esc(d.empresa(p.empresa_id).nome)}</b></td><td>${esc(p.titulo)}<br><small class="apagado">${nomeDe(p)} · ${p.modo === 'modulo' ? 'por módulo' : 'por parcela'} · ${r.n} linha${r.n === 1 ? '' : 's'}</small>${novos ? `<br><span class="selo alerta">${novos} módulo${novos > 1 ? 's' : ''} sem linha</span>` : ''}</td>
+        <td><b>${esc(d.empresa(p.empresa_id).nome)}</b></td><td>${esc(p.titulo)}<br><small class="apagado">${nomeDe(p)} · ${p.modo === 'modulo' ? 'por módulo' : 'por parcela'} · ${r.n} linha${r.n === 1 ? '' : 's'}</small>${p.sem_nota ? `<br><span class="selo neutro" title="As linhas não vão para Emitir nota">sem nota fiscal · ${esc(p.sem_nota)}</span>` : ''}${novos ? `<br><span class="selo alerta">${novos} módulo${novos > 1 ? 's' : ''} sem linha</span>` : ''}</td>
         <td>${esc(d.cnpjs[p.emissor || 'principal'].apelido || d.cnpjs[p.emissor || 'principal'].nome)}</td>
         <td class="fn-num" style="text-align:right">${dinheiro(r.total)}</td><td class="fn-num" style="text-align:right">${dinheiro(r.recebido)}</td><td class="fn-num" style="text-align:right">${dinheiro(r.nota)}</td><td class="fn-num" style="text-align:right">${dinheiro(r.aberto)}</td>
         <td><button class="btn peq" type="button" data-abrir="${p.id}">Abrir</button></td></tr>`; }).join('')}</tbody></table></div>`
@@ -716,6 +721,9 @@ async function editorPlano(ctx, d, { plano = null, tipo = null, id = null }, rec
         <div class="campo"><label for="p-emissor">CNPJ que emite a nota</label><select id="p-emissor">${F.CHAVES_CNPJ.map((k) => `<option value="${k}"${(p.emissor || 'principal') === k ? ' selected' : ''}>${esc(F.rotuloCnpj(d.cnpjs[k]))}</option>`).join('')}</select></div>
         <div class="campo"><label for="p-prazo">Vence quantos dias depois da nota</label><input type="number" id="p-prazo" min="0" max="180" value="${p.prazo_dias ?? 30}"></div>
       </div>
+      <div class="campo"><label class="check"><input type="checkbox" id="p-semnota"${p.sem_nota ? ' checked' : ''}><span>Não sai nota fiscal (permuta, por exemplo)</span></label>
+        <div id="p-semnota-caixa"${p.sem_nota ? '' : ' hidden'}><input type="text" id="p-semnota-motivo" maxlength="200" placeholder="Por quê? Ex.: Permuta" value="${esc(p.sem_nota || '')}" aria-label="Por que não sai nota fiscal">
+        <small>As linhas continuam aqui (valor, recebimento e margem), mas nenhuma vai para "Emitir nota". Quando a data chega, ficam em A receber esperando o pagamento.</small></div></div>
       <div class="grade g2" style="gap:10px">
         <div class="campo"><label for="p-pnome">Quem paga, se não for o cliente</label><input type="text" id="p-pnome" placeholder="Ex.: Sescoop/PR" value="${esc(p.pagador_nome || '')}"></div>
         <div class="campo"><label for="p-pcnpj">CNPJ de quem paga</label><input type="text" id="p-pcnpj" value="${esc(p.pagador_cnpj || '')}"></div>
@@ -730,6 +738,7 @@ async function editorPlano(ctx, d, { plano = null, tipo = null, id = null }, rec
   const mostrarModo = () => f.querySelectorAll('[data-so]').forEach((c) => { c.hidden = c.dataset.so !== $('#p-modo').value; });
   mostrarModo();
   $('#p-modo').addEventListener('change', mostrarModo);
+  $('#p-semnota').addEventListener('change', () => { $('#p-semnota-caixa').hidden = !$('#p-semnota').checked; if ($('#p-semnota').checked && !$('#p-semnota-motivo').value.trim()) $('#p-semnota-motivo').value = 'Permuta'; });
 
   const textoSoma = () => {
     const totalLinhas = F.soma(linhas.filter((l) => l.situacao !== 'cancelado'), (l) => l.valor);
@@ -813,6 +822,9 @@ async function editorPlano(ctx, d, { plano = null, tipo = null, id = null }, rec
       descricao_nota: $('#p-desc').value.trim() || null, observacoes: $('#p-obs').value.trim() || null, atualizado_em: new Date().toISOString(),
     };
     if (plano && 'conferir' in plano) corpo.conferir = null;
+    // sem nota fiscal (script 90): só manda a coluna quando ela existe ou quando foi marcada (antes do script, salvar continua igual)
+    const semNota = $('#p-semnota').checked ? ($('#p-semnota-motivo').value.trim() || 'Sem nota fiscal').slice(0, 200) : null;
+    if (semNota || (plano && 'sem_nota' in plano)) corpo.sem_nota = semNota;
     try {
       let planoId = plano && plano.id;
       if (planoId) { const { error } = await sb.from('fin_planos').update(corpo).eq('id', planoId); if (error) throw error; }
@@ -825,7 +837,7 @@ async function editorPlano(ctx, d, { plano = null, tipo = null, id = null }, rec
         else { const { error } = await sb.from('fin_receber').insert(reg); if (error) throw error; }
       }
       j.fechar(); avisar('Plano de faturamento salvo.'); recarregar();
-    } catch (e) { avisar(explicarErro(e), true); }
+    } catch (e) { avisar(/sem_nota/.test(String(e && e.message)) ? 'Para marcar "Não sai nota fiscal" falta rodar o script 90 no banco.' : explicarErro(e), true); }
   });
 }
 

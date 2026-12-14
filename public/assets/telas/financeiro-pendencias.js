@@ -74,7 +74,8 @@ export async function pendencias(d, ajuda) {
 
   // 4) notas emitidas sem o número (dos meses do Financeiro e dos 3 anteriores)
   const desde = `${F.somarMeses(d.config.inicio || '2026-11', -3)}-01`;
-  const semNumero = d.receber.filter((l) => ['faturado', 'recebido'].includes(l.situacao) && !l.nota_numero && (l.data || '') >= desde);
+  // (plano sem nota fiscal, script 90: não tem número para pôr)
+  const semNumero = d.receber.filter((l) => ['faturado', 'recebido'].includes(l.situacao) && !l.nota_numero && !l.sem_nota && (l.data || '') >= desde);
   add({ k: 'numero', icone: '#️⃣', n: semNumero.length, titulo: `${plural(semNumero.length, 'nota emitida sem o número', 'notas emitidas sem o número')}`,
     texto: 'A nota saiu, mas o número dela não está na plataforma.',
     feliz: 'Com o número, eu ligo sozinha cada depósito do extrato à nota certa e o arquivo da contabilidade fica certinho. 🔗',

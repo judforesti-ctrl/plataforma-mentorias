@@ -93,18 +93,22 @@ export const situacaoInicial = (data, hoje) => (data && mesDe(data) < mesDe(hoje
 
 // ---------- situação de cada linha a receber ----------
 // a_emitir: aconteceu e falta a nota · proximo: acontece nos próximos 7 dias · futuro · sem_data
-// atrasado: nota emitida e venceu · a_vencer · recebido · cancelado
+// atrasado: nota emitida e venceu · a_vencer · recebido · cancelado · sem_nota: plano sem nota fiscal, data chegou, falta receber
 export function estado(linha, hoje) {
   if (linha.situacao === 'cancelado') return 'cancelado';
   if (linha.situacao === 'recebido') return 'recebido';
   if (linha.situacao === 'faturado') return linha.vencimento && linha.vencimento < hoje ? 'atrasado' : 'a_vencer';
   if (!linha.data) return 'sem_data';
+  // plano sem nota fiscal (permuta etc., script 90; a tela copia fin_planos.sem_nota para a linha ao carregar): nunca pede nota;
+  // chegada a data, espera o recebimento
+  if (linha.sem_nota) return linha.data <= hoje ? 'sem_nota' : 'futuro';
   if (linha.data <= hoje) return 'a_emitir';
   return diasEntre(hoje, linha.data) <= 7 ? 'proximo' : 'futuro';
 }
 export const ROTULO_ESTADO = {
   a_emitir: ['Emitir nota', 'alerta'], proximo: ['Esta semana', 'neutro'], futuro: ['Previsto', 'neutro'], sem_data: ['Sem data', 'neutro'],
   atrasado: ['Atrasado', 'ruim'], a_vencer: ['Aguardando', 'neutro'], recebido: ['Recebido', 'ok'], cancelado: ['Cancelado', 'neutro'],
+  sem_nota: ['Sem nota · aguardando', 'neutro'],
 };
 export const vencimentoPadrao = (emissao, prazo = 30) => somarDias(emissao, Number(prazo) || 0);
 
