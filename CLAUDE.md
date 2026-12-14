@@ -1749,10 +1749,11 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   'sem_nota' aparece com o selo "Sem nota" e o motivo, a data da parcela e só o botão "Recebido" (sem Anexar PDF nem Voltar); conta no
   "a receber" da Visão geral (o rótulo perdeu o "(nota emitida)"). Plano: caixinha "Não sai nota fiscal (permuta, por exemplo)" +
   motivo em "Nota fiscal e pagamento" (a coluna só vai no salvar se existir ou se marcada); lista de planos com o selo "sem nota
-  fiscal · <motivo>". DADOS (14/12): plano "Mentoria individual Marcia" (Mais Delivery, d3c2b697…) com sem_nota 'Permuta'; os números
-  de nota 1, 2 e 3 que estavam nas parcelas 1/8, 2/8 e 4/8 (recebidas; postos em 07/12 só para sair de "nota emitida sem o número")
-  foram APAGADOS. Atenção: o PIX de R$ 1.575 da VILLA SUSHI EMPREENDIMENTOS de 25/11 está conciliado com a parcela 4/8 (jan/2027),
-  enquanto a 3/8 (dez) segue em aberto. Teste da regra (fora do git): /home/claude/teste-semnota/regras.mjs.
+  fiscal · <motivo>". DADOS (14/12): plano "Mentoria individual Marcia" (Mais Delivery, d3c2b697…) com sem_nota 'Permuta'. Os
+  números 1, 2 e 3 das parcelas 1/8, 2/8 e 4/8 (recebidas; postos pela Cintia em 07/12) FICAM: decisão da Juliana ("não quero apagar
+  os números da Marcia, só deixar de constar a pendência da nota fiscal; o restante precisa ficar como está para o nosso controle").
+  Não mexer nessas linhas. Atenção: o PIX de R$ 1.575 da VILLA SUSHI EMPREENDIMENTOS de 25/11 está conciliado com a parcela 4/8
+  (jan/2027), enquanto a 3/8 (dez) segue em aberto (avisado a ela; nada mudado). Teste da regra (fora do git): /home/claude/teste-semnota/regras.mjs.
 
 ## Pendências conhecidas
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67
