@@ -413,6 +413,71 @@ a.jparte:hover { border-color: var(--bege); }
   .jnav .btn.grande { flex: 1; text-align: center; }
   .jnav-meio { order: 3; width: 100%; justify-content: center; }
 }
+/* Posicionamento 2027 (posicionamento.js): o que já definimos, canvas do negócio e a versão de cada sócia */
+.heroi a.seg { color: inherit; }
+.heroi a.seg:hover { border-color: var(--bege); }
+.pdef { display: grid; gap: 8px; align-content: start; }
+.pponto { border-left: 4px solid var(--mid); display: grid; gap: 6px; }
+.bmc { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-areas: "parc parc ativ ativ prop prop rela rela segm segm" "parc parc recu recu prop prop cana cana segm segm" "cust cust cust cust cust rece rece rece rece rece"; gap: 10px; }
+.bmc-bloco { background: var(--card); border: 1px solid var(--linha); border-radius: 12px; padding: 12px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.bmc-cab { display: grid; gap: 2px; }
+.bmc-cab h3 { font-size: 14.5px; font-weight: 800; color: var(--petroleo); }
+.bmc-cab small { font-size: 12px; color: var(--suave); line-height: 1.35; }
+.bmc-itens { display: grid; gap: 6px; align-content: start; }
+.bmc-bloco[style*="cust"] .bmc-itens, .bmc-bloco[style*="rece"] .bmc-itens { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
+.bmc .coms { font-size: 13px; }
+.pi { border-radius: 8px; font-size: 13px; line-height: 1.35; display: grid; align-content: start; }
+.pi.thoje { background: #FFF1B8; }
+.pi.t2027 { background: #D9E8F5; }
+.pi.tconferir { background: transparent; border: 1.5px dashed #8E989A; }
+.pi-abrir { display: grid; gap: 3px; text-align: left; background: none; border: 0; padding: 8px 10px; color: var(--tinta); font: inherit; width: 100%; border-radius: 8px; }
+button.pi-abrir:hover { box-shadow: inset 0 0 0 2px rgba(14, 59, 68, .28); }
+.pi-abrir small { font-size: 11px; color: var(--suave); }
+.pi-selo { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #24527A; }
+.pi.tconferir .pi-selo { color: var(--suave); }
+.pi-conf { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 8px; }
+.pi-mais { border: 1.5px dashed var(--linha); background: none; border-radius: 8px; padding: 7px; font-size: 13px; font-weight: 600; color: var(--petroleo); }
+.pi-mais:hover { border-color: var(--bege); background: var(--papel); }
+.pi-form { display: grid; gap: 6px; background: var(--papel); border: 1px solid var(--linha); border-radius: 8px; padding: 8px; grid-column: 1 / -1; }
+.pi-form textarea { min-height: 0; font-size: 13.5px; }
+.pi-tipos { display: flex; flex-wrap: wrap; gap: 4px; }
+.pi-tipo { border: 1px solid var(--linha); background: #fff; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 600; color: var(--tinta); }
+.pi-tipo.on { font-weight: 800; }
+.pi-tipo.on.thoje { background: #FFF1B8; border-color: #C9A93A; }
+.pi-tipo.on.t2027 { background: #D9E8F5; border-color: #5B8DB8; }
+.pi-tipo.on.tconferir { border: 1.5px dashed #555; }
+.pi-grupo { display: grid; gap: 6px; border-top: 1px dashed var(--linha); padding-top: 8px; }
+.pi-grupo-cab { justify-self: start; background: none; border: 0; padding: 2px 0; font-size: 13px; font-weight: 700; color: var(--petroleo); text-align: left; }
+.pi-grupo-cab:hover { text-decoration: underline; }
+.btn.claro.p-tirar { color: var(--alerta); border-color: var(--alerta); margin-left: auto; }
+.filtro .pi-pt { width: 10px; height: 10px; border-radius: 3px; }
+.pi-pt.thoje { background: #F2D35B; }
+.pi-pt.t2027 { background: #5B8DB8; }
+.pi-pt.tconferir { background: transparent; border: 1.5px dashed #555; }
+.filtro.on .pi-pt.tconferir { border-color: #fff; }
+.pcampo { display: grid; gap: 10px; scroll-margin-top: 20px; }
+.pcampo .secao-cab { margin-bottom: 0; }
+.pcampo .pergunta { color: var(--suave); font-size: 14.5px; }
+.pminha { display: grid; gap: 6px; background: #FFFCF5; border: 1px solid #EADFC6; border-radius: 10px; padding: 12px; }
+.pnums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pvers { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.pver { border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; font-size: 14px; }
+.pver-cab { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.pver-cab small { font-size: 12px; color: var(--suave); }
+.pver .btn { justify-self: start; }
+.pfinal { border: 2px solid var(--bege); background: #FFFCF5; border-radius: 10px; padding: 12px; display: grid; gap: 6px; }
+.pfinal.ok { border-color: var(--ok); background: #F3F9F5; }
+ol.pnum { margin: 0; padding-left: 20px; }
+.pok { color: var(--ok); font-weight: 700; font-size: 12.5px; white-space: nowrap; }
+.pquadro th, .pquadro td { text-align: center; }
+.pquadro th:first-child, .pquadro td:first-child { text-align: left; }
+@media (max-width: 1100px) {
+  .bmc { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "prop segm" "rela cana" "ativ recu" "parc parc" "rece rece" "cust cust"; }
+}
+@media (max-width: 700px) {
+  .bmc { grid-template-columns: minmax(0, 1fr); grid-template-areas: "prop" "segm" "rela" "cana" "rece" "ativ" "recu" "parc" "cust"; }
+  .pnums { grid-template-columns: 1fr; }
+}
 @media print {
   .nav, .topo-movel, .jsem-print, .toast, .jfaixa { display: none !important; }
   .app { display: block; background: none; }

@@ -4,6 +4,7 @@
    DEC, CONC...) vem do banco (conteudo/base) e conexao.js o põe no escopo global antes de importar este arquivo.
    Valores em reais só nas coleções fin e finpremissas, que só a administração lê. */
 import { criarJornada } from "./jornada.js";
+import { criarPosicionamento } from "./posicionamento.js";
 
 (function () {
   "use strict";
@@ -31,6 +32,7 @@ import { criarJornada } from "./jornada.js";
   };
 
   let J = null; // jornada (jornada.js), criada logo abaixo das funções
+  let Po = null; // posicionamento 2027 (posicionamento.js): o que já definimos, canvas e a versão de cada sócia
 
   /* ---------- utilidades ---------- */
   function dataBR(iso) {
@@ -116,6 +118,7 @@ import { criarJornada } from "./jornada.js";
   }
   function comsDe(alvo) { return S.comentarios.filter((c) => c.alvo === alvo).sort((a, b) => String(a.em).localeCompare(String(b.em))); }
   function rotuloAlvo(alvo) {
+    if (alvo.startsWith("p-")) return Po.rotulo(alvo);
     if (alvo.startsWith("d-")) { const d = D[alvo.slice(2)]; return d ? `${d.id}: ${d.titulo}` : alvo; }
     if (alvo.startsWith("a-")) { const a = AREAS.find((x) => x.id === alvo.slice(2)); return a ? a.nome : alvo; }
     if (alvo.startsWith("o-")) { const o = OUTROS.find((x) => x.id === alvo.slice(2)); return o ? `O que mais pensar: ${o.titulo}` : alvo; }
@@ -124,6 +127,7 @@ import { criarJornada } from "./jornada.js";
     return alvo;
   }
   function hrefAlvo(alvo) {
+    if (alvo.startsWith("p-")) return Po.href(alvo);
     if (alvo.startsWith("d-")) return `#d-${alvo.slice(2)}`;
     if (alvo.startsWith("a-") && AREAS.some((x) => x.id === alvo.slice(2))) return `#${alvo.slice(2)}`;
     if (alvo.startsWith("o-")) return "#outros";
@@ -180,6 +184,7 @@ import { criarJornada } from "./jornada.js";
       <div class="marca"><span>Mentorei</span><b>Planejamento 2027</b></div>
       ${quem}
       ${J.nav(r)}
+      ${Po.nav(r)}
       <div class="grupo"><div class="grupo-tit">O plano</div>
         <a href="#inicio"${on(r.tipo === "inicio")}>Início</a>
         ${S.canEdit ? `<a href="#participantes"${on(r.tipo === "participantes")}>Quem participa</a>` : ""}
@@ -417,10 +422,11 @@ import { criarJornada } from "./jornada.js";
     S.comentarios.forEach((c) => ev.push({ em: c.em, quem: c.autor, txt: `comentou em ${rotuloAlvo(c.alvo)}`, href: hrefAlvo(c.alvo) }));
     Object.entries(S.acoes).forEach(([id, a]) => { if (a.em) ev.push({ em: a.em, quem: a.por, txt: `atualizou a ação ${a.titulo || ""}`.trim(), href: `#v-${a.v || id.split("-")[0]}-acoes` }); });
     Object.entries(S.metas).forEach(([id, m]) => { if (m.em) ev.push({ em: m.em, quem: m.por, txt: "atualizou uma meta", href: `#v-${id.split("-")[0]}-metas` }); });
+    Po.movimentos().forEach((x) => ev.push(x));
     ev.sort((a, b) => String(b.em).localeCompare(String(a.em)));
     const movHtml = ev.length ? `<div class="mov">${ev.slice(0, 8).map((x) => `<div><small>${dataBR(x.em)}</small><span><b>${esc(nome(x.quem))}</b> <a href="${esc(x.href)}">${esc(x.txt)}</a></span></div>`).join("")}</div>`
       : `<p class="sem">${S.db ? "Ainda não há movimentos. As decisões e comentários aparecem aqui." : "Os movimentos aparecem quando os dados carregam."}</p>`;
-    return `${J.faixaInicio()}<div class="heroi">
+    return `${J.faixaInicio()}${Po.faixaInicio()}<div class="heroi">
         <span class="olho">Mentorei, planejamento estratégico</span>
         <h1>2027: dois segmentos, seis vertentes, sete etapas</h1>
         <p>Aqui a gente percorre cada vertente da Mentorei, olha o mercado e os concorrentes, toma as decisões e transforma tudo em metas e plano de ação. O que for decidido fica salvo para todas.</p>
@@ -977,6 +983,8 @@ import { criarJornada } from "./jornada.js";
     const h = decodeURIComponent((location.hash || "").replace(/^#/, ""));
     const rj = J.rota(h);
     if (rj) return rj;
+    const rp = Po.rota(h);
+    if (rp) return rp;
     let m;
     if ((m = h.match(/^v-([a-z]+)(?:-([a-z]+))?$/)) && V[m[1]]) return { tipo: "vertente", id: m[1], secao: m[2] && E[m[2]] ? m[2] : null };
     if ((m = h.match(/^e-([a-z]+)$/)) && E[m[1]]) return { tipo: "etapa", id: m[1] };
@@ -998,6 +1006,7 @@ import { criarJornada } from "./jornada.js";
     else if (r.tipo === "area") html = pagArea(r.id);
     else if (r.tipo === "participantes") html = pagParticipantes();
     else if (r.tipo === "jornada" || r.tipo === "meu-relatorio" || r.tipo === "relatorio-geral") html = J.pagina(r);
+    else if (r.tipo === "posicionamento" || r.tipo === "canvas" || r.tipo === "identidade") html = Po.pagina(r);
     else html = pagInicio();
     $("#view").innerHTML = html;
     renderNav();
@@ -1021,7 +1030,7 @@ import { criarJornada } from "./jornada.js";
     const r = S.rota;
     if (r.tipo === "vertente" && r.secao) S.rolarPara = `s-${r.secao}`;
     if (r.tipo === "decisoes" && r.foco) { S.abertas.add(r.foco); S.filtroDec = { v: "todas", st: "todas" }; S.rolarPara = `dec-${r.foco}`; }
-    const rolaJornada = J.aoNavegar(r);
+    const rolaJornada = J.aoNavegar(r) || Po.aoNavegar(r);
     $("#menu").classList.remove("aberta");
     $("#abrirMenu").setAttribute("aria-expanded", "false");
     if (!S.rolarPara && !rolaJornada && !(r.tipo === "vertente" && r.secao) && !(r.tipo === "decisoes" && r.foco)) window.scrollTo(0, 0);
@@ -1033,6 +1042,7 @@ import { criarJornada } from "./jornada.js";
     const b = ev.target.closest("[data-acao]");
     if (!b || !$("#view").contains(b)) return;
     if (await J.clique(b, ev)) return;
+    if (await Po.clique(b, ev)) return;
     const a = b.dataset.acao, id = b.dataset.id;
     if (a === "salvar-premissa") { await salvarPremissas(b.dataset.grupos.split(" ")); return; }
     if (a === "restaurar-premissa") {
@@ -1112,6 +1122,7 @@ import { criarJornada } from "./jornada.js";
   document.addEventListener("input", (ev) => {
     const t = ev.target;
     if (J.digitou(t)) return;
+    if (Po.digitou(t)) return;
     if (t.dataset.calc || t.dataset.calcfin || t.dataset.turma) {
       if (t.dataset.turma) {
         const i = Number(t.dataset.turma), n = lerNum(t.value);
@@ -1185,6 +1196,7 @@ import { criarJornada } from "./jornada.js";
     const ids = new Set();
     S.comentarios.forEach((c) => ids.add(c.autor));
     [S.decisoes, S.acoes, S.metas, S.casas].forEach((col) => Object.values(col).forEach((d) => ids.add(d.por)));
+    Po.movimentos().forEach((m) => ids.add(m.quem));
     const faltam = [...ids].filter((i) => i && i !== S.meId && !S.nomesPedidos.has(i));
     if (!faltam.length) return;
     faltam.forEach((i) => S.nomesPedidos.add(i));
@@ -1221,7 +1233,7 @@ import { criarJornada } from "./jornada.js";
       try { S.meId = await user.id(); } catch (e) { S.meId = null; }
       try { const me = await user.me(); S.meNome = (me && me.name) || ""; } catch (e) { S.meNome = ""; }
     }
-    if (!db) { S.conexao = "offline"; S.canEdit = false; S.podeComentar = false; J.iniciar(); render(); return; }
+    if (!db) { S.conexao = "offline"; S.canEdit = false; S.podeComentar = false; J.iniciar(); Po.iniciar(); render(); return; }
     S.db = db;
     if (S.canEdit) S.podeComentar = true;
     S.conexao = "conectando";
@@ -1234,10 +1246,12 @@ import { criarJornada } from "./jornada.js";
     if (S.canEdit) assinar("fin", (l) => { S.fin = porId(l); });
     if (S.canEdit) assinar("finpremissas", (l) => { S.finp = porId(l); aplicarPremissas(); });
     J.iniciar();
+    Po.iniciar();
     render();
   }
 
   J = criarJornada({ S, esc, toast, agendarRender, dataBR, decInfo, D, V, chipV });
+  Po = criarPosicionamento({ S, esc, toast, agendarRender, dataBR, gravar, blocoComentarios });
   S.rota = lerRota();
   navegar();
   iniciar();

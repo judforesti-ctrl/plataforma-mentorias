@@ -1281,6 +1281,27 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Teste local: /home/claude/teste-plan (t2.py e t4.py testam a jornada; `&semente=1` põe
   jornadas de Cintia, Viviane e Cláudio no banco falso). Teste local: /home/claude/teste-plan
   (cópia de public/ com import map para `teste/base-falso.js`, `?quem=admin|colab|leitora|nada|semlogin`), fora do git.
+  POSICIONAMENTO 2027 (15/12/2026, pedido da Juliana: "adicione tudo que estamos definindo sobre o posicionamento da Mentorei
+  para 2027 no planejamento; coloque o canvas lá dentro para as sócias adicionarem o que quiserem e completarem com as suas
+  versões de missão, visão, valores, proposta de valor etc.; cada uma traz a sua sugestão"). Sem script novo (só coleções novas em
+  `planejamento_docs`, mesma RLS do 72). `assets/planejamento/posicionamento.js` (criarPosicionamento, ligado no app.js como a
+  jornada: menu "Posicionamento 2027", rotas, faixa no Início, movimentos, rótulo dos comentários "p-…"). Três páginas:
+  `#posicionamento` = O que já definimos: lê `posicionamento/base` {atualizado, intro, definido [{id, titulo, itens}], aberto [],
+  pontos [{id, titulo, texto}], perguntas [{id, texto, resposta?, pista?}], partida {campo: texto}}, mantido pelo CLAUDE pelo
+  conector (update do jsonb inteiro, como o conteúdo do plano); `**negrito**` vira negrito. `#canvas` = Business Model Canvas
+  com os 9 blocos no desenho clássico; cada post-it é um documento da coleção `canvas` {bloco, texto, tipo hoje|2027|conferir,
+  ordem, autor, autorNome, em} (os 89 do canvas de 15/12, copiados do quadro https://claude.ai/artifact/9ecZyQHTqiWCUqjcEz3xon,
+  têm id "s…" e autor vazio; os das sócias têm id "k…" e o nome delas). Editora inclui (+ Adicionar, escolhe o tipo), clica para
+  mudar ou tirar (com Desfazer); "para conferir" (custos que costumam ficar de fora) ficam num grupo que abre e fecha no bloco de
+  custos, com "Existe" (vira hoje) e "Não temos" (sai). Filtros por tipo; comentários por bloco. `#identidade[/<campo>]` = Missão,
+  visão e valores: campos proposta, missao, visao, valores, negocio, numeros (3 números); cada pessoa escreve a própria versão
+  (coleção `identidade`, id = login {nome, campos, atualizadaEm}; salva sozinha como a jornada), vê as das outras com nome e data,
+  quadro "Quem já escreveu" (as sócias = admin + tambem_mentor, lidas de perfis) e a "Versão que vamos usar" (`identidade/final`
+  {campos, em, nomes por campo}; "Usar esta como a versão final" ou escrever à mão). Colaboradora e leitora só leem e comentam
+  (as versões das sócias ficam visíveis para quem tiver acesso ao planejamento). Dinamiquei = o antigo Mentorei Ao Vivo (frase
+  dela para o cliente: "Envolva as pessoas e descubra o que elas pensam e compreenderam."). Teste local (fora do git):
+  /home/claude/teste-posic (web/ com assets/base.js de mentira e teste/semente.json; `?quem=ju|vivi|clau|cintia|colab`,
+  `&zerar=1`, `&versoes=1`; tela.py, teste2.py, t4.py); gerador da semente em /home/claude/posic/semente.py.
 
 - CONTATOS DO SITE (2026-11-11, script 70 rodado pelo conector no mesmo dia; pedido da Juliana): o formulário "20 minutos. Seu desafio
   no centro." do site institucional (repo judforesti-ctrl/site-mentorei, hoje em mentoreitreinamentos.netlify.app, depois mentorei.com.br)
