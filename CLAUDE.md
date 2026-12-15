@@ -1286,7 +1286,7 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   versões de missão, visão, valores, proposta de valor etc.; cada uma traz a sua sugestão"). Sem script novo (só coleções novas em
   `planejamento_docs`, mesma RLS do 72). `assets/planejamento/posicionamento.js` (criarPosicionamento, ligado no app.js como a
   jornada: menu "Posicionamento 2027", rotas, faixa no Início, movimentos, rótulo dos comentários "p-…"). Três páginas:
-  `#posicionamento` = O que já definimos: lê `posicionamento/base` {atualizado, intro, definido [{id, titulo, itens}], aberto [],
+  `#posicionamento` = "Comece por aqui": lê `posicionamento/base` {atualizado, intro, definido [{id, titulo, itens}], aberto [],
   pontos [{id, titulo, texto}], perguntas [{id, texto, resposta?, pista?}], partida {campo: texto}}, mantido pelo CLAUDE pelo
   conector (update do jsonb inteiro, como o conteúdo do plano); `**negrito**` vira negrito. `#canvas` = Business Model Canvas
   com os 9 blocos no desenho clássico; cada post-it é um documento da coleção `canvas` {bloco, texto, tipo hoje|2027|conferir,
@@ -1294,7 +1294,7 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   têm id "s…" e autor vazio; os das sócias têm id "k…" e o nome delas). Editora inclui (+ Adicionar, escolhe o tipo), clica para
   mudar ou tirar (com Desfazer); "para conferir" (custos que costumam ficar de fora) ficam num grupo que abre e fecha no bloco de
   custos, com "Existe" (vira hoje) e "Não temos" (sai). Filtros por tipo; comentários por bloco. `#identidade[/<campo>]` = Missão,
-  visão e valores: campos proposta, missao, visao, valores, negocio, numeros (3 números); cada pessoa escreve a própria versão
+  visão e valores: campos proposta, slogan, missao, visao, valores, negocio, apostas, numeros (3 números); cada pessoa escreve a própria versão
   (coleção `identidade`, id = login {nome, campos, atualizadaEm}; salva sozinha como a jornada), vê as das outras com nome e data,
   quadro "Quem já escreveu" (as sócias = admin + tambem_mentor, lidas de perfis) e a "Versão que vamos usar" (`identidade/final`
   {campos, em, nomes por campo}; "Usar esta como a versão final" ou escrever à mão). Colaboradora e leitora só leem e comentam
@@ -1302,6 +1302,12 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   dela para o cliente: "Envolva as pessoas e descubra o que elas pensam e compreenderam."). Teste local (fora do git):
   /home/claude/teste-posic (web/ com assets/base.js de mentira e teste/semente.json; `?quem=ju|vivi|clau|cintia|colab`,
   `&zerar=1`, `&versoes=1`; tela.py, teste2.py, t4.py); gerador da semente em /home/claude/posic/semente.py.
+  NADA É DECISÃO (15/12, mesmo dia, reclamação dela: "você inseriu o slogan novo e a vertente nova como se tivesse sido decidido;
+  essa é a parte que eu vou inserir como a minha opinião"): a página comum ("Comece por aqui", título "A visão de cada sócia") só
+  tem o que a consultoria pediu, como vamos fazer, pontos de atenção neutros e perguntas de dados; tudo o que a Juliana pensou com o
+  Claude (aceleradora de gerentes, slogan "O tempo ensina. A gente antecipa.", ser a mais inovadora, collabs, chancela, convidado
+  do mês, Dinamiquei como vitrine, nichos) está NA VERSÃO DELA (`identidade/<uid dela>`) e nos post-its "Ideia para 2027" com
+  `autor` = ela. Ao pôr no planejamento o que uma sócia pensou, sempre na versão dela ou com o nome dela, nunca como "definido".
 
 - CONTATOS DO SITE (2026-11-11, script 70 rodado pelo conector no mesmo dia; pedido da Juliana): o formulário "20 minutos. Seu desafio
   no centro." do site institucional (repo judforesti-ctrl/site-mentorei, hoje em mentoreitreinamentos.netlify.app, depois mentorei.com.br)

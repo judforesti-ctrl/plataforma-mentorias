@@ -2,10 +2,11 @@
    Mentorei para 2027 no planejamento estratégico; coloque o canvas lá dentro para as sócias adicionarem o que quiserem e
    completarem com as suas versões de missão, visão, valores, proposta de valor etc. Cada uma traz a sua sugestão."
    Três páginas, todas em planejamento_docs (RLS do script 72: editora escreve, colaboradora e leitora só leem e comentam):
-   - #posicionamento: o que já foi definido (documento posicionamento/base, mantido pelo Claude pelo conector: definido,
-     aberto, pontos, perguntas, partida). Comentários em cada bloco (alvo "p-...").
+   - #posicionamento: "Comece por aqui" (documento posicionamento/base, mantido pelo Claude pelo conector: definido = o que a
+     consultoria pediu e como vamos fazer, aberto, pontos, perguntas, partida). Comentários em cada bloco (alvo "p-...").
+     NADA ali é decisão (pedido dela, 15/12): o que cada sócia pensa fica na versão dela (#identidade) e nos post-its com o nome.
    - #canvas: Business Model Canvas com post-its (coleção canvas, um documento por post-it: bloco, texto, tipo
-     hoje|2027|conferir, ordem, autor, autorNome). Quem é editora inclui, muda e tira.
+     hoje|2027|conferir, ordem, autor, autorNome). Quem é editora inclui, muda e tira. "2027" = ideia, com o nome de quem propôs.
    - #identidade: cada pessoa escreve a própria versão (coleção identidade, id = login: {nome, campos, atualizadaEm}; salva
      sozinha enquanto digita) e todas veem as versões lado a lado; "final" guarda a versão que vão usar. */
 
@@ -28,14 +29,16 @@ export function criarPosicionamento(ctx) {
     { id: "receitas", nome: "Fontes de receita", pergunta: "De onde vem o dinheiro?", area: "rece" }
   ];
   const B = Object.fromEntries(BLOCOS.map((b) => [b.id, b]));
-  const TIPOS = [["hoje", "Como é hoje"], ["2027", "Plano para 2027"], ["conferir", "Para conferir"]];
+  const TIPOS = [["hoje", "Como é hoje"], ["2027", "Ideia para 2027"], ["conferir", "Para conferir"]];
   const ROT_TIPO = Object.fromEntries(TIPOS);
   const CAMPOS = [
     { id: "proposta", titulo: "Proposta de valor", pergunta: "Em uma frase: o que a Mentorei faz que nenhuma outra consultoria ou empresa de educação corporativa faz?" },
+    { id: "slogan", titulo: "Slogan", pergunta: "Que frase curta vai acompanhar a marca da Mentorei em 2027?" },
     { id: "missao", titulo: "Missão", pergunta: "Por que a Mentorei existe? O que ela faz todo dia, e para quem?" },
     { id: "visao", titulo: "Visão", pergunta: "Aonde a Mentorei quer chegar? Como queremos ser vistas daqui a alguns anos?" },
     { id: "valores", titulo: "Valores", pergunta: "O que não negociamos no jeito de trabalhar? Escreva um valor por linha." },
     { id: "negocio", titulo: "Qual é o nosso negócio", pergunta: "Se alguém perguntar o que a Mentorei vende, o que respondemos?" },
+    { id: "apostas", titulo: "Apostas para 2027", pergunta: "Que ideias novas você quer pôr em prática em 2027? Escreva uma por linha.", linhas: 6 },
     { id: "numeros", titulo: "2027 em 3 números", pergunta: "Que três números vão mostrar, no fim de 2027, que o ano deu certo?", numeros: true }
   ];
   const CA = Object.fromEntries(CAMPOS.map((c) => [c.id, c]));
@@ -155,7 +158,7 @@ export function criarPosicionamento(ctx) {
     const on = (c) => (c ? ' class="on" aria-current="page"' : "");
     const minhas = Po.minha ? CAMPOS.filter((c) => temTexto((Po.minha.campos || {})[c.id])).length : 0;
     return `<div class="grupo"><div class="grupo-tit">Posicionamento 2027</div>
-      <a href="#posicionamento"${on(r.tipo === "posicionamento")}>O que já definimos</a>
+      <a href="#posicionamento"${on(r.tipo === "posicionamento")}>Comece por aqui</a>
       <a href="#canvas"${on(r.tipo === "canvas")}>Canvas do negócio</a>
       <a href="#identidade"${on(r.tipo === "identidade")}>Missão, visão e valores${ehEditora ? `<span class="jpct">${minhas === CAMPOS.length ? "✓" : `${minhas}/${CAMPOS.length}`}</span>` : ""}</a></div>`;
   }
@@ -164,13 +167,13 @@ export function criarPosicionamento(ctx) {
     const minhas = Po.minha ? CAMPOS.filter((c) => temTexto((Po.minha.campos || {})[c.id])).length : 0;
     if (minhas === CAMPOS.length) return "";
     return `<a class="jfaixa" href="#identidade"><span><b>${minhas ? `Sua versão do posicionamento: ${minhas} de ${CAMPOS.length} campos` : "Novo: Posicionamento 2027"}</b>
-      <small>${minhas ? "Continue de onde parou. Cada campo salva sozinho." : "Veja o que já foi definido, o canvas do negócio, e escreva a sua versão de missão, visão, valores e proposta de valor."}</small></span><span class="btn">${minhas ? "Continuar" : "Escrever a minha"}</span></a>`;
+      <small>${minhas ? "Continue de onde parou. Cada campo salva sozinho." : "Nada está decidido ainda: veja o canvas do negócio e escreva a sua versão de proposta de valor, slogan, missão, visão e valores."}</small></span><span class="btn">${minhas ? "Continuar" : "Escrever a minha"}</span></a>`;
   }
   function rotulo(alvo) {
     const b = Po.base || {};
     let m;
     if ((m = alvo.match(/^p-id-([a-z]+)$/)) && CA[m[1]]) return `Posicionamento: ${CA[m[1]].titulo}`;
-    if ((m = alvo.match(/^p-def-(.+)$/))) { const d = (b.definido || []).find((x) => x.id === m[1]); return `Posicionamento: ${d ? d.titulo : "o que já definimos"}`; }
+    if ((m = alvo.match(/^p-def-(.+)$/))) { const d = (b.definido || []).find((x) => x.id === m[1]); return `Posicionamento: ${d ? d.titulo : "para começar"}`; }
     if ((m = alvo.match(/^p-ponto-(.+)$/))) { const d = (b.pontos || []).find((x) => x.id === m[1]); return `Ponto de atenção: ${d ? d.titulo : ""}`.trim(); }
     if ((m = alvo.match(/^p-perg-(.+)$/))) { const d = (b.perguntas || []).find((x) => x.id === m[1]); return d ? `Pergunta: ${d.texto}` : "Pergunta em aberto"; }
     if ((m = alvo.match(/^p-bloco-([a-z]+)$/)) && B[m[1]]) return `Canvas: ${B[m[1]].nome}`;
@@ -184,23 +187,32 @@ export function criarPosicionamento(ctx) {
   }
   function movimentos() {
     const ev = [];
-    Object.values(Po.itens).forEach((i) => { if (i.autor && i.em) ev.push({ em: i.em, quem: i.autor, txt: `pôs no canvas: ${String(i.texto || "").slice(0, 60)}`, href: "#canvas" }); });
-    Object.entries(Po.versoes).forEach(([id, v]) => { if (v.atualizadaEm) ev.push({ em: v.atualizadaEm, quem: id, txt: "escreveu a versão dela do posicionamento", href: "#identidade" }); });
+    // vários post-its da mesma pessoa no mesmo dia viram uma linha só
+    const dia = {};
+    Object.values(Po.itens).forEach((i) => {
+      if (!i.autor || !i.em) return;
+      const k = `${i.autor}|${String(i.em).slice(0, 10)}`;
+      if (!dia[k]) dia[k] = { em: i.em, quem: i.autor, n: 0, texto: i.texto };
+      dia[k].n++;
+      if (String(i.em) > String(dia[k].em)) { dia[k].em = i.em; dia[k].texto = i.texto; }
+    });
+    Object.values(dia).forEach((d) => ev.push({ em: d.em, quem: d.quem, txt: d.n > 1 ? `pôs ${d.n} post-its no canvas` : `pôs no canvas: ${String(d.texto || "").slice(0, 60)}`, href: "#canvas" }));
+    Object.entries(Po.versoes).forEach(([id, v]) => { if (v.atualizadaEm) ev.push({ em: v.atualizadaEm, quem: id, txt: "escreveu uma versão do posicionamento", href: "#identidade" }); });
     return ev;
   }
 
-  /* ---------- página: o que já definimos ---------- */
+  /* ---------- página: comece por aqui ---------- */
   function semBase() {
     return `<div class="cartao"><p class="sem">${S.db ? "O conteúdo do posicionamento ainda está carregando." : "O conteúdo aparece quando os dados carregam."}</p></div>`;
   }
   function pagDefinido() {
     const b = Po.base;
     const cab = `<div class="heroi"><span class="olho">Mentorei, posicionamento 2027</span>
-      <h1>O tempo ensina. A gente antecipa.</h1>
-      <p>${b ? fmt(b.intro || "") : "Tudo o que já foi definido sobre o posicionamento da Mentorei para 2027."}</p>
+      <h1>A visão de cada sócia</h1>
+      <p>${b ? fmt(b.intro || "") : "Aqui cada sócia traz a sua visão do posicionamento da Mentorei para 2027."}</p>
       <div class="segmentos">
-        <a class="seg" href="#canvas" style="text-decoration:none"><b>Canvas do negócio</b><span>Os nove blocos do modelo de negócio, com o que é hoje e o que vem em 2027. Cada sócia acrescenta o que quiser.</span></a>
-        <a class="seg" href="#identidade" style="text-decoration:none"><b>Missão, visão e valores</b><span>Cada sócia escreve a sua versão de proposta de valor, missão, visão, valores, negócio e os 3 números de 2027.</span></a>
+        <a class="seg" href="#canvas" style="text-decoration:none"><b>Canvas do negócio</b><span>Os nove blocos do modelo de negócio: como é hoje e as ideias de cada sócia para 2027, com o nome de quem propôs. Cada uma acrescenta o que quiser.</span></a>
+        <a class="seg" href="#identidade" style="text-decoration:none"><b>Missão, visão e valores</b><span>Cada sócia escreve a sua versão de proposta de valor, slogan, missão, visão, valores, negócio, apostas e os 3 números de 2027.</span></a>
       </div>${b && b.atualizado ? `<p class="caminho"><b>Atualizado em</b> ${dataBR(b.atualizado)}</p>` : ""}</div>`;
     if (!b) return cab + semBase();
     const defs = (b.definido || []).map((d) => `<section class="cartao pdef" id="pd-${esc(d.id)}"><div class="h4">${esc(d.titulo)}</div>
@@ -211,7 +223,7 @@ export function criarPosicionamento(ctx) {
         <div class="decs">${b.pontos.map((p) => `<div class="cartao pponto"><b>${esc(p.titulo)}</b><p>${fmt(p.texto)}</p>${blocoComentarios(`p-ponto-${p.id}`, true)}</div>`).join("")}</div></section>` : "";
     const pergs = (b.perguntas || []).length ? `<section class="bloco"><h2>Perguntas em aberto</h2><p class="sub">Dados que faltam para completar o canvas. Respondam nos comentários.</p>
         <div class="decs">${b.perguntas.map((q) => `<div class="cartao"><b>${esc(q.texto)}</b>${q.resposta ? `<p class="porque" style="margin-top:8px"><b>Resposta:</b> ${fmt(q.resposta)}</p>` : `<p class="sem" style="margin-top:6px">Ainda sem resposta.</p>`}${q.pista ? `<p class="porque" style="margin-top:8px"><b>Pista:</b> ${fmt(q.pista)}</p>` : ""}${blocoComentarios(`p-perg-${q.id}`, true)}</div>`).join("")}</div></section>` : "";
-    return `${cab}<section class="bloco"><h2>O que já definimos</h2><p class="sub">Comente em qualquer bloco: o comentário fica no seu nome.</p><div class="grade g2">${defs}</div></section>${aberto}${pontos}${pergs}`;
+    return `${cab}<section class="bloco"><h2>Para começar</h2><p class="sub">Comente em qualquer bloco: o comentário fica no seu nome.</p><div class="grade g2">${defs}</div></section>${aberto}${pontos}${pergs}`;
   }
 
   /* ---------- página: canvas ---------- */
@@ -265,7 +277,7 @@ export function criarPosicionamento(ctx) {
     const conta = (t) => todos.filter((i) => i.tipo === t).length;
     const filtros = [["todos", `Tudo (${todos.length})`], ...TIPOS.map(([k, r]) => [k, `${r} (${conta(k)})`])];
     return `<header class="cab"><span class="olho">Posicionamento 2027</span><h1>Canvas do negócio da Mentorei</h1>
-        <p>Os nove blocos de como a Mentorei cria, entrega e ganha com valor. Amarelo é como é hoje; azul é plano para 2027; os de contorno tracejado são custos para conferir se existem.${ehEditora ? " Clique num post-it para mudar ou tirar, e em <b>+ Adicionar</b> para pôr o seu: ele fica com o seu nome." : " Você pode comentar em cada bloco."}</p></header>
+        <p>Os nove blocos de como a Mentorei cria, entrega e ganha com valor. Amarelo é como é hoje; azul é ideia para 2027, com o nome de quem propôs (ideia não é decisão); os de contorno tracejado são custos para conferir se existem.${ehEditora ? " Clique num post-it para mudar ou tirar, e em <b>+ Adicionar</b> para pôr o seu: ele fica com o seu nome." : " Você pode comentar em cada bloco."}</p></header>
       <div class="filtros">${filtros.map(([k, r]) => `<button type="button" class="filtro${Po.filtro === k ? " on" : ""}" data-acao="p-filtro" data-id="${k}">${k !== "todos" ? `<i class="pt pi-pt t${k}"></i>` : ""}${esc(r)}</button>`).join("")}
         <a class="filtro" href="#posicionamento">Pontos de atenção e perguntas</a></div>
       <div class="bmc">${BLOCOS.map(bloco).join("")}</div>`;
@@ -276,6 +288,12 @@ export function criarPosicionamento(ctx) {
     if (c.numeros) { const l = (Array.isArray(v) ? v : []).filter((x) => String(x || "").trim()); return l.length ? `<ol class="pnum">${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : ""; }
     return `<p style="white-space:pre-wrap">${esc(v)}</p>`;
   }
+  // a caixa já abre do tamanho do texto (a versão da Juliana tem vários parágrafos) e cresce enquanto a pessoa digita
+  function linhasPara(txt, minimo) {
+    const n = String(txt || "").split("\n").reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 95)), 0);
+    return Math.min(18, Math.max(minimo, n + 1));
+  }
+  function crescer(t) { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; }
   function campoIdentidade(c) {
     const vers = todasVersoes();
     const meu = Po.minha && Po.minha.campos ? Po.minha.campos[c.id] : null;
@@ -287,7 +305,7 @@ export function criarPosicionamento(ctx) {
     if (ehEditora) {
       const entrada = c.numeros
         ? `<div class="pnums">${[0, 1, 2].map((n) => `<label class="rot">Número ${n + 1}<input type="text" data-pnum="${n}" value="${esc((Array.isArray(meu) ? meu : [])[n] || "")}" placeholder="${["Ex.: 200 empresas atendidas", "Ex.: 100 programas anuais rodando", "Ex.: 100 mentores na plataforma"][n]}"></label>`).join("")}</div>`
-        : `<textarea data-pcampo="${c.id}" rows="${c.id === "valores" ? 5 : 3}" placeholder="Escreva aqui a sua versão" aria-label="Sua versão: ${esc(c.titulo)}">${esc(meu || "")}</textarea>`;
+        : `<textarea data-pcampo="${c.id}" rows="${linhasPara(meu, c.id === "valores" ? 5 : c.linhas || 3)}" placeholder="Escreva aqui a sua versão" aria-label="Sua versão: ${esc(c.titulo)}">${esc(meu || "")}</textarea>`;
       minhaHtml = `<div class="pminha"><div class="h4">Sua versão</div>${entrada}</div>`;
     }
     const cartoesOutras = outras.map(([id, v]) => `<div class="pver"><div class="pver-cab"><b>${esc(primeiro(v.nome) || "Alguém")}</b><small>${v.atualizadaEm ? dataBR(v.atualizadaEm) : ""}</small></div>${textoVersao(c, v.campos[c.id])}
@@ -297,7 +315,7 @@ export function criarPosicionamento(ctx) {
     const chaveFinal = `final-${c.id}`;
     const rascFinal = Po.rasc[chaveFinal] != null ? Po.rasc[chaveFinal] : c.numeros ? (Array.isArray(fin) ? fin : []).filter(Boolean).join("\n") : fin || "";
     const finalHtml = abertoFinal && ehEditora
-      ? `<div class="pfinal"><div class="h4">Versão que vamos usar</div><textarea data-pfinal="${c.id}" id="pf-${c.id}" rows="4" placeholder="${c.numeros ? "Um número por linha" : "Escreva a versão que vocês fecharam"}">${esc(rascFinal)}</textarea>
+      ? `<div class="pfinal"><div class="h4">Versão que vamos usar</div><textarea data-pfinal="${c.id}" id="pf-${c.id}" rows="${linhasPara(rascFinal, 4)}" placeholder="${c.numeros ? "Um número por linha" : "Escreva a versão que vocês fecharam"}">${esc(rascFinal)}</textarea>
           <div class="btns"><button type="button" class="btn mini" data-acao="p-final-salvar" data-campo="${c.id}">Salvar a versão final</button><button type="button" class="btn mini claro" data-acao="p-final-cancelar" data-campo="${c.id}">Cancelar</button></div></div>`
       : temTexto(fin)
         ? `<div class="pfinal ok"><div class="h4">Versão que vamos usar</div>${textoVersao(c, fin)}<small class="sem">${esc(primeiro((Po.final.nomes || {})[c.id]) || "Alguém")} salvou em ${dataBR((Po.final.em || {})[c.id] || Po.final.atualizadaEm)}</small>
@@ -428,8 +446,8 @@ export function criarPosicionamento(ctx) {
   }
   function digitou(t) {
     if (t.dataset.pitexto) { Po.rasc[t.dataset.pitexto] = t.value; return true; }
-    if (t.dataset.pfinal) { Po.rasc[`final-${t.dataset.pfinal}`] = t.value; return true; }
-    if (t.dataset.pcampo) { mudarMinha(t.dataset.pcampo, t.value.trim() ? t.value : ""); return true; }
+    if (t.dataset.pfinal) { Po.rasc[`final-${t.dataset.pfinal}`] = t.value; crescer(t); return true; }
+    if (t.dataset.pcampo) { mudarMinha(t.dataset.pcampo, t.value.trim() ? t.value : ""); crescer(t); return true; }
     if (t.dataset.pnum != null && t.dataset.pnum !== "") {
       const atual = Po.minha && Po.minha.campos && Array.isArray(Po.minha.campos.numeros) ? Po.minha.campos.numeros.slice() : ["", "", ""];
       while (atual.length < 3) atual.push("");
