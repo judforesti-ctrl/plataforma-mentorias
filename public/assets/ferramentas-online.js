@@ -3,6 +3,8 @@
 // Uma ferramenta pode ter PDF e versão online ao mesmo tempo.
 // "publica": também fica aberta a qualquer pessoa por QR code; os contatos vão para Vendas › Pessoa física (script 39).
 // Pedido dela (21/10/2026): TODAS são públicas, com QR code e link em Pessoa física. "linkPublico": endereço do QR quando não é o url.
+// 16/12/2026 (pedido dela: "as ferramentas automatizadas junto do arsenal, para o mentor e o mentorado"): entram também as duas que
+// só existem nos sites antigos do Netlify (externa, sem "publica": o contato não chega à plataforma). "paga": o mentor não envia.
 import { esc } from './base.js';
 
 export const ONLINE = {
@@ -17,8 +19,20 @@ export const ONLINE = {
   'MNT-AUT-11': { interna: true, url: '/ferramentas/roda-profissional-futuro/', publica: 'Roda do Profissional do Futuro' },
   'MNT-LID-10': { interna: true, url: '/ferramentas/meu-proximo-passo/', publica: 'Plano de Ação: Meu Próximo Passo' },
   'MNT-JOR-06': { interna: false, url: 'https://radardalideranca.netlify.app', publica: 'Radar da Liderança',
-    linkPublico: 'https://radardalideranca.netlify.app/radar/' },
+    linkPublico: 'https://radardalideranca.netlify.app/radar/', paga: true },
+  'MNT-LID-07': { interna: false, url: 'https://rodadalideranca.netlify.app/', antiga: true },
+  'MNT-MAR-05': { interna: false, url: 'https://conteasuahistoria.netlify.app/', antiga: true },
 };
+
+// Endereço para mandar a ferramenta a alguém de fora (WhatsApp, e-mail, slide): a versão aberta, sem login.
+export const linkParaCompartilhar = (id) => {
+  const o = ONLINE[id];
+  if (!o) return '';
+  const u = o.linkPublico || o.url;
+  return /^https?:/.test(u) ? u : `${location.origin}${u}`;
+};
+// Pode ir para o mentorado pelo "Enviar" (as internas guardam o resultado; as externas abrem o site; a paga não).
+export const enviavel = (id) => !!ONLINE[id] && !ONLINE[id].paga;
 
 export const linkOnline = (id, rotulo = 'Abrir ferramenta', classe = 'btn peq') => {
   const o = ONLINE[id];

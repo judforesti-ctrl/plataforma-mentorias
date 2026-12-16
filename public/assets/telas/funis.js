@@ -32,6 +32,7 @@ async function lerTudo(consulta) {
 export async function abaFunis(ctx, el, d, params) {
   const [a, b] = params;
   if (a === 'atualizar') return paginaAtualizar(ctx, el, d);
+  if (a === 'ligar') return (await import('./funis-ligar.js')).paginaLigar(ctx, el, d);
   if (a && UUID.test(a)) return paginaFunil(ctx, el, d, a, b || 'pessoas');
   return listaFunis(ctx, el, d);
 }
@@ -53,6 +54,7 @@ async function listaFunis(ctx, el, d) {
       <a class="btn" href="#/vendas/funis/atualizar">Contatos para atualizar${qtdAtualizar ? ` <span class="selo erro" style="margin-left:6px">${qtdAtualizar}</span>` : ''}</a>
       <button class="btn pri" type="button" id="f-novo">+ Novo funil</button>
     </div>
+    ${(await import('./funis-ligar.js')).cartaoLigar(funis)}
     <div id="f-situacao" class="mt"></div>
     <div class="grade g3 mt" id="f-lista"></div>`;
   el.querySelector('#f-novo').addEventListener('click', () => formFunil(ctx, null, (novo) => ctx.irPara(`#/vendas/funis/${novo.id}/emails`)));
@@ -551,7 +553,7 @@ function editorEmail(ctx, funil, e, emails, recarregar) {
               <button type="button" class="btn peq" data-f="nome">{nome}</button><button type="button" class="btn peq" data-f="empresa">{empresa}</button>
               <button type="button" class="btn peq escuro" data-f="continuar">✂ "continuar lendo" aqui</button></div>
             <textarea id="ed-corpo" rows="14">${esc(v.corpo || '')}</textarea>
-            <small>Linha em branco separa parágrafos. {nome} vira o primeiro nome da pessoa e {empresa} o nome da empresa. "Continuar lendo": o e-mail mostra só o que vem antes e o resto abre numa página que mede quem leu até o fim.</small></div>
+            <small>Linha em branco separa parágrafos. Um link sozinho num parágrafo vira um botão ali mesmo. {nome} vira o primeiro nome da pessoa e {empresa} o nome da empresa. "Continuar lendo": o e-mail mostra só o que vem antes e o resto abre numa página que mede quem leu até o fim.</small></div>
           <div class="grade g2" style="gap:10px">
             <div class="campo"><label for="ed-bt">Texto do botão (opcional)</label><input type="text" id="ed-bt" maxlength="60" value="${esc(v.botao_texto || '')}" placeholder="Ex.: Quero conversar"></div>
             <div class="campo"><label for="ed-bl">Link do botão</label><input type="text" id="ed-bl" value="${esc(v.botao_link || '')}" placeholder="https://..."></div></div>

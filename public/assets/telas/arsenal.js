@@ -1,6 +1,6 @@
 // Arsenal de ferramentas: busca por tema e linguagem do dia a dia, ficha da mentora, PDF e envio ao mentorado.
 import { sb, esc, avisar, explicarErro } from '../base.js';
-import { ONLINE, linkOnline } from '../ferramentas-online.js';
+import { ONLINE, linkOnline, linkParaCompartilhar, enviavel } from '../ferramentas-online.js';
 
 // ---------- busca ----------
 export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[–—-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -61,7 +61,8 @@ export async function render(ctx, el) {
   }
 
   const niveis = ['Todos', ...new Set(F.map((f) => f.nivel).filter(Boolean))];
-  let nivel = 'Todos', tag = '';
+  let nivel = 'Todos', tag = '', soOnline = false;
+  const qtdOnline = F.filter((f) => ONLINE[f.id]).length;
 
   el.innerHTML = `
     <div class="cab"><div><h1>Arsenal</h1><p class="sub">${F.length} ferramentas. Busque pelo tema ou pelo jeito que a pessoa descreve o problema, como "pavio curto" ou "vive apagando incêndio".</p></div>
@@ -70,6 +71,8 @@ export async function render(ctx, el) {
       <input type="search" id="busca" placeholder="Busque um tema ou como a pessoa descreve o problema…" autocomplete="off">
       <select id="f-tag" aria-label="Tema"></select>
     </div>
+    <div class="aviso mt" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:220px">⚡ <b>${qtdOnline} ferramentas são automatizadas:</b> a pessoa responde online e o resultado sai na hora. As que rodam na plataforma guardam o resultado na ficha do mentorado.</span>
+      <button type="button" class="btn peq" id="so-online">Ver só as automatizadas</button></div>
     <div id="f-nivel" class="chips mt"></div>
     <div class="linha mt" style="gap:10px"><p class="peq apagado" id="contagem"></p><button type="button" class="btn peq" id="limpar" hidden>Limpar filtros</button></div>
     <div class="grade g3 mt" id="lista"></div>
@@ -77,7 +80,7 @@ export async function render(ctx, el) {
 
   // o número ao lado de cada nível e tema diz quantas ferramentas existem combinando com o outro filtro já escolhido
   const temTag = (f, t) => !t || (f.tags || []).includes(t);
-  const temNivel = (f, n) => n === 'Todos' || f.nivel === n;
+  const temNivel = (f, n) => (n === 'Todos' || f.nivel === n) && (!soOnline || !!ONLINE[f.id]);
   const desenharFiltros = () => {
     el.querySelector('#f-nivel').innerHTML = niveis.map((n) => {
       const q = F.filter((f) => temNivel(f, n) && temTag(f, tag)).length;
@@ -98,18 +101,23 @@ export async function render(ctx, el) {
       .filter((x) => x.s > 0 && temNivel(x.f, nivel) && temTag(x.f, tag));
     if (frase) r.sort((a, b) => b.s - a.s);
     el.querySelector('#contagem').textContent = `${r.length} ${r.length === 1 ? 'ferramenta' : 'ferramentas'}${bruto ? ` para "${bruto}"` : ''}${tag && descTag[tag] ? ` · ${tagRotulo(tag)}: ${descTag[tag]}` : ''}`;
-    el.querySelector('#limpar').hidden = nivel === 'Todos' && !tag && !bruto;
+    el.querySelector('#limpar').hidden = nivel === 'Todos' && !tag && !bruto && !soOnline;
+    const bo = el.querySelector('#so-online');
+    bo.textContent = soOnline ? 'Ver todas as ferramentas' : 'Ver só as automatizadas';
+    bo.classList.toggle('escuro', soOnline);
     el.querySelector('#lista').innerHTML = r.length ? r.map(({ f, motivo }, i) => `
       <div class="cartao" style="display:grid;gap:8px;${i === 0 && frase ? 'border-color:var(--verde);box-shadow:0 0 0 1px var(--verde)' : ''}">
         <span class="peq apagado" style="text-transform:uppercase;letter-spacing:.05em;font-weight:600">${esc(nivelRotulo(f.nivel || ''))}${f.tempo ? ` · ${esc(f.tempo)}` : ''}</span>
         <h3>${destacar(f.nome, palavras)}</h3>
+        ${ONLINE[f.id] ? `<p><span class="selo escuro">⚡ Automatizada${ONLINE[f.id].interna ? '' : ONLINE[f.id].paga ? ' · produto pago' : ' · site antigo'}</span></p>` : ''}
         <p class="peq apagado">${esc(f.resumo || '')}</p>
         ${motivo ? `<p class="peq" style="background:var(--verde-claro);border-radius:8px;padding:6px 8px">Encontrada ${esc(motivo[0])}: “${destacar(motivo[1], palavras)}”</p>` : ''}
         <div class="linha" style="gap:6px;margin-top:auto">
           <button class="btn peq" data-ficha="${esc(f.id)}">Ver ficha</button>
           ${f.arquivo_storage ? `<button class="btn peq" data-pdf="${esc(f.id)}">PDF</button>` : ''}
-          ${ONLINE[f.id] ? linkOnline(f.id, 'Online') : ''}
-          ${f.arquivo_storage || (ONLINE[f.id] && ONLINE[f.id].interna) ? `<button class="btn peq pri" data-enviar="${esc(f.id)}">Enviar</button>`
+          ${ONLINE[f.id] ? linkOnline(f.id, 'Abrir') : ''}
+          ${ONLINE[f.id] ? `<button class="btn peq" data-copiar="${esc(f.id)}" title="Para mandar por WhatsApp, e-mail ou pôr no slide">Copiar link</button>` : ''}
+          ${f.arquivo_storage || enviavel(f.id) ? `<button class="btn peq pri" data-enviar="${esc(f.id)}">Enviar</button>`
             : ONLINE[f.id] ? '' : '<span class="selo neutro">Ferramenta online · em breve</span>'}
         </div></div>`).join('') : `<div class="vazio" style="grid-column:1/-1">Nenhuma ferramenta encontrada.${nivel !== 'Todos' || tag ? ' Clique em "Limpar filtros" para ver todas.' : ' Tente outra palavra, como "conflito" ou "prioridade".'}</div>`;
   };
@@ -142,10 +150,12 @@ export async function render(ctx, el) {
       <div class="grade g2 mt"><div><h4>Perguntas poderosas</h4><ul class="peq">${li(f.perguntas_poderosas)}</ul></div>
         <div><h4>Entregável</h4><p class="peq">${esc(f.entregavel || '')}</p><h4 class="mt">Dica da mentora</h4><p class="peq">${esc(f.dica_mentora || '')}</p></div></div>
       <div class="mt"><h4>Combina com</h4>${seq('Antes', c.antes)}${seq('Na mesma sessão', c.mesma_sessao)}${seq('Depois', c.depois)}</div>
+      ${ONLINE[f.id] && !ONLINE[f.id].interna ? `<p class="peq apagado mt2">${ONLINE[f.id].paga ? 'É um produto pago da Mentorei, com site próprio: por isso não vai pelo "Enviar".' : 'Esta ainda está no site antigo: abre em outra aba e o resultado não volta para a plataforma.'}</p>` : ''}
       ${f.arquivo_storage || ONLINE[f.id] ? `<div class="linha mt2">
-        ${f.arquivo_storage || (ONLINE[f.id] && ONLINE[f.id].interna) ? `<button class="btn pri" data-enviar="${esc(f.id)}">Enviar a um mentorado</button>` : ''}
+        ${f.arquivo_storage || enviavel(f.id) ? `<button class="btn pri" data-enviar="${esc(f.id)}">Enviar a um mentorado</button>` : ''}
         ${f.arquivo_storage ? `<button class="btn" data-pdf="${esc(f.id)}">Baixar PDF</button>` : ''}
-        ${ONLINE[f.id] ? linkOnline(f.id, 'Abrir a versão online', 'btn') : ''}</div>` : ''}
+        ${ONLINE[f.id] ? linkOnline(f.id, ONLINE[f.id].interna ? 'Abrir a versão online (prévia)' : 'Abrir a versão online', 'btn') : ''}
+        ${ONLINE[f.id] ? `<button class="btn" data-copiar="${esc(f.id)}">Copiar o link</button>` : ''}</div>` : ''}
     </div>`;
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -156,6 +166,11 @@ export async function render(ctx, el) {
     const { data, error: e } = await sb.storage.from('arsenal').createSignedUrl(f.arquivo_storage, 120, { download: f.arquivo_storage });
     if (e) { if (aba) aba.close(); avisar(explicarErro(e), true); return; }
     if (aba) aba.location = data.signedUrl; else location.href = data.signedUrl;
+  }
+
+  async function copiarLink(id) {
+    const u = linkParaCompartilhar(id);
+    try { await navigator.clipboard.writeText(u); avisar(`Link copiado: ${u}`); } catch (_) { window.prompt('Copie o link:', u); }
   }
 
   async function enviar(id) {
@@ -170,7 +185,9 @@ export async function render(ctx, el) {
   el.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.closest('#f-nivel')) { nivel = b.dataset.v; desenharFiltros(); desenhar(); return; }
-    if (b.id === 'limpar') { nivel = 'Todos'; tag = ''; el.querySelector('#busca').value = ''; desenharFiltros(); desenhar(); return; }
+    if (b.id === 'limpar') { nivel = 'Todos'; tag = ''; soOnline = false; el.querySelector('#busca').value = ''; desenharFiltros(); desenhar(); return; }
+    if (b.id === 'so-online') { soOnline = !soOnline; nivel = 'Todos'; desenharFiltros(); desenhar(); return; }
+    if (b.dataset.copiar) { copiarLink(b.dataset.copiar); return; }
     if (b.dataset.tema) { tag = b.dataset.tema; nivel = 'Todos'; el.querySelector('#ficha').hidden = true; desenharFiltros(); desenhar(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (b.dataset.ficha) abrirFicha(b.dataset.ficha);
     else if (b.dataset.pdf) baixar(b.dataset.pdf);

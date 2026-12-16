@@ -1,6 +1,7 @@
-// Funis de e-mail (só administração): e-mail de teste, "Rodar agora", passar pessoas para outro funil e situação das contas do Brevo.
+// Funis de e-mail (só administração): e-mail de teste, "Rodar agora", LIGAR (liga os funis escolhidos e manda o 1º e-mail já),
+// passar pessoas para outro funil e situação das contas do Brevo.
 import { json, quemPede, supa, SITE } from '../lib/google.mjs';
-import { brevoEnviar, chaveDaConta, contaDoFunil, remetenteDe, linksDe, chaveFundoFunis, moverPara, avisarVendas } from '../lib/funis.mjs';
+import { brevoEnviar, chaveDaConta, contaDoFunil, remetenteDe, linksDe, chaveFundoFunis, moverPara, avisarVendas, inicioDoDiaBR } from '../lib/funis.mjs';
 import { montarEmail, EMAIL_VALIDO } from '../../public/assets/funis-regras.js';
 
 export const config = { path: '/api/funis', method: 'POST' };
@@ -46,6 +47,39 @@ export default async (req) => {
     return json({ ok: true });
   }
 
+  // LIGAR (pedido dela, 16/12/2026: "um botão LIGAR para todos os funis; eu clico e ele envia o primeiro disparo"):
+  // liga os funis marcados que têm e-mail e conta do Brevo pronta, deixa quem está neles esperando o envio e pede a rodada já.
+  if (b.acao === 'ligar') {
+    const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x) => UUID.test(String(x))).slice(0, 50);
+    if (!ids.length) return json({ mensagem: 'Marque pelo menos um funil.' }, 400);
+    const funis = lista(await supa(`/rest/v1/funis?id=in.(${ids.join(',')})&arquivado=eq.false&select=*`));
+    const emails = lista(await supa(`/rest/v1/funil_emails?funil_id=in.(${ids.join(',')})&ativo=eq.true&select=funil_id,assunto,corpo,html,formato`))
+      .filter((e) => e.assunto && (e.formato === 'html' ? e.html : e.corpo));
+    const ligados = [], fora = [];
+    for (const f of funis) {
+      if (!emails.some((e) => e.funil_id === f.id)) { fora.push({ id: f.id, nome: f.nome, motivo: 'não tem e-mail pronto' }); continue; }
+      if (!chaveDaConta(contaDoFunil(f))) { fora.push({ id: f.id, nome: f.nome, motivo: 'falta a conta de marketing do Brevo' }); continue; }
+      const r = await supa(`/rest/v1/funis?id=eq.${f.id}`, { metodo: 'PATCH', prefer: 'return=minimal', corpo: { ativo: true } });
+      if (!r.ok) { fora.push({ id: f.id, nome: f.nome, motivo: 'não consegui ligar' }); continue; }
+      // quem está no funil e ainda não tem dia marcado (ou tem dia lá na frente) fica para a rodada de agora
+      await supa(`/rest/v1/funil_membros?funil_id=eq.${f.id}&status=eq.ativo&or=(proximo_envio_em.is.null,proximo_envio_em.gt.${encodeURIComponent(`"${new Date().toISOString()}"`)})`,
+        { metodo: 'PATCH', prefer: 'return=minimal', corpo: { proximo_envio_em: new Date().toISOString() } });
+      ligados.push({ id: f.id, nome: f.nome });
+    }
+    if (ligados.length) {
+      await fetch(`${SITE}/api/funis-fundo`, { method: 'POST', headers: { 'x-mentorei-sync': chaveFundoFunis(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forcar: ligados.map((f) => f.id) }) }).catch(() => null);
+    }
+    return json({ ok: true, ligados, fora, pedido_em: new Date().toISOString() });
+  }
+
+  // envios de hoje por conta (a tela do LIGAR mostra quantos ainda cabem hoje)
+  if (b.acao === 'hoje') {
+    const conta = (c) => supa(`/rest/v1/funil_envios?conta=eq.${c}&enviado_em=gte.${encodeURIComponent(inicioDoDiaBR())}&select=id`);
+    const [p, m] = await Promise.all([conta('principal'), conta('marketing')]);
+    return json({ ok: true, principal: lista(p).length, marketing: lista(m).length });
+  }
+
   if (b.acao === 'teste') {
     const para = String(b.para || '').trim().toLowerCase();
     if (!EMAIL_VALIDO.test(para)) return json({ mensagem: 'E-mail para o teste inválido.' }, 400);
@@ -54,7 +88,9 @@ export default async (req) => {
     if (!e) return json({ mensagem: 'Salve o e-mail antes de mandar o teste.' }, 404);
     const links = linksDe('e', e.id);
     const m = montarEmail(e, { nome: b.nome || eu.nome, empresa: b.empresa || 'Empresa Exemplo' }, links);
-    const r = await brevoEnviar(contaDoFunil(e.funil), { remetente: remetenteDe(e.funil), para: { email: para }, assunto: `[TESTE] ${m.assunto}`, html: m.html, texto: m.texto, responder: e.funil.responder_para });
+    // teste de funil frio sem a conta de marketing ligada sai pela principal (só para ela ver como fica)
+    const contaTeste = chaveDaConta(contaDoFunil(e.funil)) ? contaDoFunil(e.funil) : 'principal';
+    const r = await brevoEnviar(contaTeste, { remetente: remetenteDe(e.funil), para: { email: para }, assunto: `[TESTE] ${m.assunto}`, html: m.html, texto: m.texto, responder: e.funil.responder_para });
     if (!r.ok) return json({ mensagem: `Não consegui enviar: ${r.mensagem}.` }, 502);
     return json({ ok: true });
   }

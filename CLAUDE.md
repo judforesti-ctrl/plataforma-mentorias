@@ -1812,6 +1812,28 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   na lista de e-mails e a explicação embaixo do link do botão. Roda do Profissional do Futuro ganhou a caixinha DESMARCADA "Quero receber
   ferramentas práticas e conteúdos…" (fora da plataforma) e manda `receber`. Testes (fora do git): /home/claude/teste-funil (regras.mjs;
   envio.mjs roda rodarFunis com Supabase e Brevo de mentira, 3 pessoas, 14 rodadas, nada repetido).
+- AUTOMATIZADAS NO ARSENAL E BOTÃO LIGAR (2026-12-16, sem script novo; pedido da Juliana: "as ferramentas automatizadas junto do
+  arsenal, para o mentor e o mentorado" e "todas as mensagens prontas para eu validar e apenas um botão LIGAR; eu clico e ele envia o
+  primeiro disparo"). ARSENAL (`telas/arsenal.js`): aviso "N ferramentas são automatizadas" + "Ver só as automatizadas", selo ⚡ em
+  cada uma, "Copiar link" (`linkParaCompartilhar`: a versão aberta, sem login) e "Enviar" em todas menos a paga (`enviavel`).
+  ONLINE (ferramentas-online.js) ganhou MNT-LID-07 (Roda do Líder do Futuro, rodadalideranca.netlify.app) e MNT-MAR-05 (Sua História
+  em W, conteasuahistoria.netlify.app) como externas `antiga: true` (sem `publica`: o contato não chega à plataforma; refazer as duas
+  dentro da plataforma é o próximo passo) e o Radar ficou `paga: true`. MENTORADO (`telas/biblioteca.js`, menu Ferramentas): seção
+  "⚡ Para fazer online" (internas: "Fazer agora"/"Fazer de novo" + "Feita em…" pelos `testes` dele; antigas: "Abrir (outra aba)";
+  o Radar não aparece) antes dos PDFs; a ferramenta volta para a página Ferramentas (sessionStorage 'mentorei.voltarFerramenta').
+  Na área do mentorado, ferramenta externa recebida tem "Enviar preenchida". E-MAILS: um link SOZINHO num parágrafo,
+  [texto](endereço), vira BOTÃO ali mesmo (`blocosDoCorpo` → { botao }), antes da assinatura; formações ganharam preheader; o 3º
+  e-mail dos clientes inativos cita o cálculo do ROI. LIGAR: cartão "Validar e LIGAR" no alto de Vendas › Funis de e-mail →
+  `#/vendas/funis/ligar` (`telas/funis-ligar.js`): cada funil com os e-mails em prévia (com o nome dela), "Editar", "📩 Teste deste
+  funil" e "Mandar todos os e-mails para mim como teste" (acao 'teste'; funil frio sem a conta de marketing testa pela principal),
+  caixinha por funil (já vêm marcados os parados e prontos; frio sem BREVO_API_KEY_MARKETING fica "Espera…"), rodapé preso com
+  quantas pessoas, quantas cabem hoje (acao 'hoje' + limites) e o botão LIGAR → confirmação → `/api/funis` acao 'ligar': liga os
+  funis, põe quem está neles para agora e chama funis-fundo com `{ forcar: [ids] }` → `rodarFunis({ forcar })`: nesses funis o 1º
+  e-mail sai JÁ (fora do horário e sem esperar os dias do 1º e-mail); limite por dia, descadastros e "nunca repete" continuam; o
+  resto da sequência segue o ritmo do funil; `funis_estado.ligar` guarda quais funis; a tela lê o resultado (até 4 min).
+  Situação em 16/12: os 8 funis PARADOS esperando o clique dela; conta de marketing do Brevo ainda sem chave (os 5 frios esperam).
+  Testes (fora do git): /home/claude/teste-funil (forcar.mjs, botao.mjs, envio.mjs, regras.mjs) e /home/claude/teste-ui (t.py no
+  Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67

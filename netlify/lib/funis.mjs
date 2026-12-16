@@ -241,7 +241,7 @@ async function aplicarRegras(funis) {
   return { passaram, tirados };
 }
 
-const inicioDoDiaBR = () => new Date(`${new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })}T00:00:00-03:00`).toISOString();
+export const inicioDoDiaBR = () => new Date(`${new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })}T00:00:00-03:00`).toISOString();
 
 // Envia um e-mail da sequência a uma pessoa (cria a linha do envio antes: nunca manda o mesmo e-mail duas vezes).
 async function enviarPara(funil, m, emailSeq) {
@@ -269,7 +269,9 @@ async function enviarPara(funil, m, emailSeq) {
 }
 
 // 3. envios do momento (dentro da janela de dias e horas de cada funil, respeitando o limite por dia de cada conta)
-async function enviarDevidos(funis, cfg) {
+// `forcar` (botão LIGAR, 16/12/2026): nesses funis o PRIMEIRO e-mail sai já, fora do horário e sem esperar os dias do 1º e-mail;
+// o limite por dia continua valendo e o resto da sequência segue o ritmo normal do funil.
+async function enviarDevidos(funis, cfg, forcar = new Set()) {
   const agora = new Date();
   const restante = {};
   for (const conta of ['principal', 'marketing']) {
@@ -284,7 +286,8 @@ async function enviarDevidos(funis, cfg) {
     const conta = contaDoFunil(f);
     if (parada[conta] || restante[conta] <= 0) continue;
     if (!chaveDaConta(conta)) { erros.push(`${f.nome}: ${conta === 'marketing' ? 'falta a conta de marketing do Brevo' : 'falta a chave do Brevo'}`); continue; }
-    if (proximoHorario(agora, f).getTime() > agora.getTime() + 1000) continue;   // fora do horário deste funil
+    const agoraJa = forcar.has(f.id);
+    if (!agoraJa && proximoHorario(agora, f).getTime() > agora.getTime() + 1000) continue;   // fora do horário deste funil
     const emails = lista(await supa(`/rest/v1/funil_emails?funil_id=eq.${f.id}&ativo=eq.true&select=*&order=ordem,criado_em`)).filter((e) => (e.formato === 'html' ? e.html : e.corpo) && e.assunto);
     if (!emails.length) continue;
     const devidos = lista(await supa(`/rest/v1/funil_membros?funil_id=eq.${f.id}&status=eq.ativo&proximo_envio_em=lte.${encodeURIComponent(agora.toISOString())}&select=*,empresa:empresas(nome)&order=proximo_envio_em&limit=${Math.min(500, restante[conta] * 3)}`));
@@ -309,7 +312,7 @@ async function enviarDevidos(funis, cfg) {
       if (!prox) { await supa(`/rest/v1/funil_membros?id=eq.${m.id}`, { metodo: 'PATCH', prefer: 'return=minimal', corpo: { status: 'concluido', proximo_envio_em: null } }); continue; }
       // o intervalo conta a partir do último e-mail (ou da entrada no funil)
       const base = meus.length ? meus.map((v) => v.enviado_em).sort().pop() : m.entrou_em;
-      const devido = depoisDeDias(base, prox.dias_depois);
+      const devido = agoraJa && !meus.length ? agora : depoisDeDias(base, prox.dias_depois);
       if (devido.getTime() > agora.getTime() + 60e3) {
         await supa(`/rest/v1/funil_membros?id=eq.${m.id}`, { metodo: 'PATCH', prefer: 'return=minimal', corpo: { proximo_envio_em: proximoHorario(devido, f).toISOString() } });
         continue;
@@ -325,8 +328,8 @@ async function enviarDevidos(funis, cfg) {
   return { enviados, erros, restante };
 }
 
-// Rodada completa (de hora em hora e pelo botão "Rodar agora").
-export async function rodarFunis() {
+// Rodada completa (de hora em hora, pelo botão "Rodar agora" e pelo LIGAR, que manda `forcar` com os funis recém-ligados).
+export async function rodarFunis({ forcar = [] } = {}) {
   const inicio = new Date().toISOString();
   const funisR = await supa('/rest/v1/funis?arquivado=eq.false&select=*&order=criado_em');
   if (!funisR.ok) return { erro: 'Script 34 ainda não rodado.' };
@@ -336,8 +339,8 @@ export async function rodarFunis() {
   const erros = [];
   try { eventos = await processarEventos(); } catch (e) { erros.push(`eventos: ${e.message}`); }
   try { regras = await aplicarRegras(funis); } catch (e) { erros.push(`regras: ${e.message}`); }
-  try { envio = await enviarDevidos(funis, cfg); } catch (e) { erros.push(`envio: ${e.message}`); }
-  const estado = { inicio, fim: new Date().toISOString(), eventos, ...regras, enviados: envio.enviados, restante: envio.restante, erros: [...erros, ...(envio.erros || [])].slice(0, 20) };
+  try { envio = await enviarDevidos(funis, cfg, new Set(forcar)); } catch (e) { erros.push(`envio: ${e.message}`); }
+  const estado = { inicio, ...(forcar.length ? { ligar: forcar } : {}), fim: new Date().toISOString(), eventos, ...regras, enviados: envio.enviados, restante: envio.restante, erros: [...erros, ...(envio.erros || [])].slice(0, 20) };
   await guardarEstado(estado);
   return estado;
 }

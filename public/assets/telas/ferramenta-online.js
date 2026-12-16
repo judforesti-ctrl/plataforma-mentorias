@@ -29,7 +29,10 @@ export async function render(ctx, el, [id, turmaId]) {
       empresa: (m.programa && m.programa.empresa && m.programa.empresa.nome) || '', tabela: 'testes', extra: { mentorado_id: m.id },
       aviso: 'Resultado guardado. Seu mentor já pode ver.' };
   }
-  const voltar = turmaId && !(ctx.ehAdmin || ctx.atende) ? `#/trilha/${turmaId}` : turmaId ? `#/turma/${turmaId}` : ehMentorado ? '#/minha-area' : '#/arsenal';
+  // quem veio da página Ferramentas (biblioteca.js) volta para lá
+  let veioDe = null;
+  try { veioDe = sessionStorage.getItem('mentorei.voltarFerramenta'); sessionStorage.removeItem('mentorei.voltarFerramenta'); } catch (_) { /* sem armazenamento */ }
+  const voltar = turmaId && !(ctx.ehAdmin || ctx.atende) ? `#/trilha/${turmaId}` : turmaId ? `#/turma/${turmaId}` : ehMentorado ? (veioDe || '#/minha-area') : '#/arsenal';
 
   el.innerHTML = `
     <div class="linha" style="margin-bottom:12px"><div style="flex:1"><p class="peq apagado"><a href="${voltar}">← Voltar</a></p><h1>${esc(nome)}</h1></div></div>

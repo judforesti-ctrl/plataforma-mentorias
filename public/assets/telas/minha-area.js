@@ -163,7 +163,7 @@ export async function render(ctx, el) {
         <div class="linha" style="gap:6px">
           ${ONLINE[r.ferramenta.id] ? linkOnline(r.ferramenta.id, (testes || []).some((t) => t.ferramenta_id === r.ferramenta.id) ? 'Fazer de novo' : 'Fazer agora', 'btn peq pri') : ''}
           ${r.ferramenta.arquivo ? `<button class="btn peq${ONLINE[r.ferramenta.id] ? '' : ' pri'}" data-baixar="${esc(r.ferramenta.arquivo)}">Baixar PDF</button>` : ''}
-          ${podeEnviar && !ONLINE[r.ferramenta.id] ? `<button class="btn peq" data-enviar-ferr="${r.id}" title="Depois de preencher, mande o arquivo ou a foto ${paraOMentor}">Enviar preenchida</button>` : ''}</div></div>`).join('')}</div>`
+          ${podeEnviar && !(ONLINE[r.ferramenta.id] && ONLINE[r.ferramenta.id].interna) ? `<button class="btn peq" data-enviar-ferr="${r.id}" title="Depois de preencher, mande o arquivo ou a foto ${paraOMentor}">Enviar preenchida</button>` : ''}</div></div>`).join('')}</div>`
         : '<p class="apagado">Quando o seu mentor enviar uma ferramenta, ela aparece aqui.</p>'}</section>
 
     ${arquivosM.length ? `<section class="aa-cartao" id="arquivos-recebidos" aria-labelledby="aa-arq"><h3 id="aa-arq">Arquivos que ${mentores.length > 1 ? 'seus mentores mandaram' : 'seu mentor mandou'}</h3>

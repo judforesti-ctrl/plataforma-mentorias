@@ -81,10 +81,14 @@ function enfeitar(linha) {
 }
 const semEnfeite = (linha) => String(linha).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1 ($2)');
 
-// Corpo em blocos: parágrafos separados por linha em branco; "## " = subtítulo; linhas com "- " = lista.
+// Corpo em blocos: parágrafos separados por linha em branco; "## " = subtítulo; linhas com "- " = lista;
+// um link sozinho no parágrafo, [texto](endereço), vira BOTÃO ali mesmo (16/12/2026).
+const SO_LINK = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/;
 export function blocosDoCorpo(corpo) {
   return String(corpo || '').replace(/\r/g, '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).map((b) => {
     if (b.toLowerCase() === MARCADOR_CONTINUAR) return { continuar: true };
+    const so = b.match(SO_LINK);
+    if (so) return { botao: { texto: so[1], link: so[2] } };
     if (/^##\s+/.test(b)) return { subtitulo: b.replace(/^##\s+/, '') };
     const linhas = b.split('\n');
     if (linhas.every((l) => /^\s*[-•]\s+/.test(l))) return { lista: linhas.map((l) => l.replace(/^\s*[-•]\s+/, '')) };
@@ -92,6 +96,7 @@ export function blocosDoCorpo(corpo) {
   });
 }
 function blocoHTML(b) {
+  if (b.botao) return botaoHTML(b.botao.texto, b.botao.link);
   if (b.subtitulo) return `<h2 style="margin:22px 0 10px;font-size:19px;line-height:1.3;color:${COR.petroleo};font-family:Arial,Helvetica,sans-serif">${enfeitar(b.subtitulo)}</h2>`;
   if (b.lista) return `<ul style="margin:0 0 16px;padding-left:22px;font-size:16px;line-height:1.65;color:${COR.texto}">${b.lista.map((x) => `<li style="margin-bottom:6px">${enfeitar(x)}</li>`).join('')}</ul>`;
   if (b.p) return `<p style="${P_ESTILO}">${b.p.split('\n').map(enfeitar).join('<br>')}</p>`;
@@ -129,7 +134,7 @@ ${titulo ? `<h1 style="margin:0 0 18px;font-size:24px;line-height:1.25;color:${C
 ${antes.map(blocoHTML).join('\n')}
 ${botao}
 </td></tr>`;
-    const linhasTexto = antes.map((b) => (b.subtitulo ? `\n${semEnfeite(b.subtitulo).toUpperCase()}` : b.lista ? b.lista.map((x) => `• ${semEnfeite(x)}`).join('\n') : b.p ? semEnfeite(b.p) : ''));
+    const linhasTexto = antes.map((b) => (b.botao ? `${b.botao.texto}: ${b.botao.link}` : b.subtitulo ? `\n${semEnfeite(b.subtitulo).toUpperCase()}` : b.lista ? b.lista.map((x) => `• ${semEnfeite(x)}`).join('\n') : b.p ? semEnfeite(b.p) : ''));
     texto = [titulo, ...linhasTexto, temContinuar ? `Continuar lendo: ${ler}` : (m.botao_texto && m.botao_link ? `${m.botao_texto}: ${m.botao_link}` : '')].filter(Boolean).join('\n\n');
   }
   const corpoHTML = m.formato === 'html'
