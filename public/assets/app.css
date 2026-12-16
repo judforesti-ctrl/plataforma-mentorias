@@ -1052,3 +1052,28 @@ button.fn-barra:hover, button.fn-barra:focus-visible { background: var(--faixa);
 .cc-novo input, .cc-novo select, .cc-novo textarea { background: var(--ok-claro); }
 .btn-link { background: none; border: 0; padding: 0; color: var(--petroleo); text-decoration: underline; cursor: pointer; font: inherit; }
 @media (max-width: 900px) { #cc-colunas { grid-template-columns: 1fr !important; } }
+
+/* Retrospectiva 2026 (script 93, telas/retrospectiva.js): página da pessoa em tela cheia por cima da plataforma + botão do canto */
+html.retro-aberta, html.retro-aberta body { overflow: hidden; }
+.retro-fundo { position: fixed; inset: 0; z-index: 100; background: #091216; }
+.retro-fundo iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #091216; }
+.retro-fechar { position: absolute; top: 18px; right: 18px; z-index: 2; appearance: none; border: 1px solid rgba(255, 255, 255, .25); border-radius: 99px;
+  background: rgba(9, 18, 22, .82); color: #fff; font: 700 14px/1 var(--f-titulo); padding: 0 18px; min-height: 44px; cursor: pointer; }
+.retro-fechar:hover { background: #1C3139; }
+.retro-fechar:focus-visible { outline: 3px solid var(--bege); outline-offset: 2px; }
+/* no celular a página ocupa a tela toda e já tem o "Minimizar" junto dos botões dela */
+@media (max-width: 540px) { .retro-fechar { display: none; } }
+.retro-botao { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 35; appearance: none; border: 0;
+  border-radius: 99px; background: var(--petroleo); color: #fff; font: 700 13.5px/1 var(--f-titulo); padding: 0 16px; min-height: 44px;
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer; box-shadow: 0 10px 26px rgba(9, 18, 22, .28); }
+.retro-botao span { color: var(--bege); font-size: 15px; }
+.retro-botao:hover { background: var(--petroleo-3); }
+.retro-botao:focus-visible { outline: 3px solid var(--bege); outline-offset: 2px; }
+@media print { .retro-botao { display: none; } }
+.retro-dica { position: fixed; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 36; max-width: min(260px, calc(100vw - 32px));
+  background: var(--bege-claro); color: var(--petroleo); font: 600 13.5px/1.4 var(--f-texto); padding: 10px 14px; border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(9, 18, 22, .22); }
+.retro-dica::after { content: ""; position: absolute; right: 28px; bottom: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--bege-claro); }
+.retro-botao.pulsa { animation: retro-pulsa 1.2s ease-in-out 3; }
+@keyframes retro-pulsa { 50% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(200, 174, 124, .35); } }
+@media (prefers-reduced-motion: reduce) { .retro-botao.pulsa { animation: none; } }

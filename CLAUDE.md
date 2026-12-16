@@ -1694,6 +1694,21 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   vermelho, "vale cobrar a Contabilizei"; em 16/12, 5 módulos da Unicred pedidos em 07/12).
   Testes (fora do git): /home/claude/teste-desemp (dados.json = export real; t.mjs regras; t.py tela no Chrome sem janela com
   seed-real.js e SheetJS do npm; t2.py as outras abas).
+- RETROSPECTIVA 2026 DENTRO DA PLATAFORMA (2026-12-16, script 93; pedido da Juliana: "todos os mentores, na próxima vez que
+  entrarem na plataforma, já recebam suas retrospectivas; a Cintia também, e as sócias também"). As retrospectivas são páginas
+  stories feitas FORA do repositório (projeto da conversa "Retrospectiva 2026"; site próprio retrospectiva-mentorei.netlify.app,
+  time judforesti, uma pasta `<nome>-<código>` por pessoa, sem indexação). Tabela `retrospectivas` (perfil_id + ano, url, ativo,
+  visto_em, vezes, ultima_vez_em; a pessoa lê só a dela, administração tudo) e rpc `retrospectiva_vista(ano)` (security definer).
+  Os ENDEREÇOS NÃO VÃO PARA O GIT (repositório público; o código da pasta é o que protege a página): gravados pelo conector
+  (13: Carla, Cintia, Cláudia, Viviane, Juliana, Isaac, Vanessa, Juliano, Monica, Paula, Yngrid, Lorena, Luciane; quem não tem
+  linha não vê nada). `telas/retrospectiva.js`, chamada pelo app.js depois de cada tela (fora do primeiro acesso e do "ver como"):
+  sem visto_em abre SOZINHA uma vez em tela cheia (iframe com `?plataforma=1`) e marca vista; botão fixo "✨ Retrospectiva 2026"
+  no canto de baixo à direita (até 01/03/2027) reabre (conta `vezes`). Fechar: o "✕" da própria página (só aparece com
+  `?plataforma=1`; avisa por postMessage `{tipo:'retrospectiva-minimizar'}`, a plataforma só aceita da origem do site), Esc, o
+  Voltar do celular (a abertura põe um passo no histórico) e, no computador, o "Minimizar ✕" da plataforma no canto (no celular
+  some: a página ocupa a tela). Na primeira vez, ao fechar, balão "Quando quiser rever… é só tocar aqui" em cima do botão por 6 s.
+  O site da retrospectiva não manda X-Frame-Options (abre no iframe). Para mostrar de novo a alguém: `visto_em = null`.
+  Teste (fora do git): /home/claude/teste-retro (plataforma/ com base.js de mentira na porta 8901, site/ na 8902, t.py).
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é

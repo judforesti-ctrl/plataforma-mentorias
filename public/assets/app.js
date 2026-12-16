@@ -246,6 +246,8 @@ async function abrir() {
       const cab = faixa && alvo.querySelector('.cab');
       if (faixa) { if (cab) cab.after(faixa); else alvo.prepend(faixa); }
     }
+    // Retrospectiva 2026 (script 93): abre sozinha uma vez em tela cheia e deixa o botão do canto para rever (telas/retrospectiva.js)
+    if (!precisaPrimeiroAcesso) import('./telas/retrospectiva.js').then((m) => m.retrospectiva(ctx)).catch(() => {});
     if (!ctx.perfil.foto_url && !precisaPrimeiroAcesso) {
       const { lembreteFoto } = await import('./telas/foto-lembrete.js');
       const faixa = lembreteFoto(ctx, rota);
