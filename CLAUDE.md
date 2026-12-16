@@ -1630,6 +1630,9 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   equipe abrir, ver os campos em amarelo ("antes era…", "usar o anterior") e salvar (conferido_em). Copiar link / WhatsApp / e-mail
   abrem a mensagem pronta (`mensagemDoLink`) e marcam link_enviado_em; nada sai sozinho. Só administração (RLS), porque tem dado
   comercial. Sem o script 92: lista e dados básicos funcionam, com aviso.
+  SCRIPT 92 RODADO pelo conector em 16/12 (2ª tentativa, com a aprovação dela no cartão do Supabase): 13 e-mails de fora já
+  guardados em convidados_salvos; segmento de mercado preenchido em 85 clientes que já compraram (regras por nome/razão/sistema,
+  só o vazio, `historico` acao 'cadastro_completado').
   Testes (fora do git): /home/claude/teste-vivi (regras.mjs no Node; t.py no Chrome sem janela com web/supabase-falso.js e
   web/seed.js; srv/t.mjs testa /api/reuniao com Supabase e Google de mentira).
   ACERTOS DE DADOS DO MESMO DIA (pedido da Ju, tudo logado em `historico` com o perfil dela): Unicentro "Programa Lidera
