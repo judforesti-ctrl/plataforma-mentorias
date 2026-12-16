@@ -1710,6 +1710,43 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   O site da retrospectiva não manda X-Frame-Options (abre no iframe). Para mostrar de novo a alguém: `visto_em = null`.
   Teste (fora do git): /home/claude/teste-retro (plataforma/ com base.js de mentira na porta 8901, site/ na 8902, t.py).
 
+- ROTAS DE VISITA (2026-12-16, script 94 (no banco: migração 93_rotas_de_visita) rodado pelo conector no mesmo dia; pedido da Juliana: "vou começar a prospecção, inclusive
+  presencial, de toda a base de cooperativas que ainda não trabalham com a gente: descer no aeroporto de tal cidade, as cooperativas num
+  raio e uma rota de 1, 2, 3 dias"; e depois: "sugira as visitas por proximidade, cada visita dura em média 1 hora e meia, facilite
+  nossa vida"). Vendas → aba "Rotas de visita" (`#/vendas/rotas[/<rota>]`, `telas/rotas.js`; regras puras em `public/assets/rotas-regras.js`,
+  testadas no Node com os dados reais; dados abertos em `public/assets/dados/aeroportos.js` (129 aeroportos com voo regular, OurAirports)
+  e `municipios.js` (5.570 cidades com o centro, IBGE via kelvins/municipios-brasileiros)). BANCO (94): `empresas_local` (lat/lng da sede,
+  precisao cep|cidade, cep, ibge, situacao_receita; só admin) e `rotas_visita` (nome, ida, partida, termino, opcoes {opcoes, filtros,
+  termino, fixas, tirar}, plano (dias e itens enxutos: só id, nome, cidade e ponto), paradas {<empresa>: {status a_marcar|aguardando|
+  marcada|recusou|visitada, quando, obs, por, em}}, quem_vai; só admin). ENDEREÇOS: em 16/12 o Claude buscou pelo navegador dela os 514
+  CNPJs (minhareceita.org; reserva open.cnpja.com) e o ponto pelo CEP (cep.awesomeapi.com.br, que devolve lat/lng): 513 em empresas_local,
+  e endereco/cep/cidade/uf completados SÓ onde estavam vazios (de 81 para 514 empresas com endereço); 11 CNPJs estão BAIXADOS na
+  Receita (cooperativas incorporadas) e ficam fora das rotas. Empresa nova sem local: botão "Buscar o endereço de N pelo CNPJ" na aba
+  (mesmo caminho, pelo navegador). QUEM ENTRA (`candidatosDe`): Nunca compraram + Clientes inativos (Clientes ativos opcional), só
+  cooperativas (opcional), por sistema; fora: "Cliente sem nome", lista 'Cadastro repetido', tirada da lista (perdida sem_perfil sem outra
+  aberta) e fechada na Receita; ponto = empresas_local, senão o centro da cidade (nome da cidade com acento pelo IBGE). Nota = a do Meu
+  dia (+2 estado com clientes, porte Grande +2/Central +1, e-mail e telefone +0,5) + 2 se já comprou + 1 se a conversa já anda.
+  "Onde vale a pena pousar": os 8 aeroportos com mais cooperativas no raio (linha reta), "Planejar daqui". A VIAGEM: aeroporto ou cidade
+  (de carro), onde termina (mesmo lugar, outro aeroporto, não precisa voltar), raio, dia da ida (avisa sábado, domingo e feriado), dias
+  (1 a 7), saída no 1º dia, hora de estar de volta no último, saída nos outros dias, fim da última visita, duração da visita (PADRÃO 1 h 30,
+  decisão dela), visitas por dia (4), almoço (1 h, entre 11h30 e 14h, onde estiver ou no caminho), dormir (na cidade da última visita ou
+  sempre na cidade de partida, com "dirigir no máximo até") e "Escolher primeiro" (PADRÃO "As mais perto umas das outras", decisão dela;
+  ou com peso para a nota). Opções e filtros em localStorage "mentorei.rotas". PLANEJADOR (`planejar`/`simular`): inserção gulosa
+  (valor da visita ÷ (minutos de carro a mais + duração da visita), só onde cabe nos horários) + 2-opt e mudar uma visita de lugar para
+  rodar menos estrada; visita começa no quarto de hora seguinte; devolve dias, itens (viagem, visita, almoço), pernoite, km e horas de
+  carro, "ficaram de fora" e "não couberam" (as incluídas à mão). TEMPOS: tabela das ruas do OSRM público (router.project-osrm.org,
+  uma consulta por rota, até 90 pontos, +10% e +5 min por trecho), senão estimativa (linha reta × 1,3, 45 a 75 km/h) ajustada pela
+  tabela; o desenho do caminho de cada dia também vem do OSRM (tracejado reto se não vier). MAPA: Leaflet 1.9.4 do cdnjs com o mapa
+  "voyager" da CARTO (dentro de `.rt-mapa-caixa`, z-index 0, para as janelas ficarem por cima). Cada visita: Google Maps e Waze (pelo
+  endereço), telefone, "Marcar a visita" (janela com mensagem pronta `mensagemVisita` com a hora falada 9h45, Ligar, WhatsApp para o
+  telefone da cooperativa e para contatos com WhatsApp, Copiar; "Como ficou?": marcada = interação 'reuniao' (funil → Reunião marcada)
+  + próximo contato da oportunidade no dia e hora da visita (entra no Meu dia e na agenda); esperando ou não deu = anotação; sem
+  oportunidade aberta cria "Prospecção presencial" em A prospectar), "Como foi a visita" (janelaRegistrar com 'apresentacao' → status
+  visitada) e "Tirar" (refaz). Marcar salva a rota sozinha. "Incluir" (lista de fora ou no mapa) refaz com ela. Rotas salvas no alto
+  (situação de cada uma; ✕ apaga só a rota). Excel (Rota, Dias, Ficaram de fora) e Imprimir (página A4 simples). Testes (fora do git):
+  /home/claude/teste-rotas (t1/t2/t3/t4.mjs regras; t.py e t5.py telas no Chrome sem janela com supabase-falso, seed.js dos dados reais,
+  Leaflet e SheetJS do npm e OSRM de mentira; OSRM=0 testa a estimativa).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

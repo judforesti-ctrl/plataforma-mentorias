@@ -71,7 +71,7 @@ export function diaConversa(q) {
   if (Number.isNaN(d.getTime())) return '';
   return soDia(d) ? d.toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : dataBR(q);
 }
-const ABAS = [['hoje', 'Meu dia'], ['pipeline', 'Pipeline'], ['metas', 'Metas do mês'], ['prospeccao', 'Prospecção'], ['clientes', 'Clientes'], ['pessoa-fisica', 'Pessoa física'], ['funis', 'Funis de e-mail'], ['relatorios', 'Relatórios'], ['modelos', 'Modelos de mensagem']];
+const ABAS = [['hoje', 'Meu dia'], ['pipeline', 'Pipeline'], ['metas', 'Metas do mês'], ['prospeccao', 'Prospecção'], ['rotas', 'Rotas de visita'], ['clientes', 'Clientes'], ['pessoa-fisica', 'Pessoa física'], ['funis', 'Funis de e-mail'], ['relatorios', 'Relatórios'], ['modelos', 'Modelos de mensagem']];
 // empresas(*): os campos do script 23 (sistema, central, telefone, e-mail, situação) vêm junto quando existem
 const SEL_OP = '*, empresa:empresas(*), contato:contatos(id, nome, email, whatsapp), responsavel:perfis!oportunidades_responsavel_id_fkey(id, nome, foto_url)';
 
@@ -200,6 +200,7 @@ export async function render(ctx, el, params) {
   const alvo = el.querySelector('#conteudo');
   if (aba === 'hoje') return (await import('./vendas-dia.js')).abaMeuDia(ctx, alvo, d, recarregar);
   if (aba === 'prospeccao') return (await import('./prospeccao.js')).abaProspeccao(ctx, alvo, d, recarregar, params[1] ? decodeURIComponent(params[1]) : null);
+  if (aba === 'rotas') return (await import('./rotas.js')).abaRotas(ctx, alvo, d, params);
   if (aba === 'clientes') return abaClientes(ctx, alvo, d, recarregar);
   if (aba === 'pessoa-fisica') return (await import('./pessoa-fisica.js')).abaPessoaFisica(ctx, alvo, recarregar);
   if (aba === 'funis') return (await import('./funis.js')).abaFunis(ctx, alvo, d, params.slice(1));

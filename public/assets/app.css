@@ -1077,3 +1077,21 @@ html.retro-aberta, html.retro-aberta body { overflow: hidden; }
 .retro-botao.pulsa { animation: retro-pulsa 1.2s ease-in-out 3; }
 @keyframes retro-pulsa { 50% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(200, 174, 124, .35); } }
 @media (prefers-reduced-motion: reduce) { .retro-botao.pulsa { animation: none; } }
+/* Vendas › Rotas de visita (16/12/2026) */
+.rt-mapa-caixa { position: relative; z-index: 0; margin-top: 14px; border-radius: var(--raio, 14px); overflow: hidden; border: 1px solid var(--linha); background: #e9eef0; }
+#rt-mapa { height: 460px; }
+@media (max-width: 700px) { #rt-mapa { height: 340px; } }
+.rt-pino { background: none; border: 0; }
+.rt-pino span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font: 800 12px/1 var(--f-titulo, sans-serif); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.rt-pino span.rt-base { width: 30px; height: 30px; background: var(--petroleo); color: var(--bege); font-size: 15px; }
+.rt-linha { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.rt-linha > li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start; }
+.rt-hora { font-variant-numeric: tabular-nums; font-size: 14px; }
+.rt-carro { color: var(--apagado); font-size: 12.5px; }
+.rt-carro span { grid-column: 2; border-left: 2px dashed var(--linha); padding: 2px 0 2px 10px; }
+.rt-visita { background: var(--faixa, #F7F3EC); border-radius: 12px; padding: 10px 12px; }
+.rt-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 800; font-size: 11.5px; }
+.rt-sug { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: #fff; border: 1px solid var(--linha); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); display: grid; max-height: 280px; overflow: auto; }
+.rt-sug button { text-align: left; background: none; border: 0; padding: 8px 12px; cursor: pointer; font: inherit; }
+.rt-sug button:hover, .rt-sug button:focus { background: var(--bege-claro, #f6f1e8); }
+@media (max-width: 560px) { .rt-linha > li { grid-template-columns: 50px 1fr; gap: 8px; } }
