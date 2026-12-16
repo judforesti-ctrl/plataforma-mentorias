@@ -290,17 +290,36 @@ async function completarTomador(v) {
   if (Object.keys(muda).length) { const r = await sb.from('fin_tomadores').update(muda).eq('documento', doc); if (r.error) throw r.error; }
 }
 
-// Receita Federal pela BrasilAPI (pública, sem chave)
+// Receita Federal pela BrasilAPI (pública, sem chave); se ela não responder (às vezes recusa
+// várias consultas seguidas), tenta a consulta aberta do CNPJá.
+const nomeDeCidade = (s) => s ? s.toLowerCase().replace(/(^|\s|-)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (m) => m.toLowerCase()) : '';
+const foneBonito = (f) => { f = String(f || '').replace(/\D/g, ''); return f ? f.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : ''; };
+const cepBonito = (c) => c ? String(c).replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2') : '';
 export async function buscarCnpj(n) {
-  const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${n}`);
-  if (!r.ok) throw new Error(r.status === 404 ? 'CNPJ não encontrado' : `erro ${r.status}`);
-  const x = await r.json();
-  const fone = String(x.ddd_telefone_1 || '').replace(/\D/g, '');
-  return { razao_social: x.razao_social || '', nome_fantasia: x.nome_fantasia || '', cep: x.cep ? String(x.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '',
-    logradouro: [x.descricao_tipo_de_logradouro, x.logradouro].filter(Boolean).join(' ').trim(), numero: x.numero || '', complemento: x.complemento || '',
-    bairro: x.bairro || '', cidade: x.municipio ? x.municipio.toLowerCase().replace(/(^|\s|-)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (m) => m.toLowerCase()) : '',
-    uf: x.uf || '', telefone: fone ? fone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '', email: (x.email || '').toLowerCase(),
-    tipo: /cooperativa/i.test(x.razao_social || '') ? 'cooperativa' : '' };
+  let erro;
+  try {
+    const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${n}`);
+    if (r.status === 404) throw new Error('CNPJ não encontrado');
+    if (r.ok) {
+      const x = await r.json();
+      return { razao_social: x.razao_social || '', nome_fantasia: x.nome_fantasia || '', cep: cepBonito(x.cep),
+        logradouro: [x.descricao_tipo_de_logradouro, x.logradouro].filter(Boolean).join(' ').trim(), numero: x.numero || '', complemento: x.complemento || '',
+        bairro: x.bairro || '', cidade: nomeDeCidade(x.municipio), uf: x.uf || '', telefone: foneBonito(x.ddd_telefone_1), email: (x.email || '').toLowerCase(),
+        tipo: /cooperativa/i.test(x.razao_social || '') ? 'cooperativa' : '' };
+    }
+    erro = new Error(`erro ${r.status}`);
+  } catch (e) { if (e.message === 'CNPJ não encontrado') throw e; erro = e; }
+  try {
+    const r = await fetch(`https://open.cnpja.com/office/${n}`);
+    if (r.status === 404) throw new Error('CNPJ não encontrado');
+    if (!r.ok) throw new Error(`erro ${r.status}`);
+    const x = await r.json(); const a = x.address || {}; const f = (x.phones || [])[0];
+    const razao = x.company?.name || '';
+    return { razao_social: razao, nome_fantasia: x.alias || '', cep: cepBonito(a.zip), logradouro: a.street || '', numero: a.number || '',
+      complemento: a.details || '', bairro: a.district || '', cidade: a.city || '', uf: a.state || '',
+      telefone: f ? foneBonito(`${f.area}${f.number}`) : '', email: ((x.emails || [])[0]?.address || '').toLowerCase(),
+      tipo: /cooperativa/i.test(razao) ? 'cooperativa' : '' };
+  } catch (e) { throw e.message === 'CNPJ não encontrado' ? e : (erro || e); }
 }
 export async function buscarCep(n) {
   const r = await fetch(`https://brasilapi.com.br/api/cep/v1/${n}`);

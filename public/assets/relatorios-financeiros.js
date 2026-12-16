@@ -47,8 +47,24 @@ export const ufDe = (e, ufNota = null) => String((e && e.uf) || ufNota || '').to
 
 // ---------- base do faturamento ----------
 // notas: [{numero, emissao, empresa_id, valor, uf}] · linhas: fin_receber · cnpjDe(linha) → 'principal' | 'outro'
+// A numeração das notas recomeçou em novembro de 2026 (nota 4, 8, 9…): o mesmo número existe numa nota de 2019. Por isso a linha
+// só "é" a nota importada se o número bate E a data da nota fica a até 90 dias da linha (notaDaLinha).
+export function notaDaLinha(porNumero, l) {
+  const num = Number(l.nota_numero) || null;
+  const dia = l.nota_emitida_em || l.data;
+  if (!num || !dia || !porNumero.has(num)) return null;
+  const perto = porNumero.get(num).filter((n) => n.emissao && Math.abs(diasEntre(n.emissao, dia)) <= 90);
+  return perto.sort((a, b) => Math.abs(diasEntre(a.emissao, dia)) - Math.abs(diasEntre(b.emissao, dia)))[0] || null;
+}
+export const diasEntre = (a, b) => Math.round((new Date(`${b}T12:00:00Z`) - new Date(`${a}T12:00:00Z`)) / 86400000);
+export function notasPorNumero(notas) {
+  const m = new Map();
+  for (const n of notas) { const k = Number(n.numero) || null; if (k) (m.get(k) || m.set(k, []).get(k)).push(n); }
+  return m;
+}
+
 export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'principal' }) {
-  const numeros = new Set(notas.map((n) => Number(n.numero)).filter(Boolean));
+  const porNumero = notasPorNumero(notas);
   const corte = notas.reduce((m, n) => (n.emissao && n.emissao > m ? n.emissao : m), '');
   const usadas = new Set();
   const itens = [];
@@ -56,17 +72,38 @@ export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'princ
     if (l.situacao === 'cancelado' || !l.data || !l.empresa_id || !(Number(l.valor) > 0)) continue;
     const cnpj = cnpjDe(l) || 'principal';
     const num = Number(l.nota_numero) || null;
+    const nota = cnpj === 'outro' ? null : notaDaLinha(porNumero, l);
     let vale;
     if (cnpj === 'outro') vale = true;                                 // o CNPJ novo nunca está nas notas importadas
-    else if (num && numeros.has(num)) { vale = true; usadas.add(num); } // a linha fica no lugar da nota
+    else if (nota) { vale = true; usadas.add(nota); }                  // a linha fica no lugar da nota
     else vale = num ? true : l.data > corte;
     if (vale) itens.push({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor), cnpj, origem: 'plataforma', ref: l.id });
   }
   for (const n of notas) {
-    if (!n.emissao || !n.empresa_id || usadas.has(Number(n.numero))) continue;
+    if (!n.emissao || !n.empresa_id || usadas.has(n)) continue;
     itens.push({ empresa_id: n.empresa_id, data: n.emissao, valor: Number(n.valor || 0), cnpj: 'principal', origem: 'nota', ref: n.numero, uf: n.uf || null });
   }
   return { itens: itens.sort((a, b) => a.data.localeCompare(b.data)), corte };
+}
+
+// Planos de faturamento lançados duas vezes (16/12/2026: a Brasdiesel tinha o plano de 30/10, ligado ao programa e às entradas do
+// banco, e outro igual de 08/12, ligado à turma). Iguais = mesmo cliente, por parcelas, mesmo valor total, as mesmas parcelas
+// (descrição e valor) e não são de turmas ou programas diferentes. Devolve Map(plano repetido → plano que fica, o mais antigo).
+// Os números da Previsão, dos Relatórios e do Desempenho contam só o que fica, até alguém apagar o repetido.
+export function planosRepetidos(planos = [], linhas = []) {
+  const ls = new Map();
+  for (const l of linhas) if (l.plano_id && l.situacao !== 'cancelado') (ls.get(l.plano_id) || ls.set(l.plano_id, []).get(l.plano_id)).push(l);
+  const assinatura = (p) => (ls.get(p.id) || []).map((l) => `${String(l.descricao || '').trim().toLowerCase()}|${Number(l.valor).toFixed(2)}`).sort().join(';');
+  const ord = planos.filter((p) => p.modo === 'parcelas' && Number(p.valor_total) > 0 && (ls.get(p.id) || []).length >= 2)
+    .sort((a, b) => String(a.criado_em || '').localeCompare(String(b.criado_em || '')));
+  const fora = new Map();
+  for (let i = 0; i < ord.length; i++) for (let j = i + 1; j < ord.length; j++) {
+    const a = ord[i], b = ord[j];
+    if (fora.has(a.id) || fora.has(b.id) || a.empresa_id !== b.empresa_id || Number(a.valor_total) !== Number(b.valor_total)) continue;
+    if ((a.turma_id && b.turma_id && a.turma_id !== b.turma_id) || (a.programa_id && b.programa_id && a.programa_id !== b.programa_id)) continue;
+    if (assinatura(a) === assinatura(b)) fora.set(b.id, a.id);
+  }
+  return fora;
 }
 
 const filtrar = (itens, { de, ate, cnpj = 'todos' }) => itens.filter((x) => x.data >= de && x.data <= ate && (cnpj === 'todos' || x.cnpj === cnpj));

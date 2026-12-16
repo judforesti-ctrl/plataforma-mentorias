@@ -56,7 +56,9 @@ export async function abaRelatorios(ctx, d, el) {
   const emp = new Map(x.empresas.map((e) => [e.id, e]));
   const ufNota = new Map();
   for (const n of x.notas.slice().sort((a, b) => String(a.emissao).localeCompare(String(b.emissao)))) if (n.empresa_id && n.uf) ufNota.set(n.empresa_id, n.uf);
-  const base = R.baseFaturamento({ notas: x.notas, linhas: d.receber, cnpjDe: d.cnpjDe });
+  // plano lançado duas vezes (mesmas parcelas) conta uma vez só
+  const repetidos = R.planosRepetidos(d.planos, d.receber);
+  const base = R.baseFaturamento({ notas: x.notas, linhas: d.receber.filter((l) => !repetidos.has(l.plano_id)), cnpjDe: d.cnpjDe });
   const nome = (id) => (emp.get(id) || {}).nome || '—';
   const link = (id) => `<a href="#/vendas/empresa/${id}">${esc(nome(id))}</a>`;
   const cnpjNome = (k) => (k === 'todos' ? 'Os dois CNPJs' : esc(d.cnpjs[k].apelido || d.cnpjs[k].nome));

@@ -27,10 +27,12 @@ export async function abaPrevisao(ctx, d, el) {
   if (ops.error) { el.innerHTML = `<div class="aviso erro">${esc(explicarErro(ops.error))}</div>`; return; }
   const propostas = (props.error ? [] : props.data || []).map((p) => ({ oportunidade_id: p.oportunidade_id, versao: p.versao, conteudo: { pagamento: p.pagamento || '', condicoes: p.condicoes || '' } }));
   const nomeEmpresa = (id) => d.empresa(id).nome;
+  // plano lançado duas vezes (mesmas parcelas) conta uma vez só
+  const repetidos = R.planosRepetidos(d.planos, d.receber);
 
   const desenhar = () => {
     const hoje = hojeISO();
-    const pv = R.previsao({ hoje, meses: est.meses, linhas: d.receber, planos: d.planos, cnpjDe: d.cnpjDe, oportunidades: ops.data || [], propostas,
+    const pv = R.previsao({ hoje, meses: est.meses, linhas: d.receber.filter((l) => !repetidos.has(l.plano_id)), planos: d.planos, cnpjDe: d.cnpjDe, oportunidades: ops.data || [], propostas,
       turmas: d.turmas, modulos: d.modulos, programas: d.programas, nomeEmpresa });
     const meta = (m) => { const x = d.meses.find((y) => y.mes === m); return x && x.meta != null ? Number(x.meta) : null; };
     const p3 = R.soma(pv.meses.slice(0, 3), (x) => x.previsto);

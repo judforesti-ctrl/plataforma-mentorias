@@ -205,6 +205,24 @@ export async function pendencias(d, ajuda) {
       janelaContaPaga(d, { despesa: x }, fim);
     } })) });
 
+  // 10b) despesas lançadas duas vezes: a conta fixa (ou à mão) e a mesma saída criada de novo pela conferência do extrato
+  // (16/12/2026: o Simples de novembro, a fatura do cartão e tarifas estavam em dobro e inflavam a DRE do Desempenho)
+  const { despesasEmDobro } = await import('../desempenho-regras.js');
+  const dobro = despesasEmDobro(d.despesas);
+  add({ k: 'dobro', icone: '👯', n: dobro.length, titulo: `${plural(dobro.length, 'despesa parece lançada', 'despesas parecem lançadas')} duas vezes · ${dinheiro(F.soma(dobro, ([a]) => a.valor))} a mais`,
+    texto: 'Mesmo tipo e valor, com poucos dias de diferença: uma veio da conta fixa (ou foi lançada à mão) e a outra a conferência do extrato criou de novo.',
+    feliz: 'Em "Juntar as duas" eu fico com a primeira, marco como paga pelo banco e apago a repetida. A DRE e o caixa ficam certinhos. ✨',
+    linhas: dobro.map(([a, b]) => ({ texto: `${esc(a.descricao)} <small class="apagado">(${dataBR(a.data)})</small> e ${esc(b.descricao)} <small class="apagado">(${dataBR(b.data)})</small> · ${dinheiro(a.valor)}`,
+      botao: 'Juntar as duas', acao: (fim) => juntarDespesas(d, a, b, fim) })) });
+  // 10c) plano de faturamento lançado duas vezes (mesmo cliente, mesmas parcelas e valores)
+  const { planosRepetidos } = await import('../relatorios-financeiros.js');
+  const repetidos = [...planosRepetidos(d.planos, d.receber)];
+  add({ k: 'plano-dobro', icone: '📑', n: repetidos.length, titulo: `${plural(repetidos.length, 'plano de faturamento repetido', 'planos de faturamento repetidos')}`,
+    texto: 'O mesmo cliente com dois planos iguais (mesmas parcelas e valores): o faturamento e a previsão contam em dobro na Visão geral.',
+    feliz: 'Apague o que sobra (abra o plano → Excluir) e eu paro de contar duas vezes. No Desempenho, nos Relatórios e na Previsão eu já conto só um. 😉',
+    href: '#/financeiro/planos', botao: 'Ir para Turmas e mentorias',
+    linhas: repetidos.map(([dup, fica]) => ({ texto: `<b>${esc((d.plano(dup) || {}).titulo || 'Plano')}</b> repete <b>${esc((d.plano(fica) || {}).titulo || 'plano')}</b> · ${esc(d.empresa((d.plano(dup) || {}).empresa_id).nome)}` })) });
+
   // 11) Ajustes: onde sai a nota do segundo CNPJ
   const semOnde = F.CHAVES_CNPJ.filter((k) => !(d.cnpjs[k] || {}).emite_por);
   add({ k: 'ajustes', icone: '⚙️', n: semOnde.length, titulo: `Onde sai a nota ${semOnde.length === 1 ? `da ${esc(d.cnpjs[semOnde[0]].apelido || d.cnpjs[semOnde[0]].nome)}` : 'dos CNPJs'}?`,
@@ -240,6 +258,27 @@ export function desenhar(el, itens, { nome, extras = 0, depois }) {
     try { await alvo.acao(depois); } finally { b.disabled = false; }
   });
 }
+// Junta duas despesas iguais: fica a que não veio do extrato (a conta fixa ou a lançada à mão), marcada como paga com a data e a
+// conta do banco; o movimento do extrato passa a apontar para ela (como "despesa já lançada"); a repetida é apagada.
+async function juntarDespesas(d, a, b, depois) {
+  const fica = a.origem === 'extrato' ? b : a;
+  const sai = fica === a ? b : a;
+  if (!confirm(`Ficar com "${fica.descricao}" (${dataBR(fica.data)}) e apagar "${sai.descricao}" (${dataBR(sai.data)}), de ${dinheiro(sai.valor)}?`)) return;
+  try {
+    const mud = {};
+    if (!fica.pago_em) mud.pago_em = sai.pago_em || sai.data;
+    if (!fica.conta && sai.conta) mud.conta = sai.conta;
+    if (Object.keys(mud).length) { const r = await sb.from('fin_despesas').update(mud).eq('id', fica.id); if (r.error) throw r.error; }
+    // o movimento do extrato que criou a repetida passa a ser "despesa já lançada" (Desfazer volta a conta fixa como estava)
+    const mv = await sb.from('fin_movimentos').update({ despesa_id: fica.id, acao: 'despesa', desfazer: { despesa: { id: fica.id, pago_em: fica.pago_em || null, conta: fica.conta || null } } }).eq('despesa_id', sai.id);
+    if (mv.error) throw mv.error;
+    const r = await sb.from('fin_despesas').delete().eq('id', sai.id);
+    if (r.error) throw r.error;
+    avisar('Pronto: ficou uma só.');
+    depois();
+  } catch (e) { avisar(explicarErro(e), true); }
+}
+
 // cada linha pode ter um botão (botao + acao/href) ou vários (botoes: [{ botao, acao|href, pri }])
 const botoesDa = (l) => l.botoes || (l.botao ? [{ botao: l.botao, acao: l.acao, href: l.href }] : []);
 

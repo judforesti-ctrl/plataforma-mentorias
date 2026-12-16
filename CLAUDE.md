@@ -1632,6 +1632,59 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   comercial. Sem o script 92: lista e dados básicos funcionam, com aviso.
   Testes (fora do git): /home/claude/teste-vivi (regras.mjs no Node; t.py no Chrome sem janela com web/supabase-falso.js e
   web/seed.js; srv/t.mjs testa /api/reuniao com Supabase e Google de mentira).
+  ACERTOS DE DADOS DO MESMO DIA (pedido da Ju, tudo logado em `historico` com o perfil dela): Unicentro "Programa Lidera
+  Operacional" (R$ 36.000, previsto para janeiro) já estava perdida (planilha): ganhou o motivo 'outro' "Não fechou". "Cresol Baser"
+  = "Central Cresol Baser" (01.401.771/0001-53): a turma e a venda do Programa Alicerce (R$ 26.000) passaram para a Central e a
+  venda VOLTOU para Proposta enviada (ela: "ainda não fechou, está aberta"; proposta enviada em 15/12, retorno 21/12); o cadastro
+  "Cresol Baser" (6dbac542…) ficou VAZIO (apagar só com o sim dela). CNPJs pela Receita (cnpja.com): Brasdiesel 88.616.511/0001-83
+  (estava com o CNPJ da própria Mentorei, 61.077.391), Cresol Progresso 02.448.310/0001-07 (Cascavel), Sicredi Expansão
+  41.180.092/0001-16 (Maceió, Central Sicredi Nordeste). QS Jovem: 07.345.292/0001-43 é do Sescoop/BA → virou pagador dos 4 planos
+  e saiu do cliente; o tomador ganhou a razão social certa. CCS (Centro Cooperativo Sicoob) não tem CNPJ próprio: o plano paga
+  pelo Sicoob Confederação (04.891.850/0001-88, como a NF 599). Cresol Grandes Lagos: o CNPJ passou do cadastro repetido para o da
+  turma. Mais Delivery fica sem CNPJ (permuta da Marcia). "Preencher pelo CNPJ" do cadastro tenta a BrasilAPI e, se ela recusar
+  (recusa várias seguidas), a consulta aberta do CNPJá (open.cnpja.com).
+- DESEMPENHO DO FINANCEIRO (2026-12-16, sem script; 2º pedido da Viviane no mesmo dia: "visão do histórico mensal e anual de
+  faturamento, faturamento é NF emitida, desde a fundação do CNPJ" + "performance financeira e previsibilidade": evolução mensal e
+  anual, comparativo entre anos, meta × realizado, crescimento, receita contratada a realizar, realizada a faturar, faturada a receber,
+  recebida, inadimplência, projeção de fechamento do ano, DRE gerencial mensal e acumulada, fluxo de caixa realizado e projetado).
+  Aba Financeiro → Desempenho (`telas/financeiro-desempenho.js`, contas em `public/assets/desempenho-regras.js`, testadas no Node
+  com os dados reais). Ano e CNPJ no alto (localStorage 'mentorei.desempenho'); Excel com uma aba por parte.
+  FATURAMENTO = NOTA EMITIDA pela data da nota (`faturamentoNF`): até a última nota importada (02/10/2026; as notas da Contabilizei
+  vão desde 13/02/2019, a primeira do CNPJ FSK), as notas importadas; depois, as linhas com "Nota emitida" (nota_emitida_em; sem a
+  data, a linha faturada/recebida com número vale pela data da linha); o CNPJ novo vale sempre pela plataforma; plano sem nota
+  (permuta) e cancelada não contam. A nota importada fica com o cliente da linha do Financeiro de mesmo número (cooperativa atendida
+  em vez do Sescoop que pagou). ATENÇÃO: a numeração das notas RECOMEÇOU em nov/2026 (4, 8, 9…): o mesmo número existe em notas de
+  2019; `notaDaLinha` só liga número igual a até 90 dias (corrigido também no `baseFaturamento` dos Relatórios, que apagava as notas
+  antigas de mesmo número). Totais em 16/12: 2019 62,2 mil · 2020 178 mil · 2021 396 mil · 2022 706 mil · 2023 707 mil · 2024
+  1,315 mi · 2025 1,541 mi · 2026 até 16/12 1,714 mi (+11,2% sobre o mesmo período).
+  PARTES: resumo (8 cartões), o ano mês a mês (gráfico realizado × ano anterior × meta, tabela com crescimentos, % da meta,
+  acumulados e recebido) + projeção de fechamento (pelo contratado = faturado + aconteceu sem nota + contratado até 31/12; pelo
+  ritmo = faturado ÷ dias × dias do ano), histórico anual (com a coluna da planilha de controle, que soma pela data do serviço) e a
+  matriz ano × mês em R$ mil, clientes ano a ano (a tabela "Cliente × 2023 · 2024 · 2025 · 2026" que a Vivi mandou; busca, 25 ou
+  todos, selo "novo"), receita (contratado a realizar, realizado a faturar, faturado a receber, vencido por faixa de atraso,
+  inadimplência = vencido ÷ a receber e ÷ faturado de 12 meses), DRE gerencial e fluxo de caixa.
+  DRE (`dre`): receita = notas do mês; impostos no mês do faturamento a que se referem (pago no mês m = do mês m−1; imposto ainda
+  não pago fica de fora e entra a estimativa pela alíquota real; opção "no mês em que foram pagos"); mentores no mês dos serviços
+  (a descrição do pagamento diz o mês; sem ela, o mês anterior ao pagamento; mês sem pagamento ainda = previsão de
+  previsaoMentores); custos diretos (viagem, impressão, material e o que é de turma, mentoria, módulo ou cliente); despesas da
+  empresa (o resto). Só as SÓCIAS veem pró-labore (Ajustes, R$ 30 mil/mês), o resultado depois dele, as despesas pessoais e as
+  retiradas (como o Fechamento); a Cintia vê até o resultado operacional. Antes de jan/2026 não há despesas na plataforma (só receita).
+  CAIXA: realizado = recebido (recebido_em) + outras entradas do extrato − contas pagas (pago_em) − retiradas − reserva, só a partir
+  de configuracoes.financeiro.inicio (antes, os meses ficam num <details> "incompletos"); projetado 6 meses = começa no saldo do
+  último extrato de cada conta, entra a receber (vencimento) e o contratado (data + prazo do plano), sai lançado e não pago, fixas
+  dos meses seguintes, mentores (dia 5 do mês seguinte), imposto estimado (dia 20, se não lançado), média de outros custos e, se
+  marcado, média das retiradas.
+  REPETIDOS: `planosRepetidos` (relatorios-financeiros.js) acha plano de faturamento lançado duas vezes (mesmo cliente, por
+  parcelas, mesmo total e mesmas parcelas, e não são de turmas ou programas diferentes); Desempenho, Relatórios e Previsão contam só
+  o mais antigo e avisam. Em 16/12: "Mentorias Brasdiesel" (Cintia, 08/12, ligado à turma) repete "Brasdiesel · Trilha de Liderança
+  2026" (Ju, 30/10, ligado ao programa e às entradas do banco); a Visão geral ainda conta os dois até alguém apagar.
+  `despesasEmDobro` acha despesa repetida (mesmo tipo e valor, até 10 dias, uma do extrato e a outra fixa/à mão, mesma conta): aviso
+  na DRE e cartão novo no Conferir com "Juntar as duas" (`juntarDespesas` em financeiro-pendencias.js: fica a que não veio do
+  extrato, marcada como paga pelo banco; o movimento passa a apontar para ela como "despesa já lançada"; a repetida é apagada, com
+  confirmação). Em 16/12 eram 3 (Simples de novembro R$ 22.308,75, fatura do cartão R$ 1.711,26, Contabilizei R$ 199,92), que também
+  inflavam a alíquota real. Conferir ganhou também o cartão do plano repetido.
+  Testes (fora do git): /home/claude/teste-desemp (dados.json = export real; t.mjs regras; t.py tela no Chrome sem janela com
+  seed-real.js e SheetJS do npm; t2.py as outras abas).
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é

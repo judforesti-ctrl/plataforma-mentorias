@@ -9,7 +9,7 @@ import { janela, faltaScript } from './agenda-dados.js';
 import { dinheiro, norm } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 
-const ABAS = [['geral', 'Visão geral'], ['relatorios', 'Relatórios'], ['previsao', 'Previsão'], ['conferir', 'Conferir'], ['emitir', 'Emitir nota'], ['receber', 'A receber'], ['pagamentos', 'Agenda de pagamentos'], ['planos', 'Turmas e mentorias'], ['margem', 'Margem'], ['despesas', 'Despesas'], ['extratos', 'Extratos'], ['mentores', 'Mentores'], ['fechamento', 'Fechamento']];
+const ABAS = [['geral', 'Visão geral'], ['desempenho', 'Desempenho'], ['relatorios', 'Relatórios'], ['previsao', 'Previsão'], ['conferir', 'Conferir'], ['emitir', 'Emitir nota'], ['receber', 'A receber'], ['pagamentos', 'Agenda de pagamentos'], ['planos', 'Turmas e mentorias'], ['margem', 'Margem'], ['despesas', 'Despesas'], ['extratos', 'Extratos'], ['mentores', 'Mentores'], ['fechamento', 'Fechamento']];
 // sócia = administração que também é mentora (a Cintia não é): só elas veem o fechamento e a distribuição
 const ehSocia = (p) => p && p.papel === 'admin' && !!p.tambem_mentor;
 // as sócias (despesa pessoal de cada uma): pelos ids em Ajustes, senão pelo primeiro nome
@@ -128,6 +128,8 @@ export async function render(ctx, el, params) {
   const alvo = el.querySelector('#conteudo');
   if (aba === 'conferir') return abaConferir(ctx, d, alvo, recarregar);
   // relatórios e previsão de faturamento (pedidos da Viviane, 16/12/2026)
+  // desempenho: histórico do faturamento (nota emitida) e o painel de performance (pedido da Viviane, 16/12/2026)
+  if (aba === 'desempenho') return (await import('./financeiro-desempenho.js')).abaDesempenho(ctx, d, alvo, { socia: ehSocia(ctx.perfil) });
   if (aba === 'relatorios') return (await import('./financeiro-relatorios.js')).abaRelatorios(ctx, d, alvo);
   if (aba === 'previsao') return (await import('./financeiro-previsao.js')).abaPrevisao(ctx, d, alvo);
   if (aba === 'emitir') return abaEmitir(d, alvo, recarregar);
