@@ -23,10 +23,16 @@ const lerGuardado = () => { try { return JSON.parse(localStorage.getItem(GUARDA)
 const estInicial = () => {
   const g = lerGuardado() || {};
   return { filtros: { ...R.FILTROS_PADRAO, ...(g.filtros || {}) }, opcoes: { ...R.OPCOES_PADRAO, ...(g.opcoes || {}), ...(g.opcoes && !R.PRIORIDADES[g.opcoes.prioridade] ? { prioridade: 'perto' } : {}) }, partida: g.partida || null,
-    termino: g.termino || 'mesmo', terminoPonto: g.terminoPonto || null, ida: '', fixas: [], tirar: [], quemVai: [] };
+    termino: g.termino || 'mesmo', terminoPonto: g.terminoPonto || null, ida: '', fixas: Array.isArray(g.fixas) ? g.fixas : [], tirar: [], quemVai: [],
+    busca: g.busca || null, soEscolhidas: !!g.soEscolhidas };
 };
 let est = null;
-const guardar = () => { try { localStorage.setItem(GUARDA, JSON.stringify({ filtros: est.filtros, opcoes: est.opcoes, partida: est.partida, termino: est.termino, terminoPonto: est.terminoPonto })); } catch (_) { /* sem espaço */ } };
+// a busca e as escolhidas de uma rota salva não vão para a rota nova
+const guardar = () => {
+  const antes = lerGuardado() || {};
+  const meu = est.rotaId ? { fixas: antes.fixas, busca: antes.busca, soEscolhidas: antes.soEscolhidas } : { fixas: est.fixas, busca: est.busca, soEscolhidas: est.soEscolhidas };
+  try { localStorage.setItem(GUARDA, JSON.stringify({ filtros: est.filtros, opcoes: est.opcoes, partida: est.partida, termino: est.termino, terminoPonto: est.terminoPonto, ...meu })); } catch (_) { /* sem espaço */ }
+};
 
 // ---------- mapa (Leaflet pelo cdnjs) ----------
 let leafletP = null;
@@ -140,6 +146,8 @@ export async function abaRotas(ctx, el, d, params) {
   const aeroPorIata = new Map(AEROPORTOS.map((a) => [a[0], a]));
   const nomeAero = (a) => `${a[1]} (${a[0]})`;
   const pontoAero = (a) => ({ tipo: 'aeroporto', iata: a[0], nome: `Aeroporto de ${nomeAero(a)}`, curto: nomeAero(a), uf: a[2], lat: a[3], lng: a[4] });
+  const textoAeroPerto = (p) => R.aeroportosPerto(p, AEROPORTOS, 1)
+    .map((x) => `✈ ${x.maiorPerto ? 'Aeroporto grande mais perto' : 'Aeroporto mais perto'}: <b>${esc(x.nome)} (${x.iata})</b>, ${Math.round(x.km)} km`).join(' · ');
 
   // rota salva aberta (#/vendas/rotas/<id>)
   let rota = params[1] ? rotas.find((r) => r.id === params[1]) || null : null;
@@ -149,13 +157,18 @@ export async function abaRotas(ctx, el, d, params) {
   if (rota && est.rotaId !== rota.id) {
     const o = rota.opcoes || {};
     Object.assign(est, { filtros: { ...R.FILTROS_PADRAO, ...(o.filtros || {}) }, opcoes: { ...R.OPCOES_PADRAO, ...(o.opcoes || {}) }, partida: rota.partida, termino: o.termino || (rota.termino ? 'outro' : 'nenhum'),
-      terminoPonto: rota.termino, ida: rota.ida || '', fixas: o.fixas || [], tirar: o.tirar || [], quemVai: rota.quem_vai || [], rotaId: rota.id, nome: rota.nome });
+      terminoPonto: rota.termino, ida: rota.ida || '', fixas: o.fixas || [], tirar: o.tirar || [], quemVai: rota.quem_vai || [], rotaId: rota.id, nome: rota.nome,
+      busca: o.busca || null, soEscolhidas: !!o.soEscolhidas });
   }
-  if (!rota && est.rotaId) Object.assign(est, { rotaId: null, nome: '', fixas: [], tirar: [] });
+  if (!rota && est.rotaId) est = { ...estInicial(), rotaId: null, nome: '' };
 
   const candidatosAgora = () => R.candidatosDe({ empresas: d.empresas, oportunidades: d.oportunidades, situacao, locais, mun, filtros: est.filtros });
   let base = candidatosAgora();
-  const porId = () => new Map(base.candidatos.map((c) => [c.id, c]));
+  // todas as empresas com ponto no mapa (para procurar e para as escolhidas, mesmo fora do filtro)
+  const todosAgora = () => R.candidatosDe({ empresas: d.empresas, oportunidades: d.oportunidades, situacao, locais, mun, filtros: { quem: ['nunca', 'ex_cliente', 'ativa'], soCoop: false, sistemas: [] } }).candidatos;
+  let todos = todosAgora();
+  let mapaIds = null;
+  const porId = () => { if (!mapaIds) { mapaIds = new Map(todos.map((c) => [c.id, c])); for (const c of base.candidatos) mapaIds.set(c.id, c); } return mapaIds; };
   const terminoAgora = () => (est.termino === 'nenhum' ? null : est.termino === 'outro' && est.terminoPonto ? est.terminoPonto : est.partida);
   const sistemas = [...new Set(d.empresas.filter((e) => e.tipo === 'cooperativa' && e.sistema).map((e) => e.sistema))].sort();
 
@@ -170,10 +183,14 @@ export async function abaRotas(ctx, el, d, params) {
         <label class="check"><input type="checkbox" id="rt-coop"${est.filtros.soCoop ? ' checked' : ''}><span>Só cooperativas</span></label></div>
       <div class="chips mt" id="rt-sist" style="align-items:center"><b class="peq" style="margin-right:4px">Sistema:</b><button type="button" class="btn peq${est.filtros.sistemas.length ? '' : ' escuro'}" data-sist="">Todos</button>${sistemas.map((s) => `<button type="button" class="btn peq${est.filtros.sistemas.includes(s) ? ' escuro' : ''}" data-sist="${esc(s)}">${esc(s)}</button>`).join('')}</div>
       <p class="peq mt" id="rt-base"></p></div>
+    <div class="cartao" id="rt-busca"><h3>Procurar uma cooperativa, cidade ou estado</h3>
+      <p class="peq apagado">Escolha e a plataforma mostra o aeroporto mais perto e as outras empresas em volta, da mais perto para a mais longe. Marque as que vocês querem visitar: elas entram na rota.</p>
+      <div class="mt" style="position:relative;max-width:620px"><input type="search" id="rt-q" placeholder="Ex.: Credicitrus, Cascavel, Santa Catarina" autocomplete="off" aria-label="Procurar uma cooperativa, cidade ou estado"><div class="rt-sug" id="rt-q-sug" hidden></div></div>
+      <div id="rt-perto"></div></div>
     <div class="cartao"><div class="linha" style="flex-wrap:wrap;gap:8px"><h3 style="flex:1">Onde vale a pena pousar</h3>
       <label class="peq" for="rt-raio-r">Raio</label><select id="rt-raio-r" style="width:auto">${[80, 100, 150, 200, 250, 300].map((r) => `<option value="${r}"${Number(est.opcoes.raio) === r ? ' selected' : ''}>${r} km</option>`).join('')}</select></div>
       <p class="peq apagado">Aeroportos com voo regular e quantas cooperativas de quem entra ficam até essa distância (em linha reta). As de maior nota pesam mais.</p>
-      <div class="tabela"><table><thead><tr><th>Aeroporto</th><th>Cooperativas</th><th>Cidades</th><th>Estados</th><th></th></tr></thead><tbody id="rt-ranking"></tbody></table></div></div>
+      <div id="rt-ranking" class="rt-lista mt"></div></div>
     <div class="cartao" id="rt-viagem"><h3>2. A viagem</h3><form id="rt-form" class="grade mt" style="gap:12px" novalidate></form></div>
     <div id="rt-resultado"></div>`;
 
@@ -203,7 +220,7 @@ export async function abaRotas(ctx, el, d, params) {
 
   // ---- quem entra + ranking ----
   function desenharBase() {
-    base = candidatosAgora();
+    base = candidatosAgora(); mapaIds = null;
     const exatas = base.candidatos.filter((c) => c.precisao !== 'cidade').length;
     const pelaCidade = base.candidatos.length - exatas;
     const temCnpj = base.candidatos.filter((c) => c.precisao === 'cidade' && String((empresaPorId.get(c.id) || {}).cnpj || '').replace(/\D/g, '').length === 14);
@@ -215,9 +232,12 @@ export async function abaRotas(ctx, el, d, params) {
     if (bc) bc.addEventListener('click', () => completar(temCnpj.map((c) => empresaPorId.get(c.id)), bc));
     const raio = Number(el.querySelector('#rt-raio-r').value) || 150;
     const rk = R.rankingAeroportos(AEROPORTOS, base.candidatos, raio).slice(0, 8);
-    el.querySelector('#rt-ranking').innerHTML = rk.length ? rk.map((a) => `<tr><td><b>${esc(a.nome)}</b> <span class="apagado">(${a.iata}) · ${a.uf}</span></td><td><b>${a.qtd}</b></td><td>${a.cidades}</td><td>${esc(a.ufs.join(', '))}</td>
-      <td><button class="btn peq" type="button" data-daqui="${a.iata}">Planejar daqui</button></td></tr>`).join('')
-      : '<tr><td colspan="5" class="apagado">Nenhuma cooperativa com esse filtro.</td></tr>';
+    const palavra = (n) => (est.filtros.soCoop ? (n === 1 ? 'cooperativa' : 'cooperativas') : (n === 1 ? 'empresa' : 'empresas'));
+    el.querySelector('#rt-ranking').innerHTML = rk.length ? rk.map((a) => `<div class="rt-item"><div style="flex:1;min-width:0"><b>${esc(a.nome)}</b> <span class="apagado">(${a.iata}) · ${a.uf}</span>
+        <div class="peq apagado"><b>${a.qtd}</b> ${palavra(a.qtd)} em ${a.cidades} ${a.cidades === 1 ? 'cidade' : 'cidades'} · ${esc(a.ufs.join(', '))}</div></div>
+        <button class="btn peq" type="button" data-daqui="${a.iata}">Planejar daqui</button></div>`).join('')
+      : '<p class="apagado">Nenhuma cooperativa com esse filtro.</p>';
+    desenharPerto();
   }
   async function completar(lista, botao) {
     botao.disabled = true;
@@ -227,6 +247,7 @@ export async function abaRotas(ctx, el, d, params) {
       try { const g = await localPeloCnpj(e); const l = await gravarLocal(e, g, mun); if (l) locais.set(e.id, l); else erros++; } catch (_) { erros++; }
       feitos++;
     }
+    todos = todosAgora();
     avisar(`Endereços completados: ${feitos - erros} de ${lista.length}.`);
     desenharBase();
   }
@@ -245,9 +266,138 @@ export async function abaRotas(ctx, el, d, params) {
   el.querySelector('#rt-raio-r').addEventListener('change', (ev) => { est.opcoes.raio = Number(ev.target.value); const f = el.querySelector('#rt-raio'); if (f) f.value = est.opcoes.raio; guardar(); desenharBase(); desenharMapa(); });
   el.querySelector('#rt-ranking').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-daqui]'); if (!b) return;
-    est.partida = pontoAero(aeroPorIata.get(b.dataset.daqui)); est.fixas = []; est.tirar = []; guardar();
+    est.partida = pontoAero(aeroPorIata.get(b.dataset.daqui)); est.tirar = []; guardar();
     desenharForm(); desenharMapa();
     el.querySelector('#rt-viagem').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // ---- procurar: cooperativa, cidade ou estado, e o que fica em volta ----
+  const pontoDaBusca = () => {
+    const b = est.busca; if (!b) return null;
+    if (b.tipo === 'empresa') { const c = porId().get(b.id); return c ? { ...c } : null; }
+    if (b.tipo === 'cidade') { const m = mun.porIbge.get(String(b.ibge)); return m ? { lat: m.lat, lng: m.lng, nome: m.nome, cidade: m.nome, uf: m.uf, tipo: 'cidade' } : null; }
+    return null;                                    // estado: não tem um ponto só
+  };
+  const LIMITE_PERTO = 20;
+  let mostrarTodasPerto = false;
+  function listaPerto() {
+    const b = est.busca; if (!b) return [];
+    const raio = Number(est.opcoes.raio) || 150;
+    if (b.tipo === 'uf') return base.candidatos.filter((c) => c.uf === b.uf).map((c) => ({ c, km: null }))
+      .sort((x, y) => (x.c.cidade || '').localeCompare(y.c.cidade || '') || (Number(y.c.nota) || 0) - (Number(x.c.nota) || 0));
+    const p = pontoDaBusca(); if (!p) return [];
+    return R.emVolta(p, base.candidatos.filter((c) => c.id !== p.id), raio);
+  }
+  function desenharPerto() {
+    const alvo = el.querySelector('#rt-perto');
+    if (!alvo) return;
+    const b = est.busca;
+    if (!b) { alvo.innerHTML = ''; return; }
+    const p = pontoDaBusca();
+    if (b.tipo !== 'uf' && !p) { alvo.innerHTML = '<p class="apagado mt">Não achei esse lugar no mapa. Procure de novo.</p>'; return; }
+    const raio = Number(est.opcoes.raio) || 150;
+    const lista = listaPerto();
+    const esc1 = (id) => est.fixas.includes(id);
+    const titulo = b.tipo === 'uf' ? `${R.ESTADOS[b.uf]} (${b.uf})` : b.tipo === 'empresa' ? `${p.nome} · ${p.cidade || ''}/${p.uf || ''}` : `${p.nome} · ${p.uf}`;
+    // aeroportos: o mais perto (cidade ou empresa) ou os do estado com mais empresas
+    let aeros;
+    if (b.tipo === 'uf') {
+      const doEstado = lista.map((x) => x.c);
+      aeros = R.rankingAeroportos(AEROPORTOS.filter((a) => a[2] === b.uf), doEstado, raio).slice(0, 4)
+        .map((a) => ({ ...a, texto: `${a.qtd} ${a.qtd === 1 ? 'empresa' : 'empresas'} do estado a até ${raio} km` }));
+    } else {
+      aeros = R.aeroportosPerto(p, AEROPORTOS).map((a) => ({ ...a, texto: `${Math.round(a.km)} km em linha reta · <span data-tempo-aero="${a.iata}">cerca de ${R.duracao(R.estimar(p, a).min)} de carro</span> · ${R.porteAeroporto(a.porte)}${a.maiorPerto ? ' (o grande mais perto)' : ''}` }));
+    }
+    const linha = ({ c, km }) => `<tr><td><input type="checkbox" data-esc="${c.id}"${esc1(c.id) ? ' checked' : ''} aria-label="Visitar ${esc(c.nome)}"></td>
+      <td><a href="#/vendas/empresa/${c.id}">${esc(c.nome)}</a><div class="peq apagado">${esc([c.sistema, c.porte].filter(Boolean).join(' · '))}</div></td>
+      <td>${esc(c.cidade || '')}/${esc(c.uf || '')}</td>
+      ${km == null ? '' : `<td class="peq">${km < 2 ? 'na mesma cidade' : `${Math.round(km)} km · ~${R.duracao(R.estimar(p, c).min)}`}</td>`}
+      <td>${seloSituacao(c.situacao)}</td><td>${c.nota}</td></tr>`;
+    const visiveis = mostrarTodasPerto ? lista : lista.slice(0, LIMITE_PERTO);
+    const nEsc = est.fixas.length;
+    alvo.innerHTML = `<div class="rt-perto mt">
+      <div class="linha" style="gap:8px;flex-wrap:wrap"><h3 style="flex:1">📍 ${esc(titulo)}</h3><button class="btn peq" type="button" id="rt-q-limpar">Fechar a busca</button></div>
+      ${b.tipo === 'empresa' ? `<label class="check mt"><input type="checkbox" data-esc="${p.id}"${esc1(p.id) ? ' checked' : ''}><span>Visitar <b>${esc(p.nome)}</b> ${seloSituacao(p.situacao || 'nunca')}</span></label>` : ''}
+      <h4 class="mt">${b.tipo === 'uf' ? 'Aeroportos do estado com mais empresas por perto' : 'Aeroporto mais perto'}</h4>
+      <div class="rt-lista">${aeros.length ? aeros.map((a) => `<div class="rt-item"><div style="flex:1;min-width:0">✈ <b>${esc(a.nome)}</b> <span class="apagado">(${a.iata}) · ${a.uf}</span><div class="peq apagado">${a.texto}</div></div>
+        <button class="btn peq" type="button" data-daqui="${a.iata}">Planejar daqui</button></div>`).join('') : '<p class="apagado">Nenhum aeroporto com voo regular neste estado.</p>'}</div>
+      <div class="linha mt" style="gap:8px;flex-wrap:wrap;align-items:center"><h4 style="flex:1;margin:0">${b.tipo === 'uf' ? `${lista.length} ${lista.length === 1 ? 'empresa' : 'empresas'} no estado, por cidade` : `${lista.length} ${lista.length === 1 ? 'empresa' : 'empresas'} a até ${raio} km, da mais perto para a mais longe`}</h4>
+        ${lista.length ? `<button class="btn peq" type="button" data-marcar-n="5">Marcar as 5 ${b.tipo === 'uf' ? 'primeiras' : 'mais perto'}</button><button class="btn peq" type="button" id="rt-desmarcar">Desmarcar todas</button>` : ''}</div>
+      ${lista.length ? `<div class="tabela"><table><thead><tr><th></th><th>Empresa</th><th>Cidade</th>${b.tipo === 'uf' ? '' : '<th>Distância</th>'}<th>Situação</th><th>Nota</th></tr></thead><tbody>${visiveis.map(linha).join('')}</tbody></table></div>
+        ${lista.length > visiveis.length ? `<button class="btn peq mt" type="button" id="rt-perto-todas">Ver todas as ${lista.length}</button>` : ''}`
+        : `<p class="apagado">Nenhuma empresa de quem entra até ${raio} km. Aumente o raio lá em "Onde vale a pena pousar" ou mude o filtro.</p>`}
+      <div class="rt-barra-esc mt"><span><b id="rt-n-esc">${nEsc}</b> <span id="rt-n-esc-t">${nEsc === 1 ? 'escolhida' : 'escolhidas'}</span></span>
+        <label class="check"><input type="checkbox" id="rt-so-perto"${est.soEscolhidas ? ' checked' : ''}><span>Só as escolhidas</span></label>
+        <button class="btn pri" type="button" id="rt-montar-esc">Montar a rota com as escolhidas</button></div>
+      ${!plano ? '<div class="rt-mapa-caixa"><div id="rt-mapa"></div></div><p class="peq apagado" style="margin-top:6px">No mapa: ⭐ as escolhidas, os pontos cinza são as outras, ✈ os aeroportos. Clique num ponto para escolher.</p>' : ''}
+    </div>`;
+    if (!plano) { const r = el.querySelector('#rt-resultado'); if (r && r.querySelector('#rt-mapa')) r.innerHTML = ''; }
+    // tempo de carro de verdade até os aeroportos (uma consulta)
+    if (b.tipo !== 'uf') matrizRuas([p, ...aeros]).then((m) => {
+      if (!m) return;
+      const v = R.fazerViagem(m);
+      for (const a of aeros) { const s2 = alvo.querySelector(`[data-tempo-aero="${a.iata}"]`); if (s2) s2.textContent = `${v(a, p).km} km e ${R.duracao(v(a, p).min)} de carro`; }
+    });
+  }
+  function marcar(id, sim) {
+    est.fixas = sim ? [...new Set([...est.fixas, id])] : est.fixas.filter((x) => x !== id);
+    if (sim) est.tirar = est.tirar.filter((x) => x !== id);
+    guardar();
+    el.querySelectorAll(`#rt-perto [data-esc="${id}"]`).forEach((x) => { x.checked = sim; });
+    const n = el.querySelector('#rt-n-esc'); if (n) { n.textContent = est.fixas.length; el.querySelector('#rt-n-esc-t').textContent = est.fixas.length === 1 ? 'escolhida' : 'escolhidas'; }
+    lerForm(); desenharForm();                                          // o aviso das escolhidas no formulário
+    redesenharMapaLogo();
+  }
+  let esperaMapa = null;
+  const redesenharMapaLogo = () => { clearTimeout(esperaMapa); esperaMapa = setTimeout(() => { if (!plano) desenharMapa(); }, 350); };
+  // a partida da rota das escolhidas: o aeroporto mais perto delas (ou do lugar procurado)
+  function montarComEscolhidas() {
+    const ids = porId();
+    const escolhidas = est.fixas.map((id) => ids.get(id)).filter(Boolean);
+    if (!escolhidas.length) { avisar('Marque pelo menos uma empresa para visitar.', true); return; }
+    const meio = R.centro(escolhidas);
+    const raio = Number(est.opcoes.raio) || 150;
+    if (!est.partida || R.distKm(est.partida, meio) > raio) {
+      // perto do lugar procurado (se ele está no meio delas); senão do centro das escolhidas; aeroporto pequeno (poucos voos) só se valer muito a pena
+      const pb = pontoDaBusca();
+      const ref = pb && R.distKm(pb, meio) <= raio ? pb : meio;
+      const a = R.aeroportosPerto(ref, AEROPORTOS, 4).sort((x, y) => (x.km + (x.porte === 'p' ? 50 : 0)) - (y.km + (y.porte === 'p' ? 50 : 0)))[0];
+      est.partida = pontoAero(aeroPorIata.get(a.iata));
+      avisar(`A viagem começa no aeroporto mais perto das escolhidas: ${a.nome} (${a.iata}). Dá para trocar em "2. A viagem".`);
+    }
+    const so = el.querySelector('#rt-so-perto'); est.soEscolhidas = !!(so && so.checked);
+    guardar(); desenharForm(); lerForm(); montar();
+  }
+  // caixa de procurar
+  const q = el.querySelector('#rt-q'), qSug = el.querySelector('#rt-q-sug');
+  let sugestoes = [];
+  q.addEventListener('input', () => {
+    sugestoes = R.procurar(q.value, { empresas: todos, municipios: MUNICIPIOS });
+    if (!sugestoes.length) { qSug.hidden = q.value.trim().length < 2; qSug.innerHTML = '<p class="peq apagado" style="padding:6px 10px">Nada com esse nome.</p>'; return; }
+    const icone = { empresa: '🏢', cidade: '📍', uf: '🗺' };
+    qSug.innerHTML = sugestoes.map((x, i) => `<button type="button" data-i="${i}">${icone[x.tipo]} ${esc(x.nome)} <span class="apagado">· ${esc(x.detalhe)}</span></button>`).join('');
+    qSug.hidden = false;
+  });
+  q.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && sugestoes.length) { ev.preventDefault(); escolherBusca(sugestoes[0]); } if (ev.key === 'Escape') qSug.hidden = true; });
+  qSug.addEventListener('click', (ev) => { const b = ev.target.closest('[data-i]'); if (b) escolherBusca(sugestoes[Number(b.dataset.i)]); });
+  function escolherBusca(x) {
+    est.busca = x.tipo === 'empresa' ? { tipo: 'empresa', id: x.id, nome: x.nome } : x.tipo === 'cidade' ? { tipo: 'cidade', ibge: x.ibge, nome: x.nome, uf: x.uf } : { tipo: 'uf', uf: x.uf, nome: x.nome };
+    if (x.tipo === 'empresa' && !est.fixas.includes(x.id)) est.fixas = [...est.fixas, x.id];   // a empresa procurada já fica escolhida
+    q.value = ''; qSug.hidden = true; mostrarTodasPerto = false; guardar();
+    desenharPerto(); desenharMapa(); desenharForm();
+  }
+  el.querySelector('#rt-perto').addEventListener('change', (ev) => {
+    const c = ev.target.closest('[data-esc]'); if (c) marcar(c.dataset.esc, c.checked);
+    if (ev.target.id === 'rt-so-perto') { est.soEscolhidas = ev.target.checked; const fso = el.querySelector('#rt-so'); if (fso) fso.checked = est.soEscolhidas; guardar(); }
+  });
+  el.querySelector('#rt-perto').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.id === 'rt-q-limpar') { est.busca = null; guardar(); desenharPerto(); if (!plano) { el.querySelector('#rt-resultado').innerHTML = '<div class="rt-mapa-caixa mt2"><div id="rt-mapa"></div></div>'; } desenharMapa(); return; }
+    if (b.id === 'rt-perto-todas') { mostrarTodasPerto = true; desenharPerto(); if (!plano) desenharMapa(); return; }
+    if (b.id === 'rt-desmarcar') { for (const { c } of listaPerto()) if (est.fixas.includes(c.id)) marcar(c.id, false); return; }
+    if (b.dataset.marcarN) { for (const { c } of listaPerto().slice(0, Number(b.dataset.marcarN))) marcar(c.id, true); return; }
+    if (b.id === 'rt-montar-esc') { montarComEscolhidas(); return; }
+    if (b.dataset.daqui) { est.partida = pontoAero(aeroPorIata.get(b.dataset.daqui)); est.tirar = []; guardar(); desenharForm(); if (!plano) desenharMapa(); el.querySelector('#rt-viagem').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
 
   // ---- formulário da viagem ----
@@ -261,7 +411,7 @@ export async function abaRotas(ctx, el, d, params) {
         <div class="campo"><label>Onde a viagem começa</label>
           <div class="chips" id="rt-modo"><button type="button" class="btn peq${ehCidade ? '' : ' escuro'}" data-modo="aeroporto">✈ Aeroporto</button><button type="button" class="btn peq${ehCidade ? ' escuro' : ''}" data-modo="cidade">🚗 Cidade (de carro)</button></div>
           <div class="mt" id="rt-p-aero"${ehCidade ? ' hidden' : ''}><select id="rt-aero" aria-label="Aeroporto">${opAero(p && p.tipo === 'aeroporto' ? p.iata : '')}</select></div>
-          <div class="mt" id="rt-p-cid"${ehCidade ? '' : ' hidden'} style="position:relative"><input type="text" id="rt-cid" placeholder="Digite a cidade, ex.: Campinas" autocomplete="off" value="${ehCidade ? esc(`${p.nome} - ${p.uf}`) : ''}" aria-label="Cidade de partida"><div class="rt-sug" id="rt-sug" hidden></div></div></div>
+          <div class="mt" id="rt-p-cid"${ehCidade ? '' : ' hidden'} style="position:relative"><input type="text" id="rt-cid" placeholder="Digite a cidade, ex.: Campinas" autocomplete="off" value="${ehCidade ? esc(`${p.nome} - ${p.uf}`) : ''}" aria-label="Cidade de partida"><div class="rt-sug" id="rt-sug" hidden></div><p class="peq apagado" id="rt-cid-aero" style="margin-top:6px">${ehCidade ? textoAeroPerto(p) : ''}</p></div></div>
         <div class="campo"><label for="rt-term">Onde termina</label><select id="rt-term"><option value="mesmo"${est.termino === 'mesmo' ? ' selected' : ''}>Volta para o mesmo lugar</option><option value="outro"${est.termino === 'outro' ? ' selected' : ''}>Em outro aeroporto</option><option value="nenhum"${est.termino === 'nenhum' ? ' selected' : ''}>Não precisa voltar</option></select>
           <div class="mt" id="rt-t-aero"${est.termino === 'outro' ? '' : ' hidden'}><select id="rt-aero2" aria-label="Aeroporto da volta">${opAero(est.terminoPonto && est.terminoPonto.iata)}</select></div></div></div>
       <div class="grade g4" style="gap:12px">
@@ -280,7 +430,14 @@ export async function abaRotas(ctx, el, d, params) {
         <div class="campo"><label for="rt-estrada">Dirigir no máximo até</label><input type="time" id="rt-estrada" value="${esc(o.limiteEstrada)}"><small>Para voltar à base à noite.</small></div>
       </div>
       <div class="campo"><label>Quem vai</label><div class="chips" id="rt-quemvai">${d.equipe.filter((p) => p.papel === 'admin').map((p) => `<label class="check" style="margin-right:10px"><input type="checkbox" value="${p.id}"${(est.quemVai.length ? est.quemVai : [ctx.perfil.id]).includes(p.id) ? ' checked' : ''}><span>${esc(primeiroNome(p.nome))}</span></label>`).join('')}</div></div>
+      ${est.fixas.length ? `<div class="aviso">⭐ <b>${est.fixas.length} ${est.fixas.length === 1 ? 'escolhida' : 'escolhidas'}</b> por vocês ${est.fixas.length === 1 ? 'entra' : 'entram'} na rota: ${esc(est.fixas.map((id) => (porId().get(id) || {}).nome).filter(Boolean).slice(0, 6).join(', '))}${est.fixas.length > 6 ? '…' : ''}.
+        <div class="linha mt" style="gap:10px;flex-wrap:wrap"><label class="check"><input type="checkbox" id="rt-so"${est.soEscolhidas ? ' checked' : ''}><span>Só as escolhidas (não completar com outras perto)</span></label>
+        <button class="btn peq" type="button" id="rt-esc-limpar">Limpar as escolhidas</button></div></div>` : ''}
       <div class="linha"><button class="btn pri" type="submit">${plano ? 'Montar a rota de novo' : 'Montar a rota'}</button><span class="peq apagado" id="rt-msg"></span></div>`;
+    const fso = f.querySelector('#rt-so');
+    if (fso) fso.addEventListener('change', () => { est.soEscolhidas = fso.checked; const pso = el.querySelector('#rt-so-perto'); if (pso) pso.checked = fso.checked; guardar(); });
+    const limparEsc = f.querySelector('#rt-esc-limpar');
+    if (limparEsc) limparEsc.addEventListener('click', () => { est.fixas = []; est.soEscolhidas = false; guardar(); desenharForm(); desenharPerto(); desenharMapa(); });
     const modo = f.querySelector('#rt-modo');
     modo.addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-modo]'); if (!b) return;
@@ -289,7 +446,7 @@ export async function abaRotas(ctx, el, d, params) {
       f.querySelector('#rt-p-cid').hidden = b.dataset.modo !== 'cidade';
       if (b.dataset.modo === 'cidade') f.querySelector('#rt-cid').focus();
     });
-    f.querySelector('#rt-aero').addEventListener('change', (ev) => { const a = aeroPorIata.get(ev.target.value); if (a) { est.partida = pontoAero(a); est.fixas = []; est.tirar = []; guardar(); desenharMapa(); } });
+    f.querySelector('#rt-aero').addEventListener('change', (ev) => { const a = aeroPorIata.get(ev.target.value); if (a) { est.partida = pontoAero(a); est.tirar = []; guardar(); desenharMapa(); } });
     f.querySelector('#rt-term').addEventListener('change', (ev) => { f.querySelector('#rt-t-aero').hidden = ev.target.value !== 'outro'; });
     // cidade: sugestões enquanto digita
     const inp = f.querySelector('#rt-cid'), sug = f.querySelector('#rt-sug');
@@ -306,8 +463,8 @@ export async function abaRotas(ctx, el, d, params) {
       const b = ev.target.closest('[data-ibge]'); if (!b) return;
       const m = mun.porIbge.get(b.dataset.ibge);
       est.partida = { tipo: 'cidade', nome: m.nome, curto: `${m.nome} - ${m.uf}`, uf: m.uf, lat: m.lat, lng: m.lng, ibge: m.ibge };
-      est.fixas = []; est.tirar = [];
-      inp.value = `${m.nome} - ${m.uf}`; sug.hidden = true; guardar(); desenharMapa();
+      est.tirar = [];
+      inp.value = `${m.nome} - ${m.uf}`; sug.hidden = true; f.querySelector('#rt-cid-aero').innerHTML = textoAeroPerto(m); guardar(); desenharMapa();
     });
     f.addEventListener('submit', (ev) => { ev.preventDefault(); lerForm(); montar(); });
   }
@@ -323,6 +480,7 @@ export async function abaRotas(ctx, el, d, params) {
     Object.assign(est.opcoes, { raio: Number(v('#rt-raio')) || 150, dias: Number(v('#rt-dias')), saida: v('#rt-saida') || '09:30', voltaAte: v('#rt-volta') || '17:00', inicioDia: v('#rt-ini') || '08:30',
       fimDia: v('#rt-fim') || '18:00', visita: Number(v('#rt-visita')), maxDia: Number(v('#rt-max')), almoco: Number(v('#rt-almoco')), dormir: v('#rt-dormir'), prioridade: v('#rt-prio'), limiteEstrada: v('#rt-estrada') || '20:00' });
     est.quemVai = [...f.querySelectorAll('#rt-quemvai input:checked')].map((i) => i.value);
+    const so = f.querySelector('#rt-so'); if (so) est.soEscolhidas = so.checked;
     el.querySelector('#rt-raio-r').value = [80, 100, 150, 200, 250, 300].includes(est.opcoes.raio) ? est.opcoes.raio : el.querySelector('#rt-raio-r').value;
     guardar();
   }
@@ -334,8 +492,10 @@ export async function abaRotas(ctx, el, d, params) {
     if (est.termino === 'outro' && !est.terminoPonto) { avisar('Escolha o aeroporto da volta.', true); return; }
     const raio = est.opcoes.raio;
     const ids = porId();
-    const noRaio = R.dentroDoRaio(base.candidatos, est.partida, raio);
-    for (const id of est.fixas) { const c = ids.get(id); if (c && !noRaio.includes(c)) noRaio.push(c); }
+    const fixasC = est.fixas.map((id) => ids.get(id)).filter(Boolean);
+    // "só as escolhidas": a rota usa só o que vocês marcaram; senão completa com as mais perto
+    const noRaio = est.soEscolhidas && fixasC.length ? [] : R.dentroDoRaio(base.candidatos, est.partida, raio);
+    for (const c of fixasC) if (!noRaio.includes(c)) noRaio.push(c);
     if (!noRaio.length) { avisar(`Nenhuma empresa de quem entra fica a até ${raio} km. Aumente o raio ou mude o filtro.`, true); return; }
     msg.textContent = 'Calculando os caminhos pelas estradas…';
     const termino = terminoAgora();
@@ -363,6 +523,7 @@ export async function abaRotas(ctx, el, d, params) {
   function desenharResultado() {
     const caixaRes = el.querySelector('#rt-resultado');
     if (!plano) { caixaRes.innerHTML = ''; desenharMapa(); return; }
+    if (el.querySelector('#rt-perto #rt-mapa')) desenharPerto();          // com rota, o mapa fica só no resultado
     // um elemento novo a cada desenho: os cliques não se acumulam
     const alvo = document.createElement('div');
     caixaRes.replaceChildren(alvo);
@@ -427,7 +588,7 @@ export async function abaRotas(ctx, el, d, params) {
     const op = c.op;
     const fone = c.telefone ? `📞 <a href="tel:${esc(limparFone(c.telefone))}">${esc(c.telefone)}</a>` : '<span class="apagado">sem telefone no cadastro</span>';
     return `<li class="rt-visita"><b class="rt-hora">${R.hhmm(it.chegada)}<br><span class="apagado">${R.hhmm(it.saida)}</span></b>
-      <div><div class="linha" style="gap:6px;flex-wrap:wrap"><span class="rt-num" style="background:${cor}">${n}</span><a href="#/vendas/empresa/${c.id}"><b>${esc(c.nome)}</b></a>
+      <div><div class="linha" style="gap:6px;flex-wrap:wrap"><span class="rt-num" style="background:${cor}">${n}</span><a href="#/vendas/empresa/${c.id}"><b>${esc(c.nome)}</b></a>${est.fixas.includes(c.id) ? ' <span class="selo">⭐ escolhida</span>' : ''}
         ${rota ? `<span class="selo ${STATUS[st.status][1]}">${STATUS[st.status][0]}${st.quando ? ` · ${dataBR(st.quando).slice(0, 5)} ${new Date(st.quando).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}` : ''}</span>` : ''}</div>
         <div class="peq apagado">${esc([`${c.cidade || ''}/${c.uf || ''}`, c.sistema, c.porte].filter(Boolean).join(' · '))} · ${seloSituacao(c.situacao || 'nunca')}${op && op.etapa ? ` · ${esc(NOME_ETAPA[op.etapa] || op.etapa)}` : ''}${c.nota ? ` · nota ${c.nota}` : ''}</div>
         <div class="peq">${c.endereco ? esc(`${c.endereco}${c.cep ? ` · CEP ${c.cep}` : ''}`) : '<span class="apagado">Sem o endereço da sede no cadastro: o ponto no mapa é o centro da cidade.</span>'} · ${fone}</div>
@@ -457,32 +618,68 @@ export async function abaRotas(ctx, el, d, params) {
   }
 
   // ---- mapa ----
+  // Sem rota: mostra a busca (o lugar, as empresas em volta, os aeroportos perto) ou o raio da partida. Com rota: os dias.
+  // As escolhidas aparecem sempre com estrela.
   async function desenharMapa() {
     const caixa = el.querySelector('#rt-mapa');
     if (!caixa) { if (mapa) { mapa.remove(); mapa = null; } return; }
     let L;
     try { L = await carregarLeaflet(); } catch (e) { caixa.innerHTML = `<p class="apagado" style="padding:14px">${esc(e.message)}</p>`; return; }
     if (mapa) { mapa.remove(); mapa = null; }
-    if (!el.isConnected) return;
+    if (!el.isConnected || !caixa.isConnected) return;
     mapa = L.map(caixa, { scrollWheelZoom: false });
     L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap · © CARTO', subdomains: 'abcd', maxZoom: 18 }).addTo(mapa);
     const limites = [];
     const pl = plano;
     const naRota = new Set(pl ? pl.dias.flatMap((dd) => dd.itens.filter((i) => i.tipo === 'visita').map((i) => i.parada.id)) : []);
-    if (est.partida) {
-      L.circle([est.partida.lat, est.partida.lng], { radius: (est.opcoes.raio || 150) * 1000, color: '#0E3B44', weight: 1, fillOpacity: 0.04, dashArray: '5 5' }).addTo(mapa);
+    const escolhidas = new Set(est.fixas);
+    const raio = Number(est.opcoes.raio) || 150;
+    const pb = !pl && est.busca ? pontoDaBusca() : null;
+    const popup = (c) => `<b>${esc(c.nome)}</b><br>${esc(c.cidade || '')}/${esc(c.uf || '')}${c.sistema ? ` · ${esc(c.sistema)}` : ''}<br>Nota ${c.nota}`
+      + (pl ? `<br><button type="button" class="btn peq" data-incluir="${c.id}" style="margin-top:6px">Incluir na rota</button>`
+        : `<br><button type="button" class="btn peq" data-escolher="${c.id}" style="margin-top:6px">${escolhidas.has(c.id) ? 'Tirar das escolhidas' : '⭐ Escolher para visitar'}</button>`);
+    const pinoAero = (a) => L.marker([a.lat, a.lng], { icon: L.divIcon({ className: 'rt-pino', html: '<span class="rt-aero">✈</span>', iconSize: [24, 24] }) })
+      .bindPopup(`<b>✈ ${esc(a.nome)} (${a.iata})</b>${a.km != null ? `<br>${Math.round(a.km)} km do lugar procurado` : ''}`).addTo(mapa);
+    // partida e raio (com rota, ou sem busca)
+    if (est.partida && (pl || !est.busca)) {
+      L.circle([est.partida.lat, est.partida.lng], { radius: raio * 1000, color: '#0E3B44', weight: 1, fillOpacity: 0.04, dashArray: '5 5' }).addTo(mapa);
       L.marker([est.partida.lat, est.partida.lng], { icon: L.divIcon({ className: 'rt-pino', html: `<span class="rt-base">${est.partida.tipo === 'aeroporto' ? '✈' : '★'}</span>`, iconSize: [30, 30] }) })
         .bindPopup(`<b>${esc(nomeLugar(est.partida))}</b>`).addTo(mapa);
       limites.push([est.partida.lat, est.partida.lng]);
     }
-    const lista = est.partida ? R.dentroDoRaio(base.candidatos, est.partida, (est.opcoes.raio || 150) * 1.4) : base.candidatos;
-    for (const c of lista) {
-      if (naRota.has(c.id)) continue;
-      L.circleMarker([c.lat, c.lng], { radius: 5, color: '#6b7a80', weight: 1, fillColor: '#9aa7ac', fillOpacity: 0.8 })
-        .bindPopup(`<b>${esc(c.nome)}</b><br>${esc(c.cidade || '')}/${esc(c.uf || '')}${c.sistema ? ` · ${esc(c.sistema)}` : ''}<br>Nota ${c.nota}${pl ? `<br><button type="button" class="btn peq" data-incluir="${c.id}" style="margin-top:6px">Incluir na rota</button>` : ''}`).addTo(mapa);
-      if (!pl && est.partida) limites.push([c.lat, c.lng]);
+    // o lugar procurado: ponto, raio e aeroportos perto
+    let emVolta = null;
+    if (!pl && est.busca) {
+      if (pb) {
+        L.circle([pb.lat, pb.lng], { radius: raio * 1000, color: '#9C7D4C', weight: 1, fillOpacity: 0.04, dashArray: '5 5' }).addTo(mapa);
+        if (est.busca.tipo === 'cidade') L.marker([pb.lat, pb.lng], { icon: L.divIcon({ className: 'rt-pino', html: '<span class="rt-base">📍</span>', iconSize: [30, 30] }) }).bindPopup(`<b>${esc(pb.nome)}</b>`).addTo(mapa);
+        limites.push([pb.lat, pb.lng]);
+        const aeros = R.aeroportosPerto(pb, AEROPORTOS);
+        aeros.forEach((a) => pinoAero(a));
+        limites.push([aeros[0].lat, aeros[0].lng]);
+        emVolta = listaPerto().map((x) => x.c);
+        if (est.busca.tipo === 'empresa') emVolta.push(pb);
+      } else if (est.busca.tipo === 'uf') {
+        emVolta = listaPerto().map((x) => x.c);
+        AEROPORTOS.filter((a) => a[2] === est.busca.uf).forEach((a) => pinoAero({ iata: a[0], nome: a[1], lat: a[3], lng: a[4] }));
+      }
     }
-    if (!est.partida && !pl) for (const c of lista) limites.push([c.lat, c.lng]);
+    const lista = emVolta || (est.partida ? R.dentroDoRaio(base.candidatos, est.partida, raio * 1.4) : base.candidatos);
+    // escolhidas que não estão na lista (outro filtro, longe) também aparecem
+    const ids = porId();
+    const todasNoMapa = [...lista, ...est.fixas.map((id) => ids.get(id)).filter((c) => c && !lista.includes(c))];
+    for (const c of todasNoMapa) {
+      if (naRota.has(c.id)) continue;
+      if (escolhidas.has(c.id)) {
+        L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'rt-pino', html: `<span class="rt-esc${pl ? ' fora' : ''}">⭐</span>`, iconSize: [26, 26] }), zIndexOffset: 500 })
+          .bindPopup(`${pl ? '<b>⭐ Escolhida, mas não coube na rota</b><br>' : '<b>⭐ Escolhida</b><br>'}${popup(c)}`).addTo(mapa);
+        if (!pl) limites.push([c.lat, c.lng]);
+      } else {
+        L.circleMarker([c.lat, c.lng], { radius: 5, color: '#6b7a80', weight: 1, fillColor: '#9aa7ac', fillOpacity: 0.8 }).bindPopup(popup(c)).addTo(mapa);
+        if (!pl && (est.busca || est.partida)) limites.push([c.lat, c.lng]);
+      }
+    }
+    if (!est.partida && !pl && !est.busca) for (const c of lista) limites.push([c.lat, c.lng]);
     if (pl) {
       pl.dias.forEach((dia, i) => {
         const cor = CORES[i % CORES.length];
@@ -494,8 +691,9 @@ export async function abaRotas(ctx, el, d, params) {
         for (const it of dia.itens.filter((x) => x.tipo === 'visita')) {
           n++;
           const c = fichaDe(it.parada);
-          L.marker([it.parada.lat, it.parada.lng], { icon: L.divIcon({ className: 'rt-pino', html: `<span style="background:${cor}">${n}</span>`, iconSize: [26, 26] }) })
-            .bindPopup(`<b>Dia ${i + 1} · ${R.hhmm(it.chegada)}</b><br>${esc(c.nome)}<br>${esc(c.cidade || '')}/${esc(c.uf || '')}`).addTo(mapa);
+          const esc1 = escolhidas.has(c.id);
+          L.marker([it.parada.lat, it.parada.lng], { icon: L.divIcon({ className: 'rt-pino', html: `<span class="${esc1 ? 'rt-escolhida' : ''}" style="background:${cor}">${n}</span>`, iconSize: [26, 26] }) })
+            .bindPopup(`<b>Dia ${i + 1} · ${R.hhmm(it.chegada)}</b>${esc1 ? ' ⭐ escolhida' : ''}<br>${esc(c.nome)}<br>${esc(c.cidade || '')}/${esc(c.uf || '')}`).addTo(mapa);
           limites.push([it.parada.lat, it.parada.lng]);
         }
       });
@@ -504,7 +702,8 @@ export async function abaRotas(ctx, el, d, params) {
     else if (limites.length === 1) mapa.setView(limites[0], 9);
     else mapa.setView([-15.8, -50], 4);
     caixa.onclick = (ev) => {
-      const b = ev.target.closest('[data-incluir]'); if (!b) return;
+      const b = ev.target.closest('[data-incluir], [data-escolher]'); if (!b) return;
+      if (b.dataset.escolher) { mapa.closePopup(); marcar(b.dataset.escolher, !est.fixas.includes(b.dataset.escolher)); return; }
       est.fixas = [...new Set([...est.fixas, b.dataset.incluir])]; est.tirar = est.tirar.filter((x) => x !== b.dataset.incluir); lerForm(); montar();
     };
   }
@@ -514,7 +713,7 @@ export async function abaRotas(ctx, el, d, params) {
   function corpoDaRota(nome) {
     const guardado = plano.criadoAgora ? R.planoParaGuardar(plano) : rota.plano;
     return { nome, ida: est.ida || null, partida: est.partida, termino: terminoAgora(), quem_vai: est.quemVai.length ? est.quemVai : [ctx.perfil.id],
-      opcoes: { opcoes: est.opcoes, filtros: est.filtros, termino: est.termino, fixas: est.fixas, tirar: est.tirar }, plano: guardado, atualizado_em: new Date().toISOString() };
+      opcoes: { opcoes: est.opcoes, filtros: est.filtros, termino: est.termino, fixas: est.fixas, tirar: est.tirar, busca: est.busca, soEscolhidas: est.soEscolhidas }, plano: guardado, atualizado_em: new Date().toISOString() };
   }
   async function salvar(semPerguntar = false) {
     if (!plano) return null;
@@ -676,7 +875,7 @@ export async function abaRotas(ctx, el, d, params) {
     plano = { ...rota.plano, criadoAgora: false, noRaio: R.dentroDoRaio(base.candidatos, est.partida, est.opcoes.raio), porRuas: true };
     desenharResultado();
   } else {
-    el.querySelector('#rt-resultado').innerHTML = '<div class="rt-mapa-caixa mt2"><div id="rt-mapa"></div></div>';
+    if (!est.busca) el.querySelector('#rt-resultado').innerHTML = '<div class="rt-mapa-caixa mt2"><div id="rt-mapa"></div></div>';
     desenharMapa();
   }
 }

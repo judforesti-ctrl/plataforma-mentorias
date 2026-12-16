@@ -1746,6 +1746,19 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   (situação de cada uma; ✕ apaga só a rota). Excel (Rota, Dias, Ficaram de fora) e Imprimir (página A4 simples). Testes (fora do git):
   /home/claude/teste-rotas (t1/t2/t3/t4.mjs regras; t.py e t5.py telas no Chrome sem janela com supabase-falso, seed.js dos dados reais,
   Leaflet e SheetJS do npm e OSRM de mentira; OSRM=0 testa a estimativa).
+  PROCURAR E ESCOLHIDAS (mesmo dia, 2º pedido dela: "pesquisar por cooperativa, cidade e estado; ao escolher, todas as outras por
+  proximidade; ver no mapa as escolhidas na rota final; ao escolher uma cidade ou empresa, já saber o aeroporto mais próximo"). Cartão
+  "Procurar uma cooperativa, cidade ou estado" (`R.procurar`: estados, cidades (as que têm empresa da lista primeiro) e empresas pelo
+  nome, razão social ou cidade, entre TODAS com ponto no mapa, mesmo fora do filtro). Escolher abre o painel `#rt-perto`: cidade ou
+  empresa = aeroportos mais perto (`R.aeroportosPerto`: os 3 mais perto + o grande mais perto; porte g/m/p no aeroportos.js; tempo de
+  carro pelo OSRM) e as empresas de quem entra até o raio, da mais perto para a mais longe (`R.emVolta`, 20 + "Ver todas"); estado =
+  aeroportos do estado com mais empresas e as empresas do estado por cidade. Caixinha em cada uma = ESCOLHIDA (`est.fixas`, a empresa
+  procurada já entra marcada; "Marcar as 5 mais perto", "Desmarcar todas", ⭐ no mapa, clicar no ponto do mapa escolhe). "Montar a rota
+  com as escolhidas": partida = aeroporto perto do lugar procurado (ou do centro delas; pequeno só se valer 50 km a mais) e "Só as
+  escolhidas" (sem completar com outras; `est.soEscolhidas`). Escolhidas sempre entram (fixas); na rota têm selo "⭐ escolhida" e anel
+  dourado no pino; a que não coube fica com ⭐ de borda vermelha. Sem rota, o mapa fica dentro do painel da busca. Busca, escolhidas e
+  "só as escolhidas" ficam em localStorage (rota nova) e em `rotas_visita.opcoes` (rota salva). "Onde vale a pena pousar" virou lista
+  (o botão "Planejar daqui" ficava cortado). Cidade de partida mostra o aeroporto mais perto. Teste: t6.py.
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é

@@ -348,3 +348,47 @@ export function planoParaGuardar(plano) {
     foraDoPlano: (plano.foraDoPlano || []).slice(0, 60).map((c) => c.id), naoCouberam: (plano.naoCouberam || []).map((c) => c.id),
   };
 }
+
+// ---------- procurar por cooperativa, cidade ou estado ----------
+export const ESTADOS = { AC: 'Acre', AL: 'Alagoas', AM: 'Amazonas', AP: 'Amapá', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo',
+  GO: 'Goiás', MA: 'Maranhão', MG: 'Minas Gerais', MS: 'Mato Grosso do Sul', MT: 'Mato Grosso', PA: 'Pará', PB: 'Paraíba', PE: 'Pernambuco', PI: 'Piauí',
+  PR: 'Paraná', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RO: 'Rondônia', RR: 'Roraima', RS: 'Rio Grande do Sul', SC: 'Santa Catarina',
+  SE: 'Sergipe', SP: 'São Paulo', TO: 'Tocantins' };
+const PORTE_AERO = { g: 'aeroporto grande', m: 'aeroporto médio', p: 'aeroporto pequeno' };
+export const porteAeroporto = (t) => PORTE_AERO[t] || '';
+
+// Sugestões enquanto digita: empresas (nome, razão social ou cidade), cidades e estados
+export function procurar(q, { empresas, municipios }) {
+  const t = normal(q);
+  if (t.length < 2) return [];
+  const nivel = (s) => { const n = normal(s); return n === t ? 0 : n.startsWith(t) ? 1 : n.includes(` ${t}`) ? 2 : n.includes(t) ? 3 : 9; };
+  const emp = empresas.map((e) => ({ e, n: Math.min(nivel(e.nome), nivel(e.razao || '') + 1, nivel(e.cidade || '') + 2) })).filter((x) => x.n < 9)
+    .sort((a, b) => a.n - b.n || (Number(b.e.nota) || 0) - (Number(a.e.nota) || 0) || a.e.nome.localeCompare(b.e.nome)).slice(0, 6)
+    .map(({ e }) => ({ tipo: 'empresa', id: e.id, nome: e.nome, detalhe: `${e.cidade || ''}${e.uf ? `/${e.uf}` : ''}${e.sistema ? ` · ${e.sistema}` : ''}` }));
+  // cidade com empresa da lista vem antes (Cascavel/PR antes de Cascavel/CE)
+  const comEmpresa = new Map();
+  for (const e of empresas) { const k = `${normal(e.cidade)}|${e.uf}`; comEmpresa.set(k, (comEmpresa.get(k) || 0) + 1); }
+  const qtd = (m) => comEmpresa.get(`${normal(m[1])}|${m[2]}`) || 0;
+  const cid = municipios.map((m) => ({ m, n: nivel(m[1]) })).filter((x) => x.n < 3)
+    .sort((a, b) => a.n - b.n || (qtd(b.m) > 0) - (qtd(a.m) > 0) || a.m[1].length - b.m[1].length || a.m[1].localeCompare(b.m[1])).slice(0, 5)
+    .map(({ m }) => ({ tipo: 'cidade', ibge: m[0], nome: m[1], uf: m[2], detalhe: `cidade · ${m[2]}${qtd(m) ? ` · ${qtd(m)} na lista` : ''}` }));
+  const ufs = Object.entries(ESTADOS).filter(([uf, nome]) => normal(uf) === t || nivel(nome) < 3).slice(0, 3)
+    .map(([uf, nome]) => ({ tipo: 'uf', uf, nome, detalhe: `estado · ${uf}` }));
+  return [...ufs, ...cid, ...emp];
+}
+// Aeroportos mais perto de um ponto (linha reta), com o maior mais perto, se ele não estiver entre os primeiros
+export function aeroportosPerto(ponto, aeroportos, n = 3) {
+  const lista = aeroportos.map(([iata, nome, uf, lat, lng, porte]) => ({ iata, nome, uf, lat, lng, porte: porte || 'p', km: distKm(ponto, { lat, lng }) }))
+    .sort((a, b) => a.km - b.km);
+  const perto = lista.slice(0, n);
+  const grande = lista.find((a) => a.porte === 'g');
+  if (grande && !perto.includes(grande)) perto.push({ ...grande, maiorPerto: true });
+  return perto;
+}
+// As empresas em volta de um ponto, da mais perto para a mais longe (até o raio)
+export const emVolta = (ponto, lista, raio = Infinity) => lista.map((c) => ({ c, km: distKm(ponto, c) })).filter((x) => x.km <= raio).sort((a, b) => a.km - b.km);
+// Centro de um grupo de pontos (para achar o aeroporto mais perto das escolhidas)
+export function centro(pontos) {
+  if (!pontos.length) return null;
+  return { lat: pontos.reduce((s, p) => s + p.lat, 0) / pontos.length, lng: pontos.reduce((s, p) => s + p.lng, 0) / pontos.length };
+}
