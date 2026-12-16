@@ -3,7 +3,8 @@
 // (BREVO_API_KEY_MARKETING, conta separada) para listas frias — se alguém reclamar de spam, os e-mails da plataforma ficam protegidos.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { supa, env, SITE } from './google.mjs';
-import { montarEmail, proximoHorario, depoisDeDias, atingiuPassagem, atingiuLimpeza, EMAIL_VALIDO, SEGUNDOS_CLIQUE_AUTOMATICO, EM_ANDAMENTO } from '../../public/assets/funis-regras.js';
+import { montarEmail, proximoHorario, depoisDeDias, atingiuPassagem, atingiuLimpeza, EMAIL_VALIDO, SEGUNDOS_CLIQUE_AUTOMATICO, EM_ANDAMENTO,
+  ferramentaDoEmail, proximoDaSequencia } from '../../public/assets/funis-regras.js';
 
 export const contaDoFunil = (f) => (f && f.publico === 'frio' ? 'marketing' : 'principal');
 export const chaveDaConta = (conta) => env(conta === 'marketing' ? 'BREVO_API_KEY_MARKETING' : 'BREVO_API_KEY');
@@ -291,13 +292,20 @@ async function enviarDevidos(funis, cfg) {
     const emailsDevidos = [...new Set(devidos.map((m) => m.email))];
     const desc = new Set((await emPedacos(emailsDevidos, 80, async (p) => lista(await supa(`/rest/v1/descadastros?email=in.${encodeURIComponent(emLista(p))}&select=email`)))).map((d) => d.email));
     const ja = await emPedacos(devidos.map((m) => m.id), 80, async (p) => lista(await supa(`/rest/v1/funil_envios?membro_id=in.${encodeURIComponent(emLista(p))}&select=membro_id,email_id,enviado_em`)));
+    // ferramentas que cada pessoa já fez (Vendas › Pessoa física): o e-mail que leva a uma delas é pulado (16/12/2026)
+    const feitas = new Map();
+    if (emails.some((e) => ferramentaDoEmail(e))) {
+      const pf = await emPedacos([...new Set(emailsDevidos.map((e) => String(e).toLowerCase()))], 80, async (p) => lista(await supa(`/rest/v1/pessoas_fisicas?email=in.${encodeURIComponent(emLista(p))}&select=email,ferramentas`)));
+      for (const x of pf) feitas.set(String(x.email || '').toLowerCase(), new Set(x.ferramentas || []));
+    }
     for (const m of devidos) {
       if (restante[conta] <= 0 || parada[conta]) break;
       if (desc.has(m.email)) { await supa(`/rest/v1/funil_membros?id=eq.${m.id}`, { metodo: 'PATCH', prefer: 'return=minimal', corpo: { status: 'descadastrado', motivo: 'Já tinha pedido para sair da lista', proximo_envio_em: null } }); continue; }
       if (!EMAIL_VALIDO.test(m.email)) { await emailErrado(m.email, MOTIVO.invalido); continue; }
       const meus = ja.filter((v) => v.membro_id === m.id);
       const recebidos = new Set(meus.map((v) => v.email_id));
-      const prox = emails.find((e) => !recebidos.has(e.id));
+      const fez = feitas.get(String(m.email || '').toLowerCase());
+      const prox = proximoDaSequencia(emails, recebidos, fez);
       if (!prox) { await supa(`/rest/v1/funil_membros?id=eq.${m.id}`, { metodo: 'PATCH', prefer: 'return=minimal', corpo: { status: 'concluido', proximo_envio_em: null } }); continue; }
       // o intervalo conta a partir do último e-mail (ou da entrada no funil)
       const base = meus.length ? meus.map((v) => v.enviado_em).sort().pop() : m.entrou_em;
@@ -309,7 +317,7 @@ async function enviarDevidos(funis, cfg) {
       const r = await enviarPara(f, m, prox);
       if (r.parar) { parada[conta] = true; erros.push(`${f.nome}: ${r.mensagem}`); break; }
       if (r.ok) { enviados += 1; restante[conta] -= 1; }
-      const depois = emails[emails.indexOf(prox) + 1];
+      const depois = proximoDaSequencia(emails, new Set([...recebidos, prox.id]), fez, emails.indexOf(prox) + 1);
       const corpo = depois ? { proximo_envio_em: proximoHorario(depoisDeDias(agora, depois.dias_depois), f).toISOString() } : { status: 'concluido', proximo_envio_em: null };
       if (r.ok || r.pulou) await supa(`/rest/v1/funil_membros?id=eq.${m.id}&status=eq.ativo`, { metodo: 'PATCH', prefer: 'return=minimal', corpo });
     }

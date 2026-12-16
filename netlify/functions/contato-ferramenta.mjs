@@ -3,16 +3,16 @@
 // Só os contatos chegam aqui: as respostas e as notas ficam no celular da pessoa.
 // "receber" (true/false) só vem das ferramentas que perguntam se a pessoa quer conteúdos da Mentorei (script 42).
 // A página tenta de novo sozinha enquanto não receber {ok: true} (a cada etapa e ao abrir de novo o link).
+// Script 91 (16/12/2026): quem autoriza conteúdos entra sozinho no funil "Seguidores · Ferramentas gratuitas" (gatilho no banco);
+// nas 7 ferramentas em que a autorização é obrigatória para seguir, o banco já conta como "quer conteúdos" mesmo sem "receber".
 import { json, supa } from '../lib/google.mjs';
+import { FERRAMENTAS_PUBLICAS } from '../../public/assets/ferramentas-publicas.js';
 
 export const config = { path: '/api/contato-ferramenta', method: ['POST'] };
 
 // ferramentas abertas ao público: o código que a página manda → o nome que aparece em Vendas › Pessoa física
 // (o Radar da Liderança é outro site: a função radar-enviar de lá manda daqui, do servidor, com receber = aceitou marketing)
-const FERRAMENTAS = { 'roda-profissional-futuro': 'Roda do Profissional do Futuro', 'voce-e-assertivo': 'Você é Assertivo?', 'qual-e-o-seu-canal': 'Qual é o seu canal?',
-  'roda-do-comunicador': 'Roda do Comunicador Influente', 'meu-proximo-passo': 'Plano de Ação: Meu Próximo Passo',
-  'gatilho-reacao-escolha': 'Gatilho–Reação–Escolha', 'escada-da-delegacao': 'Escada da Delegação', 'roda-da-diplomacia': 'Roda da Diplomacia',
-  'swot-do-time': 'SWOT do Time', 'roda-da-vida': 'Roda da Vida', 'radar-da-lideranca': 'Radar da Liderança' };
+const FERRAMENTAS = FERRAMENTAS_PUBLICAS;
 
 const texto = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 

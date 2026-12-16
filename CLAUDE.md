@@ -1787,6 +1787,31 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   os números da Marcia, só deixar de constar a pendência da nota fiscal; o restante precisa ficar como está para o nosso controle").
   Não mexer nessas linhas. Atenção: o PIX de R$ 1.575 da VILLA SUSHI EMPREENDIMENTOS de 25/11 está conciliado com a parcela 4/8
   (jan/2027), enquanto a 3/8 (dez) segue em aberto (avisado a ela; nada mudado). Teste da regra (fora do git): /home/claude/teste-semnota/regras.mjs.
+- FUNIL DOS SEGUIDORES E FERRAMENTA SEM REPETIR (2026-12-16, script 91 rodado pelo conector no mesmo dia, com a aprovação dela;
+  pedido da Juliana: pôr todas as ferramentas automatizadas no link da bio, garantir antes que quem preenche chega aos funis, e "um
+  envio de ferramenta nova por semana, sem mandar repetida"). REVISÃO FEITA ANTES: as 10 ferramentas do mapa ONLINE mandavam o contato
+  para Pessoa física, mas NINGUÉM ia para funil (225 pessoas, só 8 em funil, pelo Ao Vivo); 7 delas exigem a autorização "… me enviar
+  conteúdos" para seguir, mas não mandavam `receber` (quer_conteudos ficava vazio); a Roda do Profissional do Futuro não pedia
+  autorização. As versões antigas fora da plataforma (assertividade-mentorei, autoavaliacaomentorei, rodadalideranca, conteasuahistoria,
+  autopercepcaomentorei, radarmentorei no Netlify) NÃO chegam à plataforma (Netlify Forms; duas sem formulário registrado); Autoavaliação
+  do Líder do Futuro e Sua História em W só existem lá. Links públicos para a bio = https://plataforma.mentorei.com.br/ferramentas/<slug>/.
+  BANCO (91): funil "Seguidores · Ferramentas gratuitas" (id ffb81394-e4e7-5478-a2eb-aa634dbdea58, clientes, ter a qui, 9h a 12h)
+  criado PARADO com 11 e-mails escritos pelo Claude (boas-vindas 1 dia depois de entrar; Qual é o seu canal 3 dias depois; depois uma
+  ferramenta a cada 7 dias: Comunicador, Assertivo, Roda da Vida, Gatilho, Diplomacia, Profissional do Futuro, Escada, SWOT, Meu Próximo
+  Passo). `ferramentas_abertas()` (as 10) e `ferramentas_autorizacao_obrigatoria()` (as 7). registrar_pessoa_fisica de 5 argumentos:
+  nas 7, quer_conteudos = sim, mas um NÃO dado antes continua NÃO (coalesce do que já estava). Gatilho `pessoas_fisicas_funil_ferramentas`
+  (after insert/update de quer_conteudos ou ferramentas): quer conteúdos + fez uma das 10 + não está em descadastros + funil não
+  arquivado → funil_membros (origem "Ferramenta · <a última das 10>"; funil+e-mail único). Carga: 72 viraram "quer conteúdos" e 109
+  entraram no funil; ficaram fora 23 que disseram NÃO na Roda do Comunicador e as 58 que fizeram só o Profissional do Futuro.
+  Testado com registros de mentira dentro de um bloco desfeito no fim. Detalhe: o 6 argumentos (Ao Vivo, Comunicador, Meu Próximo
+  Passo) continua "a última resposta vale": quem desmarca depois fica com NÃO em Pessoa física, mas não sai do funil (sai pelo link).
+  ENVIO: `proximoDaSequencia` e `ferramentaDoEmail` em funis-regras.js (mapa único slug → nome em `public/assets/ferramentas-publicas.js`,
+  também usado por contato-ferramenta.mjs): o e-mail que leva a UMA ferramenta (botão, ou o único link de ferramenta no texto) é
+  pulado para quem já tem essa ferramenta em pessoas_fisicas.ferramentas (vale para TODOS os funis, inclusive o do Ao Vivo); lib/funis.mjs
+  lê a lista das pessoas devidas (e-mail em minúsculas) só se o funil tem e-mail de ferramenta. Tela dos funis: "· pula quem já fez …"
+  na lista de e-mails e a explicação embaixo do link do botão. Roda do Profissional do Futuro ganhou a caixinha DESMARCADA "Quero receber
+  ferramentas práticas e conteúdos…" (fora da plataforma) e manda `receber`. Testes (fora do git): /home/claude/teste-funil (regras.mjs;
+  envio.mjs roda rodarFunis com Supabase e Brevo de mentira, 3 pessoas, 14 rodadas, nada repetido).
 
 ## Pendências conhecidas
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67

@@ -116,6 +116,8 @@ p{margin:0}
 .privacy h3{font-size:var(--fs-md)}
 .privacy p{font-size:var(--fs-sm);color:var(--ink)}
 .privacy p.fine{color:var(--grey);font-size:var(--fs-xs)}
+.optin{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);color:var(--ink);cursor:pointer;line-height:1.4}
+.optin input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--ink)}
 .btn{appearance:none;border:0;border-radius:99px;padding:14px 26px;white-space:nowrap;font-weight:700;font-size:var(--fs-md);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;transition:transform .12s,background .15s,opacity .15s;text-decoration:none}
 .btn:active{transform:scale(.98)}
 .btn:focus-visible,.link:focus-visible,.tick:focus-visible{outline:3px solid var(--lime-2);outline-offset:3px}
@@ -525,6 +527,7 @@ function telaInicio(){
         campo("whats","WhatsApp (com DDD)","tel","tel",p.whats) +
         campo("cargo","Cargo / área","text","organization-title",p.cargo) +
       '</div>' +
+      (EMBUTIDO ? '' : '<label class="optin"><input type="checkbox" id="in-receber"'+(p.receber?' checked':'')+'><span>Quero receber ferramentas práticas e conteúdos da Mentorei por e-mail e WhatsApp.</span></label>') +
       '<div class="privacy"><span class="lock" aria-hidden="true">'+ICON_LOCK+'</span><div class="privacy-txt"><h3>'+(EMBUTIDO ? 'Quem vê o seu resultado' : 'Suas respostas são só suas')+'</h3>' +
         (EMBUTIDO ? '<p>Esta autoavaliação é uma foto de como você está hoje, para você traçar o seu próprio plano de ação. O resultado fica guardado na sua área da plataforma e o seu mentor pode ver. A empresa não recebe nada.</p>' :
         '<p>Esta autoavaliação é uma foto de como você está hoje, para você traçar o seu próprio plano de ação. As respostas e as notas ficam salvas apenas neste aparelho: a Mentorei não guarda nenhuma delas e a cooperativa não recebe nada.</p>' +
@@ -812,7 +815,8 @@ $app.addEventListener("submit", function(e){
   if (e.target.id !== "f-cadastro") return;
   e.preventDefault();
   var v = function(id){ return (document.getElementById("in-"+id).value || "").trim(); };
-  var dados = {nome:v("nome"), email:v("email"), whats:v("whats"), cargo:v("cargo")};
+  var cx = document.getElementById("in-receber");
+  var dados = {nome:v("nome"), email:v("email"), whats:v("whats"), cargo:v("cargo"), receber: !!(cx && cx.checked)};
   var erros = {};
   if (dados.nome.split(/\s+/).filter(Boolean).length < 2) erros.nome = "Escreva nome e sobrenome.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dados.email)) erros.email = "Confira o e-mail (ex.: nome@empresa.com.br).";
@@ -861,14 +865,14 @@ function acao(a){
 }
 
 /* ===================== CONTATO PARA A MENTOREI (sem respostas) ===================== */
-/* Apenas nome, e-mail, WhatsApp e cargo. Respostas e notas nunca saem do aparelho. */
+/* Apenas nome, e-mail, WhatsApp e cargo (e se marcou "Quero receber…", 16/12/2026). Respostas e notas nunca saem do aparelho. */
 var enviandoAgora = false;
 function enviarContato(){
   if (EMBUTIDO || vendoExemplo || !st.perfil || st.envioContato === "ok" || enviandoAgora) return;
   var p = st.perfil;
   enviandoAgora = true;
   fetch(DESTINO, {method:"POST", headers:{"Content-Type":"application/json","Accept":"application/json"},
-    body: JSON.stringify({ferramenta:"roda-profissional-futuro", nome:p.nome, email:p.email, whats:p.whats, cargo:p.cargo})})
+    body: JSON.stringify({ferramenta:"roda-profissional-futuro", nome:p.nome, email:p.email, whats:p.whats, cargo:p.cargo, receber:!!p.receber})})
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, j:j}; }); })
     .then(function(res){ enviandoAgora = false; st.envioContato = (res.ok && res.j && res.j.ok === true) ? "ok" : "erro"; salvar(); })
     .catch(function(){ enviandoAgora = false; st.envioContato = "erro"; salvar(); });

@@ -1,5 +1,6 @@
 // Funis de e-mail: regras puras usadas pela tela (prévia, temperatura) e pelo servidor (envio, regras automáticas).
 // Sem DOM e sem banco: só texto e contas.
+import { ferramentaDoLink, ferramentasDoTexto } from './ferramentas-publicas.js';
 
 export const SITE = 'https://plataforma.mentorei.com.br';
 export const MARCADOR_CONTINUAR = '[continuar lendo]';
@@ -175,3 +176,29 @@ export function proximoHorario(quando, funil) {
 }
 // Somar dias de intervalo
 export const depoisDeDias = (quando, dias) => new Date(new Date(quando).getTime() + Math.max(0, Number(dias) || 0) * 86400e3);
+
+// A ferramenta (aberta ao público) para a qual o e-mail leva: a do botão; sem botão de ferramenta, a única ferramenta com link
+// no texto (e-mail que cita duas ou mais não é "de uma ferramenta" e nunca é pulado). Null = e-mail sem ferramenta.
+export function ferramentaDoEmail(e) {
+  if (!e) return null;
+  const doBotao = ferramentaDoLink(e.botao_link);
+  if (doBotao) return doBotao;
+  const noTexto = ferramentasDoTexto(e.formato === 'html' ? e.html : e.corpo);
+  return noTexto.length === 1 ? noTexto[0] : null;
+}
+
+// Próximo e-mail da sequência para uma pessoa (pedido dela, 16/12/2026: "uma ferramenta nova por semana, sem repetir"):
+// o primeiro, a partir de `desde`, que ela ainda não recebeu, PULANDO o que leva a uma ferramenta que ela já fez.
+// `feitas` = nomes das ferramentas dela em Vendas › Pessoa física (pessoas_fisicas.ferramentas). Null = acabou a sequência.
+export function proximoDaSequencia(emails, recebidos, feitas, desde = 0) {
+  const ja = recebidos || new Set();
+  const fez = feitas || new Set();
+  for (let i = Math.max(0, desde); i < (emails || []).length; i += 1) {
+    const e = emails[i];
+    if (ja.has(e.id)) continue;
+    const f = ferramentaDoEmail(e);
+    if (f && fez.has(f)) continue;
+    return e;
+  }
+  return null;
+}

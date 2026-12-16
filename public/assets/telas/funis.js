@@ -8,7 +8,7 @@ import { janela, api, faltaScript } from './agenda-dados.js';
 import { situacaoDe, SITUACOES, norm } from './vendas.js';
 import {
   STATUS_MEMBRO, EM_ANDAMENTO, TEMPERATURAS, temperaturaMembro, montarEmail, montarPagina, MARCADOR_CONTINUAR, DIAS_SEMANA,
-  EMAIL_VALIDO, limparEmail, personalizar,
+  EMAIL_VALIDO, limparEmail, personalizar, ferramentaDoEmail,
 } from '../funis-regras.js';
 
 const AVISO_34 = `<div class="aviso erro">Para os funis de e-mail funcionarem, falta rodar o script <b>34-funis.sql</b> no Supabase (SQL Editor → New query → colar → Run).</div>`;
@@ -502,7 +502,7 @@ async function abaEmails(ctx, el, funil, emails, recarregar) {
       return `<div class="cartao linha" style="gap:14px;flex-wrap:wrap;align-items:flex-start${e.ativo ? '' : ';opacity:.6'}">
         <div style="font-family:var(--f-titulo);font-size:26px;font-weight:800;min-width:34px">${i + 1}</div>
         <div style="flex:1;min-width:220px"><b>${esc(e.assunto || '(sem assunto)')}</b>
-          <div class="peq apagado">${i === 0 ? (e.dias_depois ? `${e.dias_depois} dia(s) depois de entrar` : 'Assim que entrar no funil') : `${e.dias_depois} dia(s) depois do anterior`} · dia ${acumulado} da sequência${e.ativo ? '' : ' · <b>desligado</b>'}${/\[continuar lendo\]/i.test(e.corpo || '') ? ' · com "continuar lendo"' : ''}</div></div>
+          <div class="peq apagado">${i === 0 ? (e.dias_depois ? `${e.dias_depois} dia(s) depois de entrar` : 'Assim que entrar no funil') : `${e.dias_depois} dia(s) depois do anterior`} · dia ${acumulado} da sequência${e.ativo ? '' : ' · <b>desligado</b>'}${/\[continuar lendo\]/i.test(e.corpo || '') ? ' · com "continuar lendo"' : ''}${ferramentaDoEmail(e) ? ` · pula quem já fez "${esc(ferramentaDoEmail(e))}"` : ''}</div></div>
         <div class="linha peq" style="gap:16px">
           <div class="numero"><b style="font-size:22px">${n}</b><span>enviados</span></div>
           <div class="numero"><b style="font-size:22px">${pct(ab, n)}</b><span>abriram${auto ? ` (+${auto} ?)` : ''}</span></div>
@@ -555,6 +555,7 @@ function editorEmail(ctx, funil, e, emails, recarregar) {
           <div class="grade g2" style="gap:10px">
             <div class="campo"><label for="ed-bt">Texto do botão (opcional)</label><input type="text" id="ed-bt" maxlength="60" value="${esc(v.botao_texto || '')}" placeholder="Ex.: Quero conversar"></div>
             <div class="campo"><label for="ed-bl">Link do botão</label><input type="text" id="ed-bl" value="${esc(v.botao_link || '')}" placeholder="https://..."></div></div>
+          <small>Se o e-mail leva a uma ferramenta da plataforma (pelo botão, ou um link só no texto), quem já fez essa ferramenta pula este e-mail e recebe o próximo.</small>
         </div>
         <div id="ed-html" class="campo"><label for="ed-htmlc">HTML do e-mail (o rodapé com "sair da lista" entra sozinho)</label><textarea id="ed-htmlc" rows="16" style="font-family:monospace;font-size:12px">${esc(v.html || '')}</textarea></div>
         <label class="check"><input type="checkbox" id="ed-ativo"${v.ativo ? ' checked' : ''}><span>E-mail ligado (desligado = ninguém recebe; a sequência pula para o próximo)</span></label>
