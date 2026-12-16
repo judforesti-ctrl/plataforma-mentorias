@@ -150,6 +150,100 @@ export function quemDaReuniao(r) {
 }
 
 // Um compromisso da agenda pessoal em texto curto: "marcada por Fulano · Sala 3 · convite ainda sem resposta".
+// ---------- reunião que se repete (script 92, pedido da Cintia, 16/12/2026) ----------
+// recorrencia = { freq, ate: 'AAAA-MM-DD' | null, vezes: N | null }; sem ate e sem vezes = sem data para acabar.
+// "dia" da reunião é sempre a primeira vez.
+export const REPETICOES = [
+  ['', 'Não se repete'],
+  ['semanal', 'Toda semana'],
+  ['quinzenal', 'A cada 2 semanas'],
+  ['mensal_semana', 'Todo mês, no mesmo dia da semana'],
+  ['mensal_dia', 'Todo mês, no mesmo dia do mês'],
+  ['dias_uteis', 'Todo dia útil (segunda a sexta)'],
+];
+const DIA_RRULE = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const ORDINAL = ['primeira', 'segunda', 'terceira', 'quarta', 'última'];
+// em qual "N-ésima semana" do mês cai o dia (1 a 4; a quinta vira "última", -1)
+export function semanaDoMes(dia) {
+  const n = Math.ceil(Number(dia.slice(8, 10)) / 7);
+  return n >= 5 ? -1 : n;
+}
+const ultimoDoMes = (ano, mes) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+// dia do mês da "N-ésima <dia da semana>" (n = -1: a última)
+function diaPorSemana(ano, mes, dow, n) {
+  if (n === -1) { const fim = ultimoDoMes(ano, mes); const dFim = new Date(Date.UTC(ano, mes - 1, fim)).getUTCDay(); return fim - ((dFim - dow + 7) % 7); }
+  const d1 = new Date(Date.UTC(ano, mes - 1, 1)).getUTCDay();
+  const dia = 1 + ((dow - d1 + 7) % 7) + (n - 1) * 7;
+  return dia <= ultimoDoMes(ano, mes) ? dia : null;
+}
+const pad2 = (n) => String(n).padStart(2, '0');
+export const temRepeticao = (r) => !!(r && r.recorrencia && r.recorrencia.freq && REPETICOES.some(([k]) => k && k === r.recorrencia.freq));
+
+// Todas as vezes da reunião entre de e ate (inclusive), na ordem; no máximo 400. Sem repetição = só o dia dela.
+export function vezesDaReuniao(r, de = '0000-01-01', ate = '9999-12-31') {
+  if (!r || !r.dia) return [];
+  if (!temRepeticao(r)) return r.dia >= de && r.dia <= ate ? [r.dia] : [];
+  const { freq, ate: fim, vezes } = r.recorrencia;
+  const limite = Math.min(Number(vezes) > 0 ? Number(vezes) : 400, 400);
+  const ultimo = fim && /^\d{4}-\d{2}-\d{2}$/.test(fim) ? (fim < ate ? fim : ate) : ate;
+  const out = [];
+  let n = 0;
+  const pega = (d) => { n += 1; if (d >= de && d <= ultimo) out.push(d); };
+  if (freq === 'semanal' || freq === 'quinzenal') {
+    const passo = freq === 'semanal' ? 7 : 14;
+    for (let d = r.dia; d <= ultimo && n < limite; d = somarDias(d, passo)) pega(d);
+  } else if (freq === 'dias_uteis') {
+    for (let d = r.dia; d <= ultimo && n < limite; d = somarDias(d, 1)) { const w = diaDaSemana(d); if (w >= 1 && w <= 5) pega(d); }
+  } else {
+    const ano0 = Number(r.dia.slice(0, 4)), mes0 = Number(r.dia.slice(5, 7)), dia0 = Number(r.dia.slice(8, 10));
+    const dow = diaDaSemana(r.dia), sem = semanaDoMes(r.dia);
+    for (let i = 0; n < limite && i < 1200; i++) {
+      const t = (ano0 * 12 + mes0 - 1) + i, ano = Math.floor(t / 12), mes = (t % 12) + 1;
+      const dd = freq === 'mensal_dia' ? (dia0 <= ultimoDoMes(ano, mes) ? dia0 : null) : diaPorSemana(ano, mes, dow, sem);
+      if (dd == null) continue;                                     // mês sem esse dia (31, quinta segunda-feira): pula, como o Google
+      const d = `${ano}-${pad2(mes)}-${pad2(dd)}`;
+      if (d > ultimo) break;
+      pega(d);
+    }
+  }
+  return out;
+}
+
+// Regra do Google Agenda (RFC 5545) para o convite. UNTIL no fim do dia de Brasília.
+export function rruleDaReuniao(r) {
+  if (!temRepeticao(r)) return null;
+  const { freq, ate: fim, vezes } = r.recorrencia;
+  const partes = {
+    semanal: ['FREQ=WEEKLY'],
+    quinzenal: ['FREQ=WEEKLY', 'INTERVAL=2'],
+    dias_uteis: ['FREQ=WEEKLY', 'BYDAY=MO,TU,WE,TH,FR'],
+    mensal_dia: ['FREQ=MONTHLY', `BYMONTHDAY=${Number(r.dia.slice(8, 10))}`],
+    mensal_semana: ['FREQ=MONTHLY', `BYDAY=${semanaDoMes(r.dia)}${DIA_RRULE[diaDaSemana(r.dia)]}`],
+  }[freq].slice();
+  if (Number(vezes) > 0) partes.push(`COUNT=${Math.min(Number(vezes), 400)}`);
+  else if (fim && /^\d{4}-\d{2}-\d{2}$/.test(fim)) partes.push(`UNTIL=${somarDias(fim, 1).replace(/-/g, '')}T025959Z`);
+  return `RRULE:${partes.join(';')}`;
+}
+
+// "Toda terça · até 31/03" para a tela
+export function descreverRepeticao(r) {
+  if (!temRepeticao(r)) return '';
+  const { freq, ate: fim, vezes } = r.recorrencia;
+  const w = nomeSemana(r.dia, true);
+  const base = {
+    semanal: `Toda ${w}`, quinzenal: `A cada 2 semanas, na ${w}`, dias_uteis: 'Todo dia útil',
+    mensal_dia: `Todo mês, no dia ${Number(r.dia.slice(8, 10))}`,
+    mensal_semana: `Todo mês, na ${ORDINAL[semanaDoMes(r.dia) === -1 ? 4 : semanaDoMes(r.dia) - 1]} ${w}`,
+  }[freq];
+  const ate = Number(vezes) > 0 ? ` · ${Number(vezes)} vezes` : fim ? ` · até ${ddmm(fim)}/${fim.slice(0, 4)}` : ' · sem data para acabar';
+  return (base || '').replace(/^Toda (sábado|domingo)/, 'Todo $1').replace(/na (sábado|domingo)/, 'no $1') + ate;
+}
+// a próxima vez a partir de hoje (ou a primeira, se ainda não começou); null = já acabou
+export function proximaVez(r, h = hoje()) {
+  const l = vezesDaReuniao(r, h, somarDias(h, 800));
+  return l[0] || null;
+}
+
 export function descreverPessoal(p) {
   const RESP = { talvez: 'respondeu "talvez"', sem_resposta: 'convite ainda sem resposta' };
   return [p.organizador ? `marcada por ${p.organizador}` : '', p.local || '', RESP[p.resposta] || '', p.ocupa === false ? 'marcado como disponível' : '']
@@ -265,14 +359,18 @@ export function montarEventos({ sessoes = [], modulos = [], bloqueios = [], rese
   }
 
   // reuniões marcadas pela plataforma (com clientes, fornecedores ou entre a equipe)
+  // (reunião que se repete, script 92: um item por vez, dentro da janela de/ate)
   for (const r of reunioes) {
     if (!r.dia || r.situacao === 'cancelada') continue;
     const hi = horaDoTexto(r.hora_inicio), hf = horaDoTexto(r.hora_fim);
     if (hi == null) continue;
-    const ini = Date.parse(isoDe(r.dia, r.hora_inicio)), fim = Date.parse(isoDe(r.dia, r.hora_fim || horaTexto(hi + 1)));
-    out.push({ id: `reuniao-${r.id}`, tipo: 'reuniao', origem: r, mentores: r.participantes || [], todos: false, dia: r.dia,
-      periodos: periodosDoIntervalo(hi, hf != null ? hf : hi + 1), ini, fim, diaInteiro: false,
-      titulo: `Reunião · ${r.titulo}`, sub: quemDaReuniao(r), formato: 'online', link: '', horas: Math.max(0, (fim - ini) / 3600000), meet: r.meet_link || '' });
+    const repete = temRepeticao(r);
+    for (const dia of repete ? vezesDaReuniao(r, de, ate) : [r.dia]) {
+      const ini = Date.parse(isoDe(dia, r.hora_inicio)), fim = Date.parse(isoDe(dia, r.hora_fim || horaTexto(hi + 1)));
+      out.push({ id: repete ? `reuniao-${r.id}-${dia}` : `reuniao-${r.id}`, tipo: 'reuniao', origem: r, mentores: r.participantes || [], todos: false, dia,
+        periodos: periodosDoIntervalo(hi, hf != null ? hf : hi + 1), ini, fim, diaInteiro: false,
+        titulo: `Reunião · ${r.titulo}${repete ? ' 🔁' : ''}`, sub: quemDaReuniao(r), formato: 'online', link: '', horas: Math.max(0, (fim - ini) / 3600000), meet: r.meet_link || '' });
+    }
   }
 
   // próximos contatos de venda (pipeline): lembrete de 30 minutos na agenda de quem vai fazer o contato

@@ -1,0 +1,301 @@
+// Relatórios da visão financeira e previsão de faturamento (pedidos da Viviane pelo WhatsApp, 16/12/2026). Regras puras, sem
+// tela e sem banco: testadas no Node. Usadas por telas/financeiro-relatorios.js e telas/financeiro-previsao.js.
+//
+// DE ONDE VEM O FATURAMENTO DE CADA CLIENTE (baseFaturamento):
+//  - as notas fiscais importadas (2019 até a última nota da planilha, só o CNPJ principal, pela data de emissão);
+//  - as linhas a receber da plataforma (Financeiro), pela data do módulo ou da parcela, dos dois CNPJs.
+//  Sem contar duas vezes: a linha que tem o número de uma nota já importada (CNPJ principal) fica no lugar da nota (a linha diz a
+//  cooperativa atendida; a nota antiga às vezes diz só o Sescoop, que pagou); linha sem número de nota com data até a última nota
+//  importada fica de fora (ela já está nas notas). Depois da última nota importada, valem as linhas.
+
+const TZ = 'America/Sao_Paulo';
+export const arred = (v) => Math.round(Number(v || 0) * 100) / 100;
+export const soma = (l, f = (x) => x) => arred(l.reduce((a, x) => a + Number(f(x) || 0), 0));
+export const mesDe = (d) => (d ? String(d).slice(0, 7) : null);
+export function somarMeses(mes, k) { const [a, m] = mes.split('-').map(Number); const t = a * 12 + (m - 1) + k; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; }
+export function somarDias(dia, k) { const d = new Date(`${dia}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); }
+const diaDe = (iso) => (!iso ? null : /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ }));
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const soNumeros = (t) => String(t || '').replace(/\D/g, '');
+const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+
+// ---------- grupos dos relatórios ----------
+// Sistema cooperativo (pedido: "Sicoob, Cresol, Sicredi, Unicred e outros"). O Sescoop aparece à parte: nas notas antigas ele é
+// quem pagou pelas cooperativas (de vários sistemas).
+export const SISTEMAS = ['Sicoob', 'Cresol', 'Sicredi', 'Unicred', 'Outras cooperativas', 'Sescoop (pagou pelas cooperativas)', 'Empresas (não cooperativas)', 'Pessoa física'];
+export function sistemaDe(e) {
+  if (!e) return 'Empresas (não cooperativas)';
+  const txt = semAcento(`${e.sistema || ''} ${e.nome || ''} ${e.razao_social || ''}`);
+  const s = semAcento(e.sistema || '');
+  for (const k of ['sicoob', 'cresol', 'sicredi', 'unicred']) if (s.includes(k)) return k[0].toUpperCase() + k.slice(1);
+  if (/sescoop|servico nacional de aprendizagem do cooperativismo/.test(txt)) return 'Sescoop (pagou pelas cooperativas)';
+  for (const k of ['sicoob', 'cresol', 'sicredi', 'unicred']) if (txt.includes(k)) return k[0].toUpperCase() + k.slice(1);
+  if (s || e.tipo === 'cooperativa' || /\bcooperativa\b|\bcoop\b|uniprime|ailos/.test(txt)) return 'Outras cooperativas';
+  if (soNumeros(e.cnpj).length === 11) return 'Pessoa física';
+  return 'Empresas (não cooperativas)';
+}
+// Segmento de mercado: o do cadastro; sem cadastro, o que dá para deduzir (cooperativa de crédito pelo sistema etc.)
+export function segmentoDe(e) {
+  if (e && e.segmento) return e.segmento;
+  const s = sistemaDe(e);
+  if (['Sicoob', 'Cresol', 'Sicredi', 'Unicred'].includes(s)) return 'Cooperativa de crédito';
+  if (s.startsWith('Sescoop')) return 'Sistema S e cooperativismo';
+  if (s === 'Pessoa física') return 'Pessoa física';
+  return 'Sem segmento no cadastro';
+}
+export const ufDe = (e, ufNota = null) => String((e && e.uf) || ufNota || '').toUpperCase().slice(0, 2) || 'Sem UF';
+
+// ---------- base do faturamento ----------
+// notas: [{numero, emissao, empresa_id, valor, uf}] · linhas: fin_receber · cnpjDe(linha) → 'principal' | 'outro'
+export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'principal' }) {
+  const numeros = new Set(notas.map((n) => Number(n.numero)).filter(Boolean));
+  const corte = notas.reduce((m, n) => (n.emissao && n.emissao > m ? n.emissao : m), '');
+  const usadas = new Set();
+  const itens = [];
+  for (const l of linhas) {
+    if (l.situacao === 'cancelado' || !l.data || !l.empresa_id || !(Number(l.valor) > 0)) continue;
+    const cnpj = cnpjDe(l) || 'principal';
+    const num = Number(l.nota_numero) || null;
+    let vale;
+    if (cnpj === 'outro') vale = true;                                 // o CNPJ novo nunca está nas notas importadas
+    else if (num && numeros.has(num)) { vale = true; usadas.add(num); } // a linha fica no lugar da nota
+    else vale = num ? true : l.data > corte;
+    if (vale) itens.push({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor), cnpj, origem: 'plataforma', ref: l.id });
+  }
+  for (const n of notas) {
+    if (!n.emissao || !n.empresa_id || usadas.has(Number(n.numero))) continue;
+    itens.push({ empresa_id: n.empresa_id, data: n.emissao, valor: Number(n.valor || 0), cnpj: 'principal', origem: 'nota', ref: n.numero, uf: n.uf || null });
+  }
+  return { itens: itens.sort((a, b) => a.data.localeCompare(b.data)), corte };
+}
+
+const filtrar = (itens, { de, ate, cnpj = 'todos' }) => itens.filter((x) => x.data >= de && x.data <= ate && (cnpj === 'todos' || x.cnpj === cnpj));
+
+// faturado, quantidade de notas/lançamentos, primeira e última compra no período, por cliente
+export function porCliente(itens, filtro) {
+  const por = new Map();
+  for (const x of filtrar(itens, filtro)) {
+    const c = por.get(x.empresa_id) || { empresa_id: x.empresa_id, faturado: 0, qtd: 0, primeira: x.data, ultima: x.data, principal: 0, outro: 0 };
+    c.faturado += x.valor; c.qtd += 1; c[x.cnpj] = (c[x.cnpj] || 0) + x.valor;
+    if (x.data < c.primeira) c.primeira = x.data;
+    if (x.data > c.ultima) c.ultima = x.data;
+    por.set(x.empresa_id, c);
+  }
+  const lista = [...por.values()].map((c) => ({ ...c, faturado: arred(c.faturado), principal: arred(c.principal), outro: arred(c.outro), ticket: c.qtd ? arred(c.faturado / c.qtd) : 0 }));
+  return lista.sort((a, b) => b.faturado - a.faturado);
+}
+
+// ranking com posição, % do total e % acumulado
+export function ranking(lista, valor = (x) => x.faturado, n = 10) {
+  const total = lista.reduce((a, x) => a + Number(valor(x) || 0), 0);
+  let acum = 0;
+  return lista.slice().sort((a, b) => valor(b) - valor(a)).slice(0, n).map((x, i) => {
+    acum += Number(valor(x) || 0);
+    return { ...x, posicao: i + 1, pct: pct(valor(x), total), pct_acumulado: pct(acum, total) };
+  });
+}
+
+// quanto do faturamento está nos 5 e nos 10 maiores
+export function concentracao(lista) {
+  const ord = lista.slice().sort((a, b) => b.faturado - a.faturado);
+  const total = soma(ord, (x) => x.faturado);
+  const top = (n) => soma(ord.slice(0, n), (x) => x.faturado);
+  return { total, clientes: ord.length, top5: top(5), top10: top(10), pct5: pct(top(5), total), pct10: pct(top(10), total),
+    // o "resto": quantos clientes fazem os outros
+    resto: arred(total - top(10)), clientesResto: Math.max(0, ord.length - 10) };
+}
+
+// faturamento agrupado (sistema, segmento, estado...): chave(empresa_id) → nome do grupo
+export function agrupar(lista, chave) {
+  const por = new Map();
+  const total = lista.reduce((a, x) => a + x.faturado, 0);
+  for (const c of lista) {
+    const g = chave(c.empresa_id) || '—';
+    const x = por.get(g) || { grupo: g, faturado: 0, clientes: 0, qtd: 0 };
+    x.faturado += c.faturado; x.clientes += 1; x.qtd += c.qtd;
+    por.set(g, x);
+  }
+  return [...por.values()].map((x) => ({ ...x, faturado: arred(x.faturado), pct: pct(x.faturado, total), ticket: x.clientes ? arred(x.faturado / x.clientes) : 0 }))
+    .sort((a, b) => b.faturado - a.faturado);
+}
+
+// Clientes novos, recorrentes e inativos no período.
+//  novo = a primeira compra da história caiu no período · recorrente = comprou no período e já tinha comprado antes
+//  inativo = já tinha comprado antes do período e não comprou nele · hoje90 = última compra há mais de 90 dias (regra de Vendas)
+export function novosRecorrentesInativos(itens, { de, ate, cnpj = 'todos', hoje }) {
+  const todos = itens.filter((x) => (cnpj === 'todos' || x.cnpj === cnpj) && x.data <= (hoje || ate));
+  const hist = new Map();
+  for (const x of todos) {
+    const h = hist.get(x.empresa_id) || { empresa_id: x.empresa_id, primeira: x.data, ultima: x.data, total: 0 };
+    if (x.data < h.primeira) h.primeira = x.data;
+    if (x.data > h.ultima) h.ultima = x.data;
+    h.total += x.valor;
+    hist.set(x.empresa_id, h);
+  }
+  const noPeriodo = new Map(porCliente(itens, { de, ate, cnpj }).map((c) => [c.empresa_id, c]));
+  const novos = [], recorrentes = [], inativos = [];
+  for (const h of hist.values()) {
+    const p = noPeriodo.get(h.empresa_id);
+    if (p && h.primeira >= de) novos.push({ ...h, faturado: p.faturado });
+    else if (p) recorrentes.push({ ...h, faturado: p.faturado });
+    else if (h.primeira < de) inativos.push({ ...h, faturado: 0, total: arred(h.total) });
+  }
+  const corte90 = somarDias(hoje || ate, -90);
+  const hoje90 = [...hist.values()].filter((h) => h.ultima < corte90).map((h) => ({ ...h, total: arred(h.total) }));
+  const ord = (l, k) => l.sort((a, b) => b[k] - a[k]);
+  return { novos: ord(novos, 'faturado'), recorrentes: ord(recorrentes, 'faturado'), inativos: inativos.sort((a, b) => b.ultima.localeCompare(a.ultima)),
+    hoje90: hoje90.sort((a, b) => b.total - a.total), corte90 };
+}
+
+// ---------- encontros e horas (o que está na plataforma) ----------
+// Duração de um módulo sem duração anotada: presencial 8 h, online 3 h (a mesma estimativa do ranking de horas dos mentores).
+export const duracaoModulo = (m) => Number(m.duracao_min) || (m.formato === 'presencial' ? 480 : 180);
+// sessão sem duração: a do programa, senão 60 min
+export const duracaoSessao = (s, prog) => Number(s.duracao_min) || Number(prog && prog.duracao_min) || 60;
+
+// Encontros realizados no período por cliente: módulos de turma com data no período (até hoje) + sessões individuais
+// "realizada" no período. Horas = duração de cada um.
+export function encontrosPorCliente({ modulos = [], turmas = [], sessoes = [], mentorados = [], programas = [], de, ate, hoje }) {
+  const fim = ate < hoje ? ate : hoje;
+  const turma = new Map(turmas.map((t) => [t.id, t]));
+  const prog = new Map(programas.map((p) => [p.id, p]));
+  const ment = new Map(mentorados.map((m) => [m.id, m]));
+  const por = new Map();
+  const pega = (id) => { if (!por.has(id)) por.set(id, { empresa_id: id, encontros: 0, modulos: 0, sessoes: 0, minutos: 0 }); return por.get(id); };
+  for (const m of modulos) {
+    const t = turma.get(m.turma_id); const dia = diaDe(m.data_hora);
+    if (!t || !t.empresa_id || !dia || dia < de || dia > fim) continue;
+    const c = pega(t.empresa_id); c.encontros += 1; c.modulos += 1; c.minutos += duracaoModulo(m);
+  }
+  for (const s of sessoes) {
+    if (s.situacao !== 'realizada') continue;
+    const dia = diaDe(s.data_hora); if (!dia || dia < de || dia > fim) continue;
+    const mt = ment.get(s.mentorado_id); const p = mt && prog.get(mt.programa_id);
+    if (!p || !p.empresa_id || /\b(modelo|teste)\b/i.test(mt.nome || '')) continue;
+    const c = pega(p.empresa_id); c.encontros += 1; c.sessoes += 1; c.minutos += duracaoSessao(s, p);
+  }
+  return [...por.values()].map((c) => ({ ...c, horas: Math.round(c.minutos / 6) / 10 })).sort((a, b) => b.encontros - a.encontros || b.horas - a.horas);
+}
+
+// Horas contratadas por cliente: cada turma ou programa que tem alguma aula/sessão no período (ou começa/termina nele) entra
+// com o contrato INTEIRO (todos os módulos; na mentoria individual, as sessões previstas: as cadastradas sem as canceladas ou
+// sessões por mentorado × mentorados, o que for maior).
+export function horasContratadas({ modulos = [], turmas = [], sessoes = [], mentorados = [], programas = [], de, ate }) {
+  const dentro = (dia) => dia && dia >= de && dia <= ate;
+  const cruza = (ini, fim) => (ini || fim) && (ini || fim) <= ate && (fim || ini) >= de;
+  const por = new Map();
+  const pega = (id) => { if (!por.has(id)) por.set(id, { empresa_id: id, contratos: 0, minutos: 0, realizadas: 0, itens: [] }); return por.get(id); };
+  for (const t of turmas) {
+    if (!t.empresa_id) continue;
+    const ms = modulos.filter((m) => m.turma_id === t.id);
+    if (!ms.some((m) => dentro(diaDe(m.data_hora))) && !cruza(t.inicio, t.fim_previsto)) continue;
+    if (!ms.length) continue;
+    const min = ms.reduce((a, m) => a + duracaoModulo(m), 0);
+    const c = pega(t.empresa_id); c.contratos += 1; c.minutos += min;
+    c.itens.push({ tipo: 'turma', id: t.id, nome: t.nome, horas: Math.round(min / 6) / 10, encontros: ms.length });
+  }
+  for (const p of programas) {
+    if (!p.empresa_id) continue;
+    const mts = mentorados.filter((m) => m.programa_id === p.id && !/\b(modelo|teste)\b/i.test(m.nome || ''));
+    if (!mts.length) continue;
+    const ids = new Set(mts.map((m) => m.id));
+    const ss = sessoes.filter((s) => ids.has(s.mentorado_id) && s.situacao !== 'cancelada');
+    if (!ss.some((s) => dentro(diaDe(s.data_hora))) && !cruza(p.inicio, p.fim_previsto)) continue;
+    const previstas = Math.max(ss.length, (Number(p.sessoes_por_mentorado) || 0) * mts.length);
+    const min = ss.reduce((a, s) => a + duracaoSessao(s, p), 0) + Math.max(0, previstas - ss.length) * (Number(p.duracao_min) || 60);
+    const c = pega(p.empresa_id); c.contratos += 1; c.minutos += min;
+    c.itens.push({ tipo: 'programa', id: p.id, nome: p.nome, horas: Math.round(min / 6) / 10, encontros: previstas });
+  }
+  return [...por.values()].map((c) => ({ ...c, horas: Math.round(c.minutos / 6) / 10 })).sort((a, b) => b.horas - a.horas);
+}
+
+// ---------- previsão de faturamento ----------
+// Quantas parcelas a proposta diz ("em 8 parcelas", "8x", "6 vezes"); sem nada = 1
+export function parcelasDoTexto(t) {
+  const m = semAcento(typeof t === 'string' ? t : JSON.stringify(t || '')).match(/(\d{1,2})\s*(x\b|parcelas?|vezes|mensalidades|pagamentos)/);
+  const n = m ? Number(m[1]) : 1;
+  return n >= 1 && n <= 36 ? n : 1;
+}
+export const CHANCE_PADRAO = { contato: 10, reuniao: 20, apresentacao: 30, proposta: 50, negociacao: 70 };
+
+// Faturamento previsto mês a mês, do mês atual em diante (pedido: "visão de faturamento futuro, previsão de fluxo de
+// faturamento baseado nas propostas que vão sendo fechadas e forma de pagamento, assim como temos no Excel hoje").
+// Três camadas:
+//  contratado = linhas a receber da plataforma (planos das turmas e mentorias, parcelas, avulsos), pela data;
+//  vendido sem plano = venda fechada que ainda não tem plano de faturamento: o valor se espalha pelas datas dos módulos da turma
+//    (só os de hoje em diante) ou, sem turma, em parcelas mensais a partir do mês seguinte ao fechamento (quantas a proposta diz);
+//  em negociação = proposta/negociação × chance, a partir do mês seguinte ao fechamento previsto (só mostra, não soma no total).
+// recebimento = quando o dinheiro deve entrar: vencimento da nota; sem nota, data + prazo do plano.
+export function previsao({ hoje, meses = 12, linhas = [], planos = [], cnpjDe = () => 'principal', oportunidades = [], propostas = [],
+  turmas = [], modulos = [], programas = [], nomeEmpresa = () => '' }) {
+  const mes0 = hoje.slice(0, 7);
+  const lista = Array.from({ length: meses }, (_, i) => somarMeses(mes0, i));
+  const ultimo = lista[lista.length - 1];
+  const vazio = () => ({ total: 0, principal: 0, outro: 0, itens: [] });
+  const por = new Map(lista.map((m) => [m, { mes: m, contratado: vazio(), feito: 0, estimado: vazio(), negociacao: vazio(), recebimento: 0, meta: null }]));
+  const plano = new Map(planos.map((p) => [p.id, p]));
+  const pos = (m) => por.get(m);
+  const somaEm = (cam, m, valor, item, cnpj = 'principal') => { const x = pos(m); if (!x) return; x[cam].total += valor; x[cam][cnpj] += valor; x[cam].itens.push({ ...item, valor: arred(valor), cnpj }); };
+
+  // 1) contratado
+  for (const l of linhas) {
+    if (l.situacao === 'cancelado' || !l.data || !(Number(l.valor) > 0)) continue;
+    const m = mesDe(l.data);
+    const p = plano.get(l.plano_id) || null;
+    const cnpj = cnpjDe(l) || 'principal';
+    if (pos(m)) {
+      somaEm('contratado', m, Number(l.valor), { tipo: 'linha', id: l.id, plano_id: l.plano_id, empresa_id: l.empresa_id, data: l.data,
+        descricao: `${(p && p.titulo) || nomeEmpresa(l.empresa_id) || 'Avulso'} · ${l.descricao || ''}`.replace(/ · $/, ''), situacao: l.situacao }, cnpj);
+      if (l.data <= hoje) pos(m).feito += Number(l.valor);
+    }
+    // quando entra o dinheiro
+    if (l.situacao !== 'recebido') {
+      const prazo = Number(p && p.prazo_dias) || 30;
+      const entra = l.situacao === 'faturado' ? (l.vencimento || somarDias(l.nota_emitida_em || l.data, prazo)) : somarDias(l.data, prazo);
+      const me = mesDe(entra < hoje ? hoje : entra);
+      if (pos(me)) pos(me).recebimento += Number(l.valor);
+    }
+  }
+
+  // 2) vendido sem plano
+  const temPlano = (o) => planos.some((p) => p.oportunidade_id === o.id || (o.turma_id && p.turma_id === o.turma_id) || (o.programa_id && p.programa_id === o.programa_id));
+  const propostaDe = (o) => propostas.filter((p) => p.oportunidade_id === o.id).sort((a, b) => (b.versao || 0) - (a.versao || 0))[0] || null;
+  const pagamentoDe = (o) => { const p = propostaDe(o); return (p && p.conteudo && (p.conteudo.pagamento || p.conteudo.condicoes)) || ''; };
+  const semPlano = [];
+  const espalhar = (o, valor, cam, rotulo) => {
+    const nome = nomeEmpresa(o.empresa_id);
+    const base = { tipo: cam === 'estimado' ? 'venda' : 'negociacao', id: o.id, empresa_id: o.empresa_id, descricao: `${nome ? `${nome} · ` : ''}${o.titulo || 'Venda'}${rotulo}` };
+    const ms = o.turma_id ? modulos.filter((m) => m.turma_id === o.turma_id && m.data_hora).map((m) => diaDe(m.data_hora)).sort() : [];
+    if (cam === 'estimado' && ms.length) {
+      const cada = valor / ms.length;
+      const futuros = ms.filter((d) => d >= hoje);
+      for (const d of futuros) somaEm(cam, mesDe(d), cada, { ...base, data: d, como: `${ms.length} módulos` });
+      return { passado: arred(cada * (ms.length - futuros.length)) };
+    }
+    const n = parcelasDoTexto(pagamentoDe(o));
+    let inicio = somarMeses(mesDe(cam === 'estimado' ? (diaDe(o.fechado_em) || hoje) : (o.fechamento_previsto || hoje)), 1);
+    if (inicio < mes0) inicio = mes0;
+    const cada = valor / n;
+    for (let i = 0; i < n; i++) somaEm(cam, somarMeses(inicio, i), cada, { ...base, como: n > 1 ? `${i + 1}/${n}` : 'à vista' });
+    return { passado: 0 };
+  };
+  for (const o of oportunidades) {
+    if (o.etapa !== 'fechado' || !(Number(o.valor) > 0) || temPlano(o)) continue;
+    if (o.fechado_em && diaDe(o.fechado_em) < somarDias(hoje, -365)) continue;              // venda antiga: não é previsão
+    const r = espalhar(o, Number(o.valor), 'estimado', '');
+    semPlano.push({ oportunidade_id: o.id, empresa_id: o.empresa_id, titulo: o.titulo, valor: Number(o.valor), turma_id: o.turma_id || null, programa_id: o.programa_id || null, passado: r.passado });
+  }
+  // 3) em negociação (ponderada pela chance)
+  for (const o of oportunidades) {
+    if (!['proposta', 'negociacao'].includes(o.etapa) || !(Number(o.valor) > 0)) continue;
+    const chance = Number(o.chance) || CHANCE_PADRAO[o.etapa] || 50;
+    espalhar(o, Number(o.valor) * chance / 100, 'negociacao', ` (${chance}% de chance)`);
+  }
+
+  const meses2 = lista.map((m) => {
+    const x = pos(m);
+    for (const k of ['contratado', 'estimado', 'negociacao']) { x[k].total = arred(x[k].total); x[k].principal = arred(x[k].principal); x[k].outro = arred(x[k].outro); x[k].itens.sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || b.valor - a.valor); }
+    return { ...x, feito: arred(x.feito), recebimento: arred(x.recebimento), previsto: arred(x.contratado.total + x.estimado.total) };
+  });
+  return { meses: meses2, semPlano, total: soma(meses2, (x) => x.previsto), ultimo };
+}

@@ -9,7 +9,7 @@ import { janela, faltaScript } from './agenda-dados.js';
 import { dinheiro, norm } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 
-const ABAS = [['geral', 'Visão geral'], ['conferir', 'Conferir'], ['emitir', 'Emitir nota'], ['receber', 'A receber'], ['pagamentos', 'Agenda de pagamentos'], ['planos', 'Turmas e mentorias'], ['margem', 'Margem'], ['despesas', 'Despesas'], ['extratos', 'Extratos'], ['mentores', 'Mentores'], ['fechamento', 'Fechamento']];
+const ABAS = [['geral', 'Visão geral'], ['relatorios', 'Relatórios'], ['previsao', 'Previsão'], ['conferir', 'Conferir'], ['emitir', 'Emitir nota'], ['receber', 'A receber'], ['pagamentos', 'Agenda de pagamentos'], ['planos', 'Turmas e mentorias'], ['margem', 'Margem'], ['despesas', 'Despesas'], ['extratos', 'Extratos'], ['mentores', 'Mentores'], ['fechamento', 'Fechamento']];
 // sócia = administração que também é mentora (a Cintia não é): só elas veem o fechamento e a distribuição
 const ehSocia = (p) => p && p.papel === 'admin' && !!p.tambem_mentor;
 // as sócias (despesa pessoal de cada uma): pelos ids em Ajustes, senão pelo primeiro nome
@@ -107,6 +107,7 @@ export async function render(ctx, el, params) {
   d.perfil = ctx.perfil;
   if (!d.falta) await acertar(d);
   const recarregar = () => ctx.irPara(location.hash);
+  d.editorPlano = (opcoes) => editorPlano(ctx, d, opcoes, recarregar);   // usado pela Previsão (Montar plano, + Previsão avulsa)
   // todas as pendências do Financeiro (aba Conferir, pedido da Juliana em 11/11/2026)
   const pend = d.falta ? null : await (await import('./financeiro-pendencias.js')).pendencias(d, { semPlano, modulosSemLinha,
     editorPlano: (p) => editorPlano(ctx, d, { plano: p }, recarregar), ajustes: () => janelaAjustes(d, recarregar),
@@ -126,6 +127,9 @@ export async function render(ctx, el, params) {
   el.querySelector('#nova-desp').addEventListener('click', () => formDespesa(d, null, recarregar));
   const alvo = el.querySelector('#conteudo');
   if (aba === 'conferir') return abaConferir(ctx, d, alvo, recarregar);
+  // relatórios e previsão de faturamento (pedidos da Viviane, 16/12/2026)
+  if (aba === 'relatorios') return (await import('./financeiro-relatorios.js')).abaRelatorios(ctx, d, alvo);
+  if (aba === 'previsao') return (await import('./financeiro-previsao.js')).abaPrevisao(ctx, d, alvo);
   if (aba === 'emitir') return abaEmitir(d, alvo, recarregar);
   if (aba === 'receber') return abaReceber(d, alvo, recarregar);
   if (aba === 'planos') return abaPlanos(ctx, d, alvo, recarregar);

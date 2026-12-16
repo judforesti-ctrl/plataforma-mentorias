@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cadastro do cliente · Mentorei</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#091216">
+<link rel="icon" href="/assets/simbolo-m.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --petroleo: #091216; --bege-escuro: #9C7D4C; --bege: #C8AE7C; --bege-claro: #EFE4CF; --fundo: #EAE1D0; --papel: #FFFFFF;
+    --faixa: #F7F3EC; --linha: #D9CEB9; --texto: #0E171B; --apagado: #5F686D; --erro: #B2322A; --ok: #1E7A4E;
+    --f-titulo: 'Manrope', Arial, sans-serif; --f-texto: 'Inter', Arial, sans-serif; color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--fundo); color: var(--texto); font-family: var(--f-texto); font-size: 15px; line-height: 1.5; min-height: 100vh; }
+  :focus-visible { outline: 3px solid var(--bege-escuro); outline-offset: 2px; border-radius: 8px; }
+  .caixa { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom)); }
+  .topo { background: var(--petroleo); color: #fff; border-radius: 22px 22px 0 0; padding: 18px 22px; display: grid; gap: 8px; }
+  .topo img { height: 22px; width: auto; display: block; }
+  h1 { font-family: var(--f-titulo); font-size: 24px; line-height: 1.2; margin: 6px 0 0; letter-spacing: -.02em; }
+  .topo p { margin: 0; color: #C6CFD3; font-size: 14px; }
+  .folha { background: var(--papel); border-radius: 0 0 22px 22px; box-shadow: 0 12px 32px rgba(9,18,22,.10); padding: 8px 22px 22px; }
+  fieldset { border: 0; border-top: 1px solid var(--linha); margin: 14px 0 0; padding: 14px 0 0; }
+  fieldset:first-of-type { border-top: 0; }
+  legend { font-family: var(--f-titulo); font-weight: 800; font-size: 17px; padding: 0; margin-bottom: 8px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+  .campo { display: grid; gap: 5px; min-width: 0; }
+  .campo.largo { grid-column: 1 / -1; }
+  label { font-family: var(--f-titulo); font-weight: 700; font-size: 13px; }
+  input, select, textarea { width: 100%; border: 1px solid var(--linha); border-radius: 10px; padding: 11px 12px; background: var(--papel); color: var(--texto); font: inherit; font-size: 16px; }
+  textarea { min-height: 84px; resize: vertical; }
+  .ajuda { font-size: 13.5px; color: var(--apagado); margin: 0; }
+  .btn { appearance: none; border: 0; background: var(--bege); color: var(--petroleo); border-radius: 999px; padding: 14px 22px; font-family: var(--f-titulo); font-weight: 800; font-size: 16px; cursor: pointer; width: 100%; margin-top: 18px; }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  .aviso { background: var(--faixa); border: 1px solid var(--linha); border-radius: 14px; padding: 14px 16px; margin-top: 14px; }
+  .aviso.erro { border-color: var(--erro); color: var(--erro); }
+  .fim { text-align: center; padding: 34px 10px; display: grid; gap: 10px; }
+  .fim b { font-family: var(--f-titulo); font-size: 22px; }
+  .carregando { text-align: center; color: var(--apagado); padding: 40px 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<!-- Cadastro do cliente pelo link (script 92, pedido da Viviane, 16/12/2026): cadastro.html?t=<código>. Sem login. Abre o que a
+     Mentorei já sabe (rpc cadastro_cliente_abrir) para o cliente conferir e completar; "Enviar" guarda a resposta
+     (cadastro_cliente_responder) e a equipe confere antes de valer no cadastro. -->
+<main class="caixa">
+  <div class="topo"><img src="/assets/logo-clara.png" alt="Mentorei"><h1 id="titulo">Cadastro do cliente</h1><p id="sub">Confira o que já temos e complete o resto. Leva uns 5 minutos.</p></div>
+  <div class="folha" id="folha"><p class="carregando">Abrindo o formulário…</p></div>
+</main>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/+esm';
+import { SUPABASE_URL, SUPABASE_KEY } from '/assets/config.js';
+import { GRUPOS, mostra } from '/assets/cadastro-cliente-regras.js';
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+const token = new URLSearchParams(location.search).get('t') || '';
+const folha = document.getElementById('folha');
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// o cliente não escolhe o status interno: no link, só o que faz sentido para ele
+const ROTULO_CLIENTE = { cnpj: 'CNPJ', rh_nome: 'Nome', rh_cargo: 'Cargo', rh_email: 'E-mail', rh_whatsapp: 'WhatsApp', fin_nome: 'Nome', fin_cargo: 'Cargo', fin_email: 'E-mail', fin_whatsapp: 'WhatsApp', dec_nome: 'Nome', dec_cargo: 'Cargo', dec_email: 'E-mail', dec_whatsapp: 'WhatsApp' };
+const SUBTITULO = { rh_nome: 'Quem cuida dos treinamentos (RH / T&D)', fin_nome: 'Quem cuida do financeiro (nota e pagamento)', dec_nome: 'Quem decide (diretor ou gestor)' };
+
+function campo(f, v) {
+  const id = `c-${f.k}`;
+  const val = v[f.k] || '';
+  const rot = ROTULO_CLIENTE[f.k] || f.rotulo;
+  const entrada = f.opcoes ? `<select id="${id}" data-k="${f.k}"><option value="">Escolha…</option>${f.opcoes.map(([k, n]) => `<option value="${esc(k)}"${k === val ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+    : f.area ? `<textarea id="${id}" data-k="${f.k}" maxlength="2000">${esc(val)}</textarea>`
+    : `<input id="${id}" data-k="${f.k}" maxlength="300" value="${esc(val)}" type="${f.tipo === 'email' ? 'email' : f.tipo === 'tel' ? 'tel' : 'text'}"${f.tipo === 'numero' ? ' inputmode="numeric"' : ''}${f.tipo === 'cep' ? ' inputmode="numeric" autocomplete="postal-code"' : ''}>`;
+  return `${SUBTITULO[f.k] ? `<p class="ajuda" style="grid-column:1/-1;margin-top:8px"><b>${SUBTITULO[f.k]}</b></p>` : ''}<div class="campo${f.largo ? ' largo' : ''}" data-campo="${f.k}"><label for="${id}">${esc(rot)}</label>${entrada}</div>`;
+}
+
+async function abrir() {
+  if (!token) { folha.innerHTML = '<div class="aviso erro">Link incompleto. Peça à Mentorei para mandar o link de novo.</div>'; return; }
+  const { data, error } = await sb.rpc('cadastro_cliente_abrir', { p_token: token });
+  if (error || !data) { folha.innerHTML = '<div class="aviso erro">Não achei este formulário. Peça à Mentorei para mandar o link de novo.</div>'; return; }
+  document.getElementById('titulo').textContent = `Cadastro · ${data.empresa}`;
+  document.title = `Cadastro · ${data.empresa} · Mentorei`;
+  const v = data.valores || {};
+  folha.innerHTML = `${data.respondido_em ? `<div class="aviso">Vocês já responderam em ${new Date(data.respondido_em).toLocaleDateString('pt-BR')}. Pode mudar o que quiser e enviar de novo.</div>` : ''}
+    <form id="f" novalidate>${GRUPOS.map((g) => `<fieldset><legend>${esc(g.titulo)}</legend><div class="grade">${g.campos.map((f) => campo(f, v)).join('')}</div></fieldset>`).join('')}
+      <p class="ajuda" style="margin-top:14px">Usamos estes dados só para o cadastro, as notas fiscais e o contato sobre os treinamentos.</p>
+      <button class="btn" type="submit" id="enviar">Enviar o cadastro</button></form>`;
+  const f = document.getElementById('f');
+  const ler = () => Object.fromEntries([...f.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value.trim()]));
+  const visiveis = () => { const x = ler(); for (const g of GRUPOS) for (const c of g.campos) { const b = f.querySelector(`[data-campo="${c.k}"]`); if (b) b.hidden = !mostra(c, x); } };
+  f.addEventListener('change', visiveis); visiveis();
+  // CEP: completa rua, bairro, cidade e estado (só o que está vazio)
+  f.querySelector('[data-k="cep"]').addEventListener('change', async (ev) => {
+    const n = ev.target.value.replace(/\D/g, ''); if (n.length !== 8) return;
+    try {
+      const r = await fetch(`https://brasilapi.com.br/api/cep/v1/${n}`); if (!r.ok) return;
+      const x = await r.json();
+      for (const [k, val] of [['logradouro', x.street], ['bairro', x.neighborhood], ['cidade', x.city], ['uf', x.state]]) { const i = f.querySelector(`[data-k="${k}"]`); if (i && val && !i.value) i.value = val; }
+    } catch (_) { /* sem internet para o CEP: segue */ }
+  });
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const x = ler();
+    const ruim = Object.entries(x).find(([k, val]) => /email/.test(k) && val && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val));
+    if (ruim) { alert(`"${ruim[1]}" não parece um e-mail.`); f.querySelector(`[data-k="${ruim[0]}"]`).focus(); return; }
+    if (!x.razao_social || !x.cnpj) { alert('Preencha pelo menos a razão social e o CNPJ.'); f.querySelector(`[data-k="${!x.razao_social ? 'razao_social' : 'cnpj'}"]`).focus(); return; }
+    const b = document.getElementById('enviar'); b.disabled = true; b.textContent = 'Enviando…';
+    const { data: r, error: e2 } = await sb.rpc('cadastro_cliente_responder', { p_token: token, p_dados: x });
+    if (e2 || !r || !r.ok) { b.disabled = false; b.textContent = 'Enviar o cadastro'; alert('Não consegui enviar agora. Tente de novo em instantes.'); return; }
+    folha.innerHTML = '<div class="fim"><b>Muito obrigada! 💛</b><p>Recebemos o cadastro. Se algo mudar, é só abrir este mesmo link e enviar de novo.</p></div>';
+    scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+abrir();
+</script>
+</body>
+</html>

@@ -1568,6 +1568,71 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Testes (fora do git): /home/claude/teste-roi (regras.mjs; telas.mjs no Chrome sem janela com web/supabase-falso.js, banco em
   window.__DB; medir.mjs mede o relatório em modo impressão).
 
+- PEDIDOS DA VIVIANE E DA CINTIA (2026-12-16, script 92; pedidos pelo WhatsApp repassados pela Juliana: "tudo que minhas sócias e a
+  Cintia estão pedindo na plataforma, faça tudo"; ela mandou junto a planilha "Controle de NF e recebimentos" atualizada).
+  (1) NÚMERO QUE NÃO CABE NO CARTÃO (Viviane, print da Visão geral do Financeiro com "R$ 225.103,13" cortado): `public/assets/
+  numeros-cabem.js` (ligado uma vez em app.js) mede cada `.numero > b` e, se o texto não cabe na largura do cartão, diminui a letra
+  só o necessário (até 15 px); refaz quando a tela muda (MutationObserver) e na mudança de largura. CSS `.numero > b { min-width: 0 }`.
+  Vale para todos os cartões de número da plataforma.
+  (2) REUNIÃO QUE SE REPETE (Cintia): `agenda_reunioes.recorrencia` jsonb {freq: semanal|quinzenal|mensal_semana|mensal_dia|
+  dias_uteis, ate, vezes}; vazio = uma vez; `dia` = a primeira vez. Regras puras em agenda-regras.js (`REPETICOES`, `vezesDaReuniao`,
+  `rruleDaReuniao`, `descreverRepeticao`, `proximaVez`, `semanaDoMes`; testadas no Node). montarEventos põe um item por vez
+  (id `reuniao-<id>-<dia>`, título com 🔁), então a semana, o quadro, a planilha, Minha agenda, choques, resumo e .ics já veem.
+  Formulário "Agendar reunião": Repetir (as opções dizem o dia: "Toda terça", "Todo mês, na segunda terça") + Até quando (até o dia,
+  padrão 3 meses e acompanha o 1º dia enquanto ninguém mexe; número de vezes; sem fim) + resumo com as primeiras datas; choques
+  conferidos nas 8 primeiras vezes. `/api/reuniao`: o convite do Google leva `recurrence: [RRULE]` (UNTIL no fim do dia de Brasília);
+  passar a repetir ou deixar de repetir apaga o convite antigo e cria outro (o Google não troca bem a série); acao 'parar' = para de
+  repetir daqui para a frente (ate = ontem; botão "Parar de repetir daqui para a frente" na reunião); "Cancelar todas as vezes"
+  apaga a série. Sem o script 92 a reunião é marcada só para o dia, com aviso. Lista "Reuniões marcadas" ordena pela próxima vez.
+  (3) E-MAILS DE FORA GUARDADOS (Cintia: "ir salvando os e-mails de fornecedores que convidamos"): tabela `convidados_salvos`
+  (email pk minúsculo, nome, organizacao, vezes, ultimo_em; equipe lê, administração muda; carga inicial com os convidados das
+  reuniões e os externos do checklist, sem e-mails da equipe). `/api/reuniao` grava depois de criar/mudar (`guardarConvidados`) e a
+  acao 'equipe' devolve `salvos`. No formulário, "Usados antes/Já usados:" com até 6 sugestões filtradas pelo que se digita (e-mail,
+  nome ou empresa); Enter com parte do nome usa a primeira. Sem o script, as sugestões vêm das reuniões já lidas (`emailsDasReunioes`).
+  Botão "E-mails já usados" (administração) no cartão Reuniões marcadas: dar nome e empresa, tirar da lista.
+  (4) RELATÓRIOS DO FINANCEIRO (Viviane, 9 relatórios): aba nova Financeiro → Relatórios (`telas/financeiro-relatorios.js`, contas em
+  `public/assets/relatorios-financeiros.js`, testadas no Node). Período (este ano até hoje, 12 meses, ano passado, desde 2019, datas)
+  e CNPJ (os dois, FSK, Mentorei) no alto, guardados em localStorage 'mentorei.relFin'. FATURAMENTO = `baseFaturamento`: notas
+  fiscais importadas (só FSK, até a última, 02/10/2026) + linhas do Financeiro pela data (os dois CNPJs); a linha com o número de uma
+  nota importada fica no lugar da nota (a linha diz a cooperativa; a nota antiga às vezes diz o Sescoop que pagou); linha sem número
+  até a última nota importada fica de fora; só até hoje. Relatórios: 10 maiores (% e % acumulado, valor por CNPJ); top 10 por
+  encontros realizados (módulos com data + sessões 'realizada'; horas: módulo sem duração presencial 8 h/online 3 h; sessão sem
+  duração = do programa ou 60); top 10 por horas contratadas (turma/programa com atividade no período entra com o contrato inteiro:
+  todos os módulos; mentoria = max(sessões cadastradas não canceladas, sessões por mentorado × mentorados)); ticket médio (por nota/
+  parcela e por cliente); por sistema (Sicoob, Cresol, Sicredi, Unicred, outras cooperativas, Sescoop à parte, empresas, pessoa física;
+  `sistemaDe` usa o cadastro e o nome); por segmento (`empresas.segmento`; sem ele, crédito pelo sistema; aviso com link para o
+  cadastro); por estado (cadastro, senão a UF da última nota); novos (1ª compra da história no período), recorrentes, inativos no
+  período e "sem compra há mais de 90 dias"; concentração nos 5 e 10 maiores (barra empilhada, alerta ≥ 80% nos 10). Excel com uma
+  aba por relatório.
+  (5) PREVISÃO DE FATURAMENTO (Viviane: "como temos no Excel hoje"): aba Financeiro → Previsão (`telas/financeiro-previsao.js`,
+  `R.previsao`). 6/12/18 meses a partir do mês atual: contratado (linhas dos planos, separado por CNPJ; no mês atual, quanto já
+  aconteceu), vendido sem plano (oportunidade fechada nos últimos 12 meses sem plano: com turma, o valor dividido pelos módulos e só
+  os de hoje em diante; sem turma, parcelas mensais a partir do mês seguinte ao fechamento, quantas a proposta diz em
+  conteudo.pagamento/condicoes, `parcelasDoTexto`; mostra também o valor de módulos que já passaram sem faturar), em negociação
+  (proposta/negociação × chance, padrão 50/70%, só para olhar), meta do mês (fin_meses) e "Entra no caixa" (vencimento da nota;
+  sem nota, data + prazo do plano; vencido e não recebido cai no mês atual). Barras empilhadas, tabela, clique no mês = cada
+  lançamento, "Montar plano" (`d.editorPlano`, exposto pelo render de financeiro.js) e "+ Previsão avulsa" (plano avulso para venda
+  que ainda não está na plataforma). Excel (por mês + cada lançamento).
+  (6) CADASTRO DOS CLIENTES (Viviane: formulário para a equipe ou o cliente preencher + "listar todos os clientes e atualizar os
+  cadastros"): menu Negócio → "Cadastro dos clientes" (`#/clientes`, `telas/clientes.js`, campos em `public/assets/
+  cadastro-cliente-regras.js`). Lista: quem já comprou (nota, linha ou plano do Financeiro, turma, programa, venda fechada; caixa
+  para ver também quem nunca comprou), % do cadastro (campos essenciais: razão social, CNPJ, cidade, UF, tipo, segmento, sistema se
+  cooperativa, RH nome/e-mail, financeiro nome, e-mail da nota), o que falta, situação, resposta do cliente; filtros (incompletos,
+  completos, cliente respondeu, link sem resposta, com alerta: CNPJ igual ao da Mentorei); Excel com todos os campos. Formulário
+  (`#/clientes/<id>`; botão "📋 Cadastro completo" na ficha da empresa em Vendas): empresa, endereço, perfil (tipo, sistema, central,
+  segmento, colaboradores, unidades, cooperados), pessoas de contato (RH/T&D, financeiro, quem decide), nota e pagamento (quem paga,
+  pagador, e-mail da nota, prazo, retenções, exigências), observações. Salvar: colunas de `empresas` (+ `endereco` montado), o resto em
+  `empresa_cadastro.dados`, os contatos em `contatos` (mesmo e-mail/nome = completa o vazio; novo com observação "Cadastro do
+  cliente: …") e completa o VAZIO de `fin_tomadores` (nunca troca o que a Cintia pôs; não quando quem paga é outro). "Preencher pelo
+  CNPJ" (BrasilAPI, Receita) e "Buscar pelo CEP" só completam o vazio (campo verde). LINK DO CLIENTE: `empresa_cadastro.token` →
+  `public/cadastro.html?t=` (sem login, celular): rpc `cadastro_cliente_abrir` (o que já se sabe) e `cadastro_cliente_responder` (só
+  as chaves de `cadastro_cliente_chaves()`, texto curto) gravam em `cliente_dados` + `cliente_respondeu_em`; NADA muda no cadastro até a
+  equipe abrir, ver os campos em amarelo ("antes era…", "usar o anterior") e salvar (conferido_em). Copiar link / WhatsApp / e-mail
+  abrem a mensagem pronta (`mensagemDoLink`) e marcam link_enviado_em; nada sai sozinho. Só administração (RLS), porque tem dado
+  comercial. Sem o script 92: lista e dados básicos funcionam, com aviso.
+  Testes (fora do git): /home/claude/teste-vivi (regras.mjs no Node; t.py no Chrome sem janela com web/supabase-falso.js e
+  web/seed.js; srv/t.mjs testa /api/reuniao com Supabase e Google de mentira).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

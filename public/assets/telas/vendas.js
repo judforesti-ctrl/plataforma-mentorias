@@ -772,7 +772,7 @@ async function paginaEmpresa(ctx, el, id) {
   const comNotas = 'endereco' in e;                                                 // campos do script 32 já existem
   el.innerHTML = `
     <div class="cab"><div><a class="peq" href="#/vendas/clientes">← Clientes</a><h1>${esc(e.nome)}</h1><p class="sub">${seloSituacao(situacaoDe(e, d))} ${ops.filter(aberta).length} oportunidade(s) em aberto · ${ops.filter((o) => o.etapa === 'fechado').length} fechada(s)</p></div>
-      <div class="acoes"><button class="btn pri" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
+      <div class="acoes"><a class="btn" href="#/clientes/${id}" title="Formulário completo do cliente (pode mandar o link para o cliente preencher)">📋 Cadastro completo</a><button class="btn pri" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
     <div class="grade g2" style="align-items:start">
       <div class="grade" style="gap:14px">
         <div class="cartao"><h3>Dados da empresa</h3><form id="f-emp" class="grade mt" style="gap:10px" novalidate>
@@ -852,7 +852,7 @@ function abaClientes(ctx, el, d, recarregar) {
   const sistemas = [...new Set(d.empresas.map((e) => e.sistema).filter(Boolean))].sort();
   el.innerHTML = `<div class="linha ag-filtros"><input type="search" id="c-texto" placeholder="Empresa, contato, cidade…" value="${esc(estC.texto)}" style="width:auto;min-width:240px" aria-label="Procurar">
       ${sistemas.length ? `<select id="c-sistema" aria-label="Sistema"><option value="">Todos os sistemas</option>${sistemas.map((s) => `<option${s === estC.sistema ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
-      <button class="btn peq" type="button" id="nova-emp">+ Nova empresa</button><button class="btn peq" type="button" id="importar-notas">Importar notas fiscais</button>
+      <button class="btn peq" type="button" id="nova-emp">+ Nova empresa</button><button class="btn peq" type="button" id="importar-notas">Importar notas fiscais</button><a class="btn peq" href="#/clientes" title="O que falta no cadastro de cada cliente">📋 Cadastro dos clientes</a>
       <span class="peq apagado">${d.empresas.length} empresas · ${d.contatos.filter((c) => c.ativo !== false).length} contatos · ${d.contatos.filter((c) => c.marketing && c.ativo !== false).length} na lista de marketing</span></div>
     <div class="chips" id="c-sit" style="margin-bottom:10px">${[['', 'Todas', d.empresas.length], ...Object.keys(SITUACOES).map((k) => [k, PLURAL_SITUACAO[k], conta(k)])]
       .map(([k, n, q]) => `<button type="button" class="btn peq${k === estC.situacao ? ' escuro' : ''}" data-sit="${k}">${n}<span class="n">${q}</span></button>`).join('')}</div>

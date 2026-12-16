@@ -2,12 +2,14 @@
 import { sb, sessaoAtual, meuPerfil, registrarAcesso, sair, esc, explicarErro, verComo, sairDoVerComo } from './base.js';
 import { montarMenu } from './menu.js';
 import { ligarBuscaNosSelects } from './busca-select.js';
+import { ligarNumerosQueCabem } from './numeros-cabem.js';
 import { temMarca } from './marca.js';
 import { aplicarMarca } from './telas/area-aluno.js';
 import { VERSAO as CONTRATO_VERSAO, LIBERADO as CONTRATO_LIBERADO, liberadoSemAssinar } from './contrato-mentor.js';
 
 const tela = document.getElementById('tela');
 ligarBuscaNosSelects();   // caixas de empresa e listas compridas ganham pesquisa (busca-select.js)
+ligarNumerosQueCabem();   // número grande que não cabe no cartão diminui a letra (numeros-cabem.js, pedido da Viviane 16/12/2026)
 
 const sessao = await sessaoAtual();
 if (!sessao) {
@@ -129,6 +131,7 @@ const GRUPOS = [
   { id: 'negocio', nome: 'Negócio', icone: 'briefcase', itens: [
     { nome: 'Relatórios', icone: 'bar-chart-3', rota: '#/relatorios', pode: ehAdmin },
     { nome: 'Vendas', icone: 'trending-up', rota: '#/vendas', pode: ehAdmin },
+    { nome: 'Cadastro dos clientes', icone: 'contact', rota: '#/clientes', pode: ehAdmin },
     { nome: 'Financeiro', icone: 'wallet', rota: '#/financeiro', pode: ehAdmin },
     { nome: 'Equipe', icone: 'users-round', rota: '#/equipe', pode: ehAdmin },
   ] },
@@ -166,6 +169,7 @@ const ROTAS = {
   agenda: () => import('./telas/agenda.js'),
   vendas: () => import('./telas/vendas.js'),
   financeiro: () => import('./telas/financeiro.js'),
+  clientes: () => import('./telas/clientes.js'),
   checklist: () => import('./telas/checklist.js'),
   'relatorio-turmas': () => import('./telas/relatorio-turmas.js'),
   'relatorio-mentorado': () => import('./telas/relatorio-mentorado.js'),

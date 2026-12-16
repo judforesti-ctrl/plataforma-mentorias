@@ -57,6 +57,8 @@ img { max-width: 100%; }
 .apagado { color: var(--apagado); } .peq { font-size: 13px; }
 .numero { display: grid; gap: 2px; } .numero b { font-family: var(--f-titulo); font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; } .numero span { font-size: 13px; color: var(--apagado); font-weight: 600; }
 .cartao.numero { border-top: 4px solid var(--bege-escuro); }
+/* o número nunca empurra o cartão: se não couber, numeros-cabem.js diminui a letra (16/12/2026) */
+.numero > b { min-width: 0; }
 
 /* Botões e campos */
 .btn { appearance: none; border: 1.5px solid var(--petroleo); background: var(--papel); color: var(--petroleo); border-radius: 999px; padding: 9px 16px;
@@ -313,6 +315,9 @@ body.janela-flutuante > .cartao { margin-top: 10px; }
 .ag-emails { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1px solid var(--linha); border-radius: 10px; padding: 6px 8px; background: var(--papel); }
 .ag-emails input { border: 0 !important; box-shadow: none !important; flex: 1; min-width: 160px; padding: 4px !important; }
 .ag-emails .chip { background: var(--bg); color: var(--texto); }
+.ag-sugestoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.ag-sugestoes .ag-sug { cursor: pointer; border: 1px dashed var(--linha); background: var(--papel); color: var(--petroleo); font: inherit; font-size: 12.5px; }
+.ag-sugestoes .ag-sug:hover { background: var(--faixa); }
 .ag-pessoas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
 .ag-pessoas .check { align-items: center; padding: 6px 8px; border: 1px solid var(--linha); border-radius: 10px; }
 .ag-pessoas .check .avatar { width: 26px; height: 26px; font-size: 10px; }
@@ -1027,3 +1032,23 @@ tr.roi-usado td { background: var(--ok-claro) !important; }
 .roi-agora span { display: block; margin-top: 3px; }
 .roi-bom { color: var(--ok); } .roi-ruim { color: var(--erro); }
 .roi-pq canvas { background: #fff; border: 1px solid var(--linha); }
+
+/* Financeiro → Relatórios e Previsão (pedidos da Viviane, 16/12/2026) */
+button.fn-barra { border: 0; background: none; font: inherit; color: inherit; width: 100%; text-align: left; cursor: pointer; }
+button.fn-barra:hover, button.fn-barra:focus-visible { background: var(--faixa); }
+.pv-trilho { display: flex; }
+.pv-trilho i { flex: none; border-radius: 0; }
+.pv-trilho i:first-of-type { border-radius: 4px 0 0 4px; }
+.pv-trilho i.pv-est, .pv-leg.pv-est { background: var(--bege-escuro); }
+.pv-trilho i.pv-neg, .pv-leg.pv-neg { background: repeating-linear-gradient(45deg, #8FA3AA 0 4px, #C9D4D8 4px 8px); }
+.pv-leg { display: inline-block; width: 12px; height: 10px; border-radius: 2px; background: var(--petroleo-3); vertical-align: middle; }
+.rf-pilha { display: flex; height: 16px; background: var(--faixa); border-radius: 6px; overflow: hidden; }
+.rf-pilha i:nth-child(1) { background: var(--petroleo-3); } .rf-pilha i:nth-child(2) { background: var(--bege-escuro); }
+.rf-lista h4 { margin: 0; }
+/* Cadastro dos clientes (script 92, pedidos da Viviane, 16/12/2026) */
+.cl-barra { height: 8px; background: var(--faixa); border-radius: 99px; overflow: hidden; margin-bottom: 3px; }
+.cl-barra i { display: block; height: 100%; background: var(--petroleo-3); border-radius: 99px; }
+.cc-mudou input, .cc-mudou select, .cc-mudou textarea { background: var(--ocre-claro); border-color: var(--ocre); }
+.cc-novo input, .cc-novo select, .cc-novo textarea { background: var(--ok-claro); }
+.btn-link { background: none; border: 0; padding: 0; color: var(--petroleo); text-decoration: underline; cursor: pointer; font: inherit; }
+@media (max-width: 900px) { #cc-colunas { grid-template-columns: 1fr !important; } }
