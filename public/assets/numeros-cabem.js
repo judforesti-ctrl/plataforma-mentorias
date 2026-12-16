@@ -35,13 +35,17 @@ export function ajustarNumeros(raiz = document) {
   raiz.querySelectorAll('.numero > b').forEach(caber);
 }
 
+// setTimeout (e não requestAnimationFrame): numa aba escondida o requestAnimationFrame fica parado e a conta não acontecia
 let pedido = 0;
-const agendar = () => { if (pedido) return; pedido = requestAnimationFrame(() => { pedido = 0; ajustarNumeros(); }); };
+const agendar = () => { if (pedido) return; pedido = setTimeout(() => { pedido = 0; ajustarNumeros(); }, 40); };
 
 export function ligarNumerosQueCabem() {
   if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
   new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true, characterData: true });
   window.addEventListener('resize', agendar);
+  document.addEventListener('visibilitychange', agendar);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(agendar).observe(document.documentElement);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(agendar);
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', agendar);
   agendar();
 }
