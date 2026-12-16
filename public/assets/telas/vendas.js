@@ -803,7 +803,7 @@ async function paginaEmpresa(ctx, el, id) {
           ${e.razao_social ? `<p class="peq apagado">Razão social: ${esc(e.razao_social)}</p>` : ''}` : ''}
           <div class="campo"><label for="em-obs">Observações</label><textarea id="em-obs">${esc(e.observacoes || '')}</textarea></div>
           <div class="linha"><button class="btn pri" type="submit">Salvar</button></div></form></div>
-        <div class="cartao"><div class="linha" style="flex-wrap:wrap"><h3 style="flex:1">Contatos</h3>${botaoBuscarRh(e)}<a class="btn peq" href="${esc(linkEmpresaLinkedin(e))}" target="_blank" rel="noopener" title="Procura a página da empresa no LinkedIn">LinkedIn da empresa</a><button class="btn peq" type="button" id="novo-contato">+ Contato</button></div>
+        <div class="cartao"><div class="linha" style="flex-wrap:wrap"><h3 style="flex:1">Contatos</h3><a class="btn peq" href="${esc(linkEmpresaLinkedin(e))}" target="_blank" rel="noopener" title="Procura a página da empresa no LinkedIn">LinkedIn da empresa</a><button class="btn peq" type="button" id="novo-contato">+ Contato</button></div>
           <div class="lista mt" id="lista-contatos">${contatos.length ? contatos.map((c) => htmlContato(c, null)).join('') : '<p class="apagado">Nenhum contato.</p>'}</div></div>
       </div>
       <div class="grade" style="gap:14px">
