@@ -10,6 +10,7 @@ import { sb, esc, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, localParaIS
 import { janela, primeiroNome } from './agenda-dados.js';
 import { NOME_ETAPA, noFunil, dinheiro, norm, limparFone, lerTudo, janelaEmail, janelaWhats, linkWhats, situacaoAuto, carregar, gravarOportunidade, quandoConversa } from './vendas.js';
 import { janelaRoteiro } from './vendas-roteiros.js';
+import { botaoBuscarRh } from '../buscar-rh.js';
 
 export const LISTA_INATIVOS = 'Clientes inativos';
 export const PADRAO_METAS = { inativos: 5, prospeccao: 10 };
@@ -24,7 +25,7 @@ export const diaUtilAs9 = (n) => {
   return new Date(`${dia}T09:00:00-03:00`).toISOString();
 };
 const NAO_CONTA = new Set(['sistema', 'etapa']);
-const PORTE = { 'Grande (Plena)': 2, Central: 1 };
+const PORTE = { 'Grande (Plena)': 2, Grande: 2, Central: 1 };       // Grande = base do Agro
 
 // ---------- regras puras (testáveis no Node) ----------
 // Classifica as oportunidades e monta a lista do dia de uma pessoa (vazio = toda a equipe).
@@ -163,7 +164,7 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
       [...dia.inativos.retornos, ...dia.inativos.novos], dia.inativos.feitos,
       dia.inativos.total ? `Meta de hoje cumprida. Ainda há ${dia.inativos.restantes} na lista para os próximos dias.` : 'Nenhum cliente inativo na lista.', dia.inativos)}
     ${secao('prospeccao', `3. Prospecção de cooperativas <span class="peq apagado" style="font-weight:400">· meta ${metas.prospeccao} por dia</span>`,
-      'Cooperativas que nunca compraram (lista do Banco Central). Primeiro as maiores e as dos estados onde a Mentorei já tem clientes. Peça para falar com o RH ou a diretoria.',
+      'Cooperativas que nunca compraram (listas do Banco Central e do Agro). Primeiro as maiores e as dos estados onde a Mentorei já tem clientes. Peça para falar com o RH ou a diretoria.',
       [...dia.prospeccao.retornos, ...dia.prospeccao.novos], dia.prospeccao.feitos,
       dia.prospeccao.total ? `Meta de hoje cumprida. Ainda há ${dia.prospeccao.restantes} cooperativas na lista.` : 'A lista de prospecção está vazia. Importe a lista em Vendas → Prospecção.', dia.prospeccao)}
     <p class="peq apagado mt">"Feito" = qualquer registro hoje no histórico (📞 Liguei, tentativa sem resposta, e-mail, WhatsApp ou ⏭ Adiar). A lista do dia não muda enquanto você trabalha: o que você fez continua aqui com ✓.</p>`;
@@ -208,6 +209,7 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
         <button class="btn peq${feito ? '' : ' pri'}" type="button" data-acao="liguei" data-op="${o.id}">📞 Liguei</button>
         ${zap ? `<button class="btn peq" type="button" data-acao="whats" data-op="${o.id}">💬 WhatsApp</button>` : ''}
         <button class="btn peq" type="button" data-acao="email" data-op="${o.id}">✉ E-mail</button>
+        ${botaoBuscarRh(e)}
         <button class="btn peq" type="button" data-acao="proximo" data-op="${o.id}">📅 Próximo passo</button>
         ${feito ? '' : `<button class="btn peq" type="button" data-acao="adiar" data-op="${o.id}">⏭ Adiar</button>`}</div></div>`;
   }

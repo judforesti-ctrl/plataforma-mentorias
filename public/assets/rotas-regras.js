@@ -295,7 +295,7 @@ export function mensagemVisita({ quem, empresa, cidade, dia, hora }) {
 // ---------- quem entra na rota ----------
 export const QUEM = { nunca: 'Nunca compraram', ex_cliente: 'Clientes inativos', ativa: 'Clientes ativos' };
 export const FILTROS_PADRAO = { quem: ['nunca', 'ex_cliente'], soCoop: true, sistemas: [] };
-const PORTE_NOTA = { 'Grande (Plena)': 2, Central: 1 };
+const PORTE_NOTA = { 'Grande (Plena)': 2, Grande: 2, Central: 1 };   // Grande = base do Agro
 const ORDEM_ETAPA = ['prospectar', 'novo', 'contato', 'reuniao', 'apresentacao', 'proposta', 'negociacao'];
 const naoEComprador = (nome) => /^cliente sem nome/i.test(String(nome || ''));
 

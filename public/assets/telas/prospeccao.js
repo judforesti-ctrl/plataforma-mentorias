@@ -1,9 +1,10 @@
-// Prospecção (Vendas → aba Prospecção, script 23): listas de cooperativas por sistema (ex.: lista do Banco Central) que ainda
+// Prospecção (Vendas → aba Prospecção, script 23): listas de cooperativas por sistema (ex.: lista do Banco Central, base do Agro) que ainda
 // não viraram conversa, e a lista "Clientes inativos" (scripts 32 e 84: já compraram e estão sem compra há mais de 90 dias). Importar a lista (.xlsx) conferindo as que já estão cadastradas, responsável por sistema, funil por
 // sistema e o dia a dia: "Liguei", e-mail e ficha. O funil anda sozinho pelo histórico (trigger do script 23).
 import { sb, esc, dataBR, dataHoraBR, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';
 import { janela, primeiroNome, faltaScript } from './agenda-dados.js';
 import { ETAPAS, NOME_ETAPA, aberta, atrasado, norm, limparFone, situacaoDe, seloSituacao, janelaEmail, dinheiro } from './vendas.js';
+import { botaoBuscarRh } from '../buscar-rh.js';
 
 // filtros (continuam ao voltar para a aba)
 const est = { lista: '', sistema: '', etapa: 'prospectar', texto: '', central: '', uf: '', porte: '', responsavel: '', limite: 100 };
@@ -142,7 +143,7 @@ function linha(o, d) {
     <td class="peq">${resp ? esc(primeiroNome(resp.nome)) : '<span class="apagado">—</span>'}</td>
     <td><span class="selo ${o.etapa === 'fechado' ? 'ok' : o.etapa === 'perdido' ? 'erro' : o.etapa === 'prospectar' ? 'neutro' : 'escuro'}">${NOME_ETAPA[o.etapa]}</span>
       ${aberta(o) && o.proximo_contato_em ? `<div class="peq${atrasado(o) ? ' kb-atraso' : ' apagado'}">${atrasado(o) ? '⚠ ' : '📅 '}${dataBR(o.proximo_contato_em)}</div>` : ''}</td>
-    <td style="white-space:nowrap"><button class="btn peq" type="button" data-acao="liguei" data-op="${o.id}">📞 Liguei</button> <button class="btn peq" type="button" data-acao="email" data-op="${o.id}" title="Mandar e-mail">✉</button></td></tr>`;
+    <td style="white-space:nowrap"><button class="btn peq" type="button" data-acao="liguei" data-op="${o.id}">📞 Liguei</button> <button class="btn peq" type="button" data-acao="email" data-op="${o.id}" title="Mandar e-mail">✉</button> ${botaoBuscarRh(e, 'btn peq', '🔎 RH')}</td></tr>`;
 }
 
 // ---------- "Liguei": registra a ligação, a pessoa com quem falou e o próximo passo ----------

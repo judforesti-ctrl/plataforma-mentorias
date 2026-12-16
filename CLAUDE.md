@@ -1760,6 +1760,35 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   "só as escolhidas" ficam em localStorage (rota nova) e em `rotas_visita.opcoes` (rota salva). "Onde vale a pena pousar" virou lista
   (o botão "Planejar daqui" ficava cortado). Cidade de partida mostra o aeroporto mais perto. Teste: t6.py.
 
+- BASE DO AGRO NA PROSPECÇÃO E BOTÃO "BUSCAR RH" (2026-12-16, sem script novo; pedido da Juliana: "um banco de dados bem completo
+  das médias e grandes cooperativas do agro" para prospectar o trabalho especializado em cooperativas do agro, e "o botão Buscar RH
+  para todas as empresas que vamos prospectar"). BASE: montada pelo Claude fora do git (pasta /home/claude/agro da sessão, planilha
+  "Base cooperativas do agro" no Claude Sheets https://claude.ai/artifact/FNN3oVFBpRkZeMp7CGaqab e doc do projeto
+  claude/base-cooperativas-agro.md): Receita Federal (matrizes ativas de natureza 2143 com CNAE de agro, pelo minhareceita.org),
+  porte pelas filiais, capital e faturamento público (Forbes Agro100 2026 etc.), contatos garimpados nos sites das cooperativas.
+  Tabelas de rascunho no banco (RLS sem políticas, a tela não lê): agro_receita_coops, agro_receita_filiais, agro_receita_progresso,
+  agro_contatos e agro_importacao (a passagem da carga). IMPORTADAS 260 (74 Grande, 186 Média) em `empresas` com sistema 'Agro'
+  (aparece como grupo "Agro" na Prospecção, ao lado dos sistemas de crédito), tipo cooperativa, segmento 'Cooperativa agropecuária',
+  porte 'Grande'/'Média', origem 'Lista de prospecção', CNPJ formatado, razão social, cidade com acento (IBGE), endereço e CEP da
+  Receita, telefone (Receita; sem ele, o do site), e-mail geral do site, site (só o que tem a cara da cooperativa; 3 sites duvidosos
+  ficaram só nas observações), e nas observações: segmento do agro, faturamento, unidades, fundação, capital, presidente, outros
+  e-mails/telefones, LinkedIn, Instagram, Facebook e a razão social. Contatos criados: "Setor de RH" (e-mail do RH achado no site, 7)
+  e "Atendimento (WhatsApp do site)" (49, canal geral para pedir o contato do RH). 259 em "A prospectar" sem responsável (aparecem
+  para todos no Meu dia; trocar em "Responsáveis por sistema"); a LAR ficou FORA de A prospectar (proposta Lar Next 2027 em
+  andamento). empresas_local de todas (ponto pelo CEP, awesomeapi, pelo login dela no navegador). Nome curto ou genérico trocado
+  à mão (Lar → Lar Cooperativa Agroindustrial, São Joao → Coasul, Nova → Nova Produtiva, Usina, Cooper, Coop Grande, Santa Clara).
+  Pontuação do Meu dia e das Rotas: porte 'Grande' conta +2 como 'Grande (Plena)'. A carga foi por uma Edge Function de uso único
+  (carga-agro-plataforma, hoje um stub 410) porque o conector não manda arquivo grande em execute_sql.
+  BUSCAR RH: `public/assets/buscar-rh.js` (`nomeParaBusca`, `linkBuscarRh`, `linkEmpresaLinkedin`, `botaoBuscarRh`): link para a
+  busca de PESSOAS do LinkedIn com o nome da empresa entre aspas + (RH OR "recursos humanos" OR "gestão de pessoas" OR
+  "desenvolvimento humano" OR "treinamento e desenvolvimento"); nome com 4 letras ou menos (Lar, Camp) usa a razão social sem LTDA;
+  tira o "(Cidade/UF)" e o "· CNPJ" que a importação põe em nomes repetidos. Nada é guardado. Botões: Prospecção ("🔎 RH" na linha),
+  Meu dia, ficha da empresa (alto da página + "LinkedIn da empresa" no cartão Contatos), oportunidade (cartão Dados da empresa) e
+  Rotas de visita (cada visita). Quem a pessoa achar entra pelo "+ Contato" ou pelo "📞 Liguei". Sem raspagem automática do LinkedIn
+  (proibida pelos termos do LinkedIn).
+  PENDENTE (fora da plataforma): 108 médias nunca foram procuradas no Google (o Google bloqueou); site da Aurora; última parte da
+  varredura de CNAE secundário da Receita; 364 cooperativas "a conferir" na planilha (não importadas).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

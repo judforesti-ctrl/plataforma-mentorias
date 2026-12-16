@@ -11,6 +11,7 @@ import { janela, primeiroNome, faltaScript } from './agenda-dados.js';
 import { NOME_ETAPA, lerTudo, situacaoDe, seloSituacao, limparFone, linkWhats, janelaRegistrar } from './vendas.js';
 import { feriadoDe } from '../agenda-regras.js';
 import * as R from '../rotas-regras.js';
+import { botaoBuscarRh } from '../buscar-rh.js';
 
 const GUARDA = 'mentorei.rotas';
 const CORES = ['#2a78d6', '#eb6834', '#1baf7a', '#8e44ad', '#c0392b', '#0e8a8a', '#b8860b'];
@@ -596,6 +597,7 @@ export async function abaRotas(ctx, el, d, params) {
           <a class="btn peq" target="_blank" rel="noopener" href="${esc(R.linkGoogle(dest))}">Google Maps</a><a class="btn peq" target="_blank" rel="noopener" href="${esc(R.linkWaze(c.endereco ? dest : null, c))}">Waze</a>
           ${falta94 ? '' : `<button class="btn peq pri" type="button" data-marcar="${c.id}" data-dia="${dt ? dt.dia : ''}" data-hora="${R.hhmm(it.chegada)}">${st.status === 'marcada' || st.status === 'aguardando' ? 'Mudar a marcação' : 'Marcar a visita'}</button>
           <button class="btn peq" type="button" data-foi="${c.id}">Como foi a visita</button>`}
+          ${botaoBuscarRh(empresaPorId.get(c.id) || c)}
           <button class="btn peq" type="button" data-tirar="${c.id}" title="Tirar da rota e refazer">Tirar</button></div></div></li>`;
   }
   function ligarResultado(alvo) {

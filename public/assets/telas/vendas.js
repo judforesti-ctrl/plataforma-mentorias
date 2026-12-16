@@ -4,6 +4,7 @@
 import { sb, esc, avatar, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';
 import { janela, api, primeiroNome, faltaScript } from './agenda-dados.js';
 import { opcoesModelos, escolherModelo, modelosDoCanal, janelaRoteiro, PUBLICOS, CANAIS, ROTEIROS_PADRAO, salvarModelo } from './vendas-roteiros.js';
+import { botaoBuscarRh, linkEmpresaLinkedin } from '../buscar-rh.js';
 
 // "A prospectar" = lista de prospecção, ainda sem conversa (fica na aba Prospecção, fora das colunas e das contas do pipeline).
 // "Contato novo" (script 70): quem pediu os 20 minutos pelo formulário do site (/api/contato-site) cai aqui.
@@ -506,7 +507,7 @@ async function paginaOportunidade(ctx, el, id) {
           <p class="peq mt">${[o.empresa && o.empresa.tipo, o.empresa && o.empresa.sistema && [o.empresa.sistema, o.empresa.central].filter(Boolean).join(' · central '), o.empresa && [o.empresa.cidade, o.empresa.uf].filter(Boolean).join('/'), o.empresa && o.empresa.porte, o.empresa && o.empresa.origem && `veio por ${o.empresa.origem}`].filter(Boolean).map(esc).join(' · ') || 'Sem dados ainda.'}</p>
           ${o.empresa && (o.empresa.telefone || o.empresa.email) ? `<p class="peq mt">${o.empresa.telefone ? `📞 <a href="tel:${esc(limparFone(o.empresa.telefone))}">${esc(o.empresa.telefone)}</a>` : ''}${o.empresa.telefone && o.empresa.email ? ' · ' : ''}${o.empresa.email ? `✉ ${esc(o.empresa.email)}` : ''}</p>` : ''}
           ${(prog.data || []).length || (turm.data || []).length ? `<p class="peq mt"><b>Já é cliente:</b> ${(prog.data || []).map((p) => `<a href="#/painel/programa/${p.id}">${esc(p.nome)}</a>`).concat((turm.data || []).map((t) => `<a href="#/turma/${t.id}">${esc(t.nome)}</a>`)).join(', ')}</p>` : ''}
-          <a class="btn peq mt" href="#/vendas/empresa/${o.empresa_id}">Abrir ficha da empresa</a></div>
+          <div class="linha mt" style="gap:6px;flex-wrap:wrap"><a class="btn peq" href="#/vendas/empresa/${o.empresa_id}">Abrir ficha da empresa</a>${o.empresa ? botaoBuscarRh(o.empresa) : ''}</div></div>
       </div>
       <div class="grade" style="gap:14px">
         <div class="cartao"><div class="linha" style="flex-wrap:wrap"><h3 style="flex:1">Propostas</h3>${aberta(o) ? '<button class="btn peq pri" type="button" id="gerar-prop">✨ Gerar com a IA</button>' : ''}<button class="btn peq" type="button" id="nova-prop">+ Registrar proposta</button><button class="btn peq" type="button" id="subir-prop" title="Guardar o PDF de uma proposta que já foi mandada ao cliente">📄 Subir a proposta enviada</button></div>
@@ -773,7 +774,7 @@ async function paginaEmpresa(ctx, el, id) {
   const comNotas = 'endereco' in e;                                                 // campos do script 32 já existem
   el.innerHTML = `
     <div class="cab"><div><a class="peq" href="#/vendas/clientes">← Clientes</a><h1>${esc(e.nome)}</h1><p class="sub">${seloSituacao(situacaoDe(e, d))} ${ops.filter(aberta).length} oportunidade(s) em aberto · ${ops.filter((o) => o.etapa === 'fechado').length} fechada(s)</p></div>
-      <div class="acoes"><a class="btn" href="#/clientes/${id}" title="Formulário completo do cliente (pode mandar o link para o cliente preencher)">📋 Cadastro completo</a><button class="btn pri" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
+      <div class="acoes">${botaoBuscarRh(e, 'btn', '🔎 Buscar RH no LinkedIn')}<a class="btn" href="#/clientes/${id}" title="Formulário completo do cliente (pode mandar o link para o cliente preencher)">📋 Cadastro completo</a><button class="btn pri" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
     <div class="grade g2" style="align-items:start">
       <div class="grade" style="gap:14px">
         <div class="cartao"><h3>Dados da empresa</h3><form id="f-emp" class="grade mt" style="gap:10px" novalidate>
@@ -802,7 +803,7 @@ async function paginaEmpresa(ctx, el, id) {
           ${e.razao_social ? `<p class="peq apagado">Razão social: ${esc(e.razao_social)}</p>` : ''}` : ''}
           <div class="campo"><label for="em-obs">Observações</label><textarea id="em-obs">${esc(e.observacoes || '')}</textarea></div>
           <div class="linha"><button class="btn pri" type="submit">Salvar</button></div></form></div>
-        <div class="cartao"><div class="linha"><h3 style="flex:1">Contatos</h3><button class="btn peq" type="button" id="novo-contato">+ Contato</button></div>
+        <div class="cartao"><div class="linha" style="flex-wrap:wrap"><h3 style="flex:1">Contatos</h3>${botaoBuscarRh(e)}<a class="btn peq" href="${esc(linkEmpresaLinkedin(e))}" target="_blank" rel="noopener" title="Procura a página da empresa no LinkedIn">LinkedIn da empresa</a><button class="btn peq" type="button" id="novo-contato">+ Contato</button></div>
           <div class="lista mt" id="lista-contatos">${contatos.length ? contatos.map((c) => htmlContato(c, null)).join('') : '<p class="apagado">Nenhum contato.</p>'}</div></div>
       </div>
       <div class="grade" style="gap:14px">
