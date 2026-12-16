@@ -34,10 +34,14 @@ export async function pendencias(d, ajuda) {
     texto: 'Os módulos e parcelas já aconteceram e a nota ainda não foi pedida.',
     feliz: 'Você só marca as linhas em Emitir nota e eu monto sozinha a planilha pra você mandar pra Contabilizei. 💌',
     href: '#/financeiro/emitir', botao: 'Ir para Emitir nota' });
-  const pedidas = aEmitir.filter((l) => l.contabilidade_em);
-  add({ k: 'pedidas', icone: '📨', n: pedidas.length, titulo: `${plural(pedidas.length, 'nota pedida', 'notas pedidas')} à contabilidade, esperando a nota sair`,
-    texto: 'A planilha já foi baixada. Falta marcar "Nota emitida" com o número quando a Contabilizei mandar.',
-    feliz: 'Com a nota marcada, eu já calculo o vencimento e fico de olho no pagamento por você. 👀', href: '#/financeiro/emitir', botao: 'Ir para Emitir nota' });
+  // 16/12/2026 (Juliana): os 5 módulos da Unicred pedidos em 07/12 continuavam sem nota; agora cada linha diz há quantos dias
+  // foi pedida, as mais antigas primeiro, e o título avisa quando passou de 5 dias (cobrar a Contabilizei)
+  const pedidas = aEmitir.filter((l) => l.contabilidade_em).map((l) => ({ l, dias: F.diasEntre(F.diaDe(l.contabilidade_em), hoje) })).sort((a, b) => b.dias - a.dias);
+  const demoradas = pedidas.filter((x) => x.dias > 5);
+  add({ k: 'pedidas', icone: '📨', n: pedidas.length, titulo: `${plural(pedidas.length, 'nota pedida', 'notas pedidas')} à contabilidade, esperando a nota sair · ${dinheiro(F.soma(pedidas, (x) => x.l.valor))}${demoradas.length ? ` · ${plural(demoradas.length, 'pedida', 'pedidas')} há mais de 5 dias` : ''}`,
+    texto: `A planilha já foi baixada. Falta marcar "Nota emitida" com o número quando a Contabilizei mandar.${demoradas.length ? ' Pedido com mais de 5 dias: vale cobrar a Contabilizei.' : ''}`,
+    feliz: 'Com a nota marcada, eu já calculo o vencimento e fico de olho no pagamento por você. 👀', href: '#/financeiro/emitir', botao: 'Ir para Emitir nota',
+    linhas: pedidas.slice(0, 15).map(({ l, dias }) => ({ texto: `${nomeLinha(l)} · ${dinheiro(l.valor)} · <small class="${dias > 5 ? '' : 'apagado'}"${dias > 5 ? ' style="color:var(--erro)"' : ''}>pedida há ${plural(dias, 'dia', 'dias')}</small>` })) });
 
   // 2) quem recebe a nota sem CNPJ ou com dados faltando (das notas para emitir e das desta semana)
   const { quemPaga, janelaTomador } = await import('./financeiro-contabilidade.js');

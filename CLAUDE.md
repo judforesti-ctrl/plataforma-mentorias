@@ -1680,12 +1680,18 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   REPETIDOS: `planosRepetidos` (relatorios-financeiros.js) acha plano de faturamento lançado duas vezes (mesmo cliente, por
   parcelas, mesmo total e mesmas parcelas, e não são de turmas ou programas diferentes); Desempenho, Relatórios e Previsão contam só
   o mais antigo e avisam. Em 16/12: "Mentorias Brasdiesel" (Cintia, 08/12, ligado à turma) repete "Brasdiesel · Trilha de Liderança
-  2026" (Ju, 30/10, ligado ao programa e às entradas do banco); a Visão geral ainda conta os dois até alguém apagar.
+  2026" (Ju, 30/10, ligado ao programa e às entradas do banco). RESOLVIDO no mesmo dia (Ju: "usa o da Cintia e apaga o meu"): o
+  plano da Cintia ficou (agora com turma E programa, para a mentoria não aparecer "sem plano"), ganhou as datas de nota e de
+  recebimento que só o antigo tinha, as 2 entradas do banco passaram a apontar para as parcelas dela e o plano antigo foi apagado
+  (cópia completa em `historico` acao 'plano_repetido_apagado'). O cadastro vazio "Cresol Baser" também foi apagado (com o sim dela;
+  `historico` acao 'cadastro_vazio_apagado').
   `despesasEmDobro` acha despesa repetida (mesmo tipo e valor, até 10 dias, uma do extrato e a outra fixa/à mão, mesma conta): aviso
   na DRE e cartão novo no Conferir com "Juntar as duas" (`juntarDespesas` em financeiro-pendencias.js: fica a que não veio do
   extrato, marcada como paga pelo banco; o movimento passa a apontar para ela como "despesa já lançada"; a repetida é apagada, com
   confirmação). Em 16/12 eram 3 (Simples de novembro R$ 22.308,75, fatura do cartão R$ 1.711,26, Contabilizei R$ 199,92), que também
-  inflavam a alíquota real. Conferir ganhou também o cartão do plano repetido.
+  inflavam a alíquota real (decisão da Ju: ficam em Conferir para a Cintia juntar). Conferir ganhou também o cartão do plano
+  repetido, e o cartão "notas pedidas à contabilidade" passou a listar cada linha com há quantos dias foi pedida (mais de 5 dias em
+  vermelho, "vale cobrar a Contabilizei"; em 16/12, 5 módulos da Unicred pedidos em 07/12).
   Testes (fora do git): /home/claude/teste-desemp (dados.json = export real; t.mjs regras; t.py tela no Chrome sem janela com
   seed-real.js e SheetJS do npm; t2.py as outras abas).
 
