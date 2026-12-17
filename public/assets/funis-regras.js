@@ -81,6 +81,47 @@ function enfeitar(linha) {
 }
 const semEnfeite = (linha) => String(linha).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1 ($2)');
 
+// HTML COM DESENHO PRÓPRIO (17/12/2026, e-mail de apresentação para cooperativas): quando o HTML colado é um documento inteiro
+// (tem <html>), a plataforma NÃO põe a moldura dela (faixa petróleo, cartão branco, rodapé): sai como está.
+// No HTML: {ler} = link da página que mede a leitura; {sair} = sair da lista (sem {sair}, o rodapé da plataforma entra antes do </body>);
+// {nome} e {empresa} como no texto. Marcadores (comentários): <!--so-email--> … <!--/so-email--> só no e-mail e
+// <!--so-pagina--> … <!--/so-pagina--> só na página "continuar lendo" (o e-mail mostra o começo; a página, a apresentação inteira).
+export const ehDocumento = (m) => !!m && m.formato === 'html' && /<html[\s>]/i.test(m.html || '');
+export const temPagina = (m) => ehDocumento(m) && /<!--\s*so-pagina\s*-->/i.test(m.html || '');
+export function soParte(html, parte) {
+  const tira = parte === 'email' ? 'so-pagina' : 'so-email', fica = parte === 'email' ? 'so-email' : 'so-pagina';
+  return String(html || '')
+    .replace(new RegExp(`<!--\\s*${tira}\\s*-->[\\s\\S]*?<!--\\s*/${tira}\\s*-->`, 'gi'), '')
+    .replace(new RegExp(`<!--\\s*/?${fica}\\s*-->`, 'gi'), '');
+}
+// {nome}/{empresa} dentro de HTML: o nome da empresa vai protegido (pode ter & ou <)
+const personalizarHTML = (html, pessoa = {}) => personalizar(html, { ...pessoa, empresa: pessoa.empresa ? esc(pessoa.empresa) : pessoa.empresa });
+const trocarLinks = (html, links) => html.replace(/\{ler\}/g, esc(links.ler || '#')).replace(/\{sair\}/g, esc(links.sair || '#'));
+const ENTIDADES = { nbsp: ' ', amp: '&', rarr: '→', middot: '·', ldquo: '"', rdquo: '"', lt: '<', gt: '>', quot: '"', zwnj: '' };
+// texto simples a partir do documento (versão sem HTML do e-mail)
+export function textoDoDocumento(html) {
+  return String(html || '').replace(/<head[\s\S]*?<\/head>/i, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<div[^>]*display:\s*none[^>]*>[\s\S]*?<\/div>/i, '')
+    .replace(/<(br|\/p|\/h[1-6]|\/tr|\/li|\/div)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, (_, n) => (Number(n) === 847 || Number(n) === 8199 ? '' : String.fromCharCode(Number(n))))
+    .replace(/&([a-z]+);/gi, (x, n) => (n.toLowerCase() in ENTIDADES ? ENTIDADES[n.toLowerCase()] : x))
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function montarDocumento(m, pessoa, links, assunto, preheader) {
+  let html = trocarLinks(soParte(personalizarHTML(m.html, pessoa), 'email'), links);
+  if (preheader && !/data-preheader/i.test(html)) {
+    html = html.replace(/<body([^>]*)>/i, (b) => `${b}\n<div data-preheader style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all">${esc(preheader)}${'&#847; &zwnj; &nbsp; '.repeat(30)}</div>`);
+  }
+  if (!/\{sair\}/.test(m.html || '')) {
+    const pe = `<div style="padding:18px 24px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#7A8487;text-align:center">Não quer mais receber? <a href="${esc(links.sair || '#')}" style="color:#7A8487">Clique aqui para sair da lista</a>.</div>`;
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${pe}</body>`) : html + pe;
+  }
+  let texto = `${assunto}\n\n${textoDoDocumento(html)}`;
+  if (temPagina(m)) texto += `\n\nVer a apresentação completa: ${links.ler || '#'}`;
+  texto += `\n\n---\nNão quer mais receber? ${links.sair || '#'}\nMentorei · mentorei.com.br`;
+  return { assunto, html, texto };
+}
+
 // Corpo em blocos: parágrafos separados por linha em branco; "## " = subtítulo; linhas com "- " = lista;
 // um link sozinho no parágrafo, [texto](endereço), vira BOTÃO ali mesmo (16/12/2026).
 const SO_LINK = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/;
@@ -120,6 +161,7 @@ export function montarEmail(m, pessoa = {}, links = {}) {
   const preheader = personalizar(m.preheader || '', pessoa).trim();
   const rodape = `Você recebe este e-mail da Mentorei porque tem ou já teve contato com a gente sobre desenvolvimento de líderes.<br>
 Não quer mais receber? <a href="${esc(sair)}" style="color:${COR.apagado}">Clique aqui para sair da lista</a>.<br>Mentorei · mentorei.com.br`;
+  if (ehDocumento(m)) return montarDocumento(m, pessoa, { ler, sair }, assunto, preheader);
   let miolo, texto;
   if (m.formato === 'html') {
     miolo = personalizar(m.html || '', pessoa);
@@ -154,8 +196,13 @@ ${corpoHTML}
   return { assunto, html, texto };
 }
 
-// Página "continuar lendo": o texto inteiro (miolo HTML, sem a moldura do e-mail).
-export function montarPagina(m, pessoa = {}) {
+// Página "continuar lendo": o texto inteiro (miolo HTML, sem a moldura do e-mail). Documento com desenho próprio: o documento
+// inteiro, sem as partes só do e-mail ({ documento: true }; ler.html mostra numa moldura da largura da tela).
+export function montarPagina(m, pessoa = {}, links = {}) {
+  if (ehDocumento(m)) {   // documento com desenho próprio: a página é o próprio documento, sem as partes "só no e-mail"
+    const titulo = personalizar(m.titulo || m.assunto || '', pessoa).trim();
+    return { titulo, documento: true, html: trocarLinks(soParte(personalizarHTML(m.html, pessoa), 'pagina'), { ler: '#', sair: links.sair || '#' }) };
+  }
   const { antes, depois } = dividirCorpo(m, pessoa);
   const titulo = personalizar(m.titulo || m.assunto || '', pessoa).trim();
   const botao = m.botao_texto && m.botao_link ? botaoHTML(personalizar(m.botao_texto, pessoa), m.botao_link) : '';

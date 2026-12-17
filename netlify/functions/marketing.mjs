@@ -1,7 +1,9 @@
 // Páginas públicas dos funis de e-mail (sem login, pelo link assinado de cada e-mail):
-// "continuar lendo" (mostra o texto e mede até onde a pessoa leu) e "sair da lista" (inclusive o botão de 1 clique do Gmail).
+// "continuar lendo" (mostra o texto e mede até onde a pessoa leu), os cliques dentro dessa página (17/12/2026: a apresentação
+// para cooperativas termina na página, e o Brevo só vê os cliques do e-mail) e "sair da lista" (inclusive o botão de 1 clique do Gmail).
+import { createHash } from 'node:crypto';
 import { json, supa } from '../lib/google.mjs';
-import { lerToken, descadastrar } from '../lib/funis.mjs';
+import { lerToken, descadastrar, linksDe } from '../lib/funis.mjs';
 import { montarPagina } from '../../public/assets/funis-regras.js';
 
 export const config = { path: ['/api/m', '/api/m/sair'], method: 'POST' };
@@ -33,11 +35,22 @@ export default async (req) => {
 
   if (b.acao === 'ler') {
     if (!d.email) return json({ mensagem: 'Este conteúdo não está mais disponível.' }, 404);
-    const p = montarPagina(d.email, d.pessoa);
+    const p = montarPagina(d.email, d.pessoa, d.envio ? linksDe('v', d.envio.id) : linksDe('e', d.email.id));
     // abriu a página: fica no histórico (o clique em "continuar lendo" já vem do Brevo; aqui não conta de novo)
     if (d.envio) await supa('/rest/v1/funil_eventos?on_conflict=chave', { metodo: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal',
       corpo: { envio_id: d.envio.id, tipo: 'pagina', link: 'continuar lendo', chave: `pagina:${d.envio.id}` } });
-    return json({ ok: true, titulo: p.titulo, html: p.html, previa: !!d.previa });
+    return json({ ok: true, titulo: p.titulo, html: p.html, documento: !!p.documento, previa: !!d.previa });
+  }
+  // clique num link dentro da página: conta como clique do envio (um por link; prévia não conta)
+  if (b.acao === 'clique') {
+    const link = String(b.link || '').trim().slice(0, 600);
+    if (d.envio && /^https?:\/\//i.test(link)) {
+      const chave = `pagina-clique:${d.envio.id}:${createHash('sha1').update(link).digest('hex').slice(0, 20)}`;
+      await supa('/rest/v1/funil_eventos?on_conflict=chave', { metodo: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal',
+        corpo: { envio_id: d.envio.id, tipo: 'clicou', link, chave } });
+      await supa('/rest/v1/rpc/recontar_envios', { metodo: 'POST', corpo: { ids: [d.envio.id] } });
+    }
+    return json({ ok: true });
   }
   if (b.acao === 'progresso') {
     if (d.envio) await supa('/rest/v1/rpc/marcar_leitura', { metodo: 'POST', corpo: { p_envio: d.envio.id, p_pct: Math.round(Number(b.pct) || 0), p_seg: Math.round(Number(b.seg) || 0) } });
