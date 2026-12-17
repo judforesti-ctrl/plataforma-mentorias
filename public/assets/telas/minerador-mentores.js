@@ -3,8 +3,10 @@
 // universidade, estado e gênero. Tabela `mentores_candidatos` (script 95, só administração pela RLS).
 // Regras da mineração (playbook): só dado profissional público; gênero só se a pessoa declarou ou é público (senão vazio);
 // quem pede para sair fica "Não contatar"; perfil ideal = excelência ≥ 8 (de 14) e fama ≤ 3 (de 10).
+// "Buscar na web" (script 96): a janela cria a linha em mentores_buscas e chama /api/minerar-mentores (segundo plano);
+// a tela acompanha a busca e mostra os achados dela com o filtro "achados" (busca_id).
 import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
-import { janela } from './agenda-dados.js';
+import { janela, api } from './agenda-dados.js';
 import { abasMentores, ligarAbas } from './mentores.js';
 
 export const SITUACOES = [
@@ -18,6 +20,7 @@ const GENEROS = [['feminino', 'Feminino'], ['masculino', 'Masculino'], ['outro',
 const NOME_GEN = Object.fromEntries(GENEROS);
 const UFS = 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ');
 const CHAVE_FILTROS = 'mentorei.minerador';
+const CUSTO_MEDIO = 'de US$ 1 a US$ 3'; // por busca (pesquisas + leitura da IA), cobrado na conta do Claude
 const VAZIO = '__vazio';
 
 const semAcento = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -34,20 +37,22 @@ export async function contarCandidatos() {
 }
 
 function lerFiltros() {
-  try { return { busca: '', area: '', cidade: '', uf: '', universidade: '', genero: '', status: '', ideal: false, ...JSON.parse(localStorage.getItem(CHAVE_FILTROS) || '{}') }; }
-  catch (_) { return { busca: '', area: '', cidade: '', uf: '', universidade: '', genero: '', status: '', ideal: false }; }
+  const base = { busca: '', area: '', cidade: '', uf: '', universidade: '', genero: '', status: '', ideal: false, achados: '' };
+  try { return { ...base, ...JSON.parse(localStorage.getItem(CHAVE_FILTROS) || '{}') }; } catch (_) { return base; }
 }
 const ABERTOS = new Set();
 
 export async function render(ctx, el) {
-  const [rc, rp] = await Promise.all([
+  const [rc, rp, rb] = await Promise.all([
     sb.from('mentores_candidatos').select('*').order('nome'),
     sb.from('perfis').select('id, nome').eq('papel', 'admin').eq('ativo', true).order('nome'),
+    sb.from('mentores_buscas').select('*').order('criado_em', { ascending: false }).limit(8),
   ]);
+  const buscas = rb.error ? null : rb.data || []; // null = falta o script 96
   const cab = (n) => `<div class="cab"><div><h1>Mentores</h1>
       <p class="sub">Minerador: profissionais muito bons, achados em fontes públicas, para mentorar e dar aulas na Mentorei.</p></div>
       <div class="acoes"><button class="btn" id="importar" type="button">Importar planilha</button><button class="btn" id="baixar" type="button">Baixar (Excel)</button>
-      <button class="btn escuro" id="novo" type="button">+ Novo candidato</button></div></div>${abasMentores('minerador', n)}`;
+      <button class="btn" id="novo" type="button">+ Novo candidato</button><button class="btn escuro" id="buscar-web" type="button">🔎 Buscar na web</button></div></div>${abasMentores('minerador', n)}`;
   if (rc.error) {
     const falta = /mentores_candidatos|does not exist|schema cache/i.test(rc.error.message || '');
     el.innerHTML = `${cab(0)}<div class="aviso">${falta ? 'O minerador ainda não está ligado no banco: falta rodar o script 95 (supabase/95-minerador-de-mentores.sql).' : esc(explicarErro(rc.error))}</div>`;
@@ -83,6 +88,8 @@ export async function render(ctx, el) {
       </div>
       <p class="peq apagado mt">Gênero só aparece quando a própria pessoa declarou ou é público (ex.: prêmio só para mulheres). Os outros ficam como "não informado".</p>
     </div>
+    <div id="buscas"></div>
+    <div class="aviso" id="so-achados" hidden></div>
     <div class="linha" style="margin-bottom:10px;gap:8px"><span class="peq apagado" id="contagem" style="flex:1"></span>
       <button class="btn peq" type="button" id="abrir-todos">Abrir todos</button><button class="btn peq" type="button" id="fechar-todos">Fechar todos</button></div>
     <div class="chips" id="resumo-uf" style="margin-bottom:10px"></div>
@@ -99,7 +106,7 @@ export async function render(ctx, el) {
         && casa(c.area, f.area) && casa(c.uf, f.uf) && casa(c.genero, f.genero) && casa(c.status, f.status)
         && (!f.cidade || (f.cidade === VAZIO ? !c.cidade : `${c.cidade}/${c.uf || ''}` === f.cidade))
         && (!f.universidade || (f.universidade === '__com' ? !!c.universidade : casa(c.universidade, f.universidade)))
-        && (!f.ideal || perfilIdeal(c));
+        && (!f.ideal || perfilIdeal(c)) && (!f.achados || c.busca_id === f.achados);
     });
   };
 
@@ -119,6 +126,7 @@ export async function render(ctx, el) {
             ${c.universidade ? `<span class="selo neutro">🎓 ${esc(c.universidade)}</span>` : ''}
             ${c.genero ? `<span class="selo neutro">${esc(NOME_GEN[c.genero])}</span>` : ''}
             ${perfilIdeal(c) ? '<span class="selo ok">Perfil ideal</span>' : ''}
+            ${c.busca_id ? '<span class="selo neutro">🔎 Achado na web</span>' : ''}
           </div>
         </div>
         <span class="mt-seta" aria-hidden="true"></span>
@@ -154,6 +162,10 @@ export async function render(ctx, el) {
   const desenhar = () => {
     localStorage.setItem(CHAVE_FILTROS, JSON.stringify(f));
     const lista = filtrados();
+    const bAchados = f.achados && (buscas || []).find((x) => x.id === f.achados);
+    $('#so-achados').hidden = !f.achados;
+    if (f.achados) $('#so-achados').innerHTML = `Mostrando só os achados da busca ${bAchados ? `"${esc(tituloBusca(bAchados.pedido))}"` : 'escolhida'}.
+      <button class="btn peq" type="button" id="ver-todos">Ver todos os candidatos</button>`;
     $('#contagem').textContent = `${lista.length} de ${todos.length} candidato${todos.length === 1 ? '' : 's'} · clique no nome para abrir ou fechar`;
     const porUf = {};
     lista.forEach((c) => { const k = c.uf || '—'; porUf[k] = (porUf[k] || 0) + 1; });
@@ -174,6 +186,15 @@ export async function render(ctx, el) {
     desenhar();
   }));
   $('#f-ideal').addEventListener('change', () => { f.ideal = $('#f-ideal').checked; desenhar(); });
+  $('#so-achados').addEventListener('click', (ev) => { if (ev.target.closest('#ver-todos')) { f.achados = ''; desenhar(); } });
+  $('#buscas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-achados]'); if (!b) return;
+    f.achados = b.dataset.achados; desenhar(); $('#contagem').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('#buscar-web').addEventListener('click', () => {
+    if (buscas === null) { avisar('Falta rodar o script 96 no Supabase para ligar a busca na web.', true); return; }
+    janelaBusca(f, todos, () => render(ctx, el));
+  });
   $('#limpar').addEventListener('click', () => { localStorage.removeItem(CHAVE_FILTROS); ctx.irPara ? ctx.irPara('#/mentores/minerador') : render(ctx, el); });
   $('#resumo-uf').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-uf]'); if (!b) return;
@@ -213,6 +234,103 @@ export async function render(ctx, el) {
   $('#importar').addEventListener('click', () => importar(todos, recarregar));
   $('#baixar').addEventListener('click', () => baixar(filtrados(), nomeAdmin));
   desenhar();
+  acompanharBuscas(el, buscas, () => render(ctx, el));
+}
+
+// ---------- buscar na web (script 96) ----------
+const NOME_BUSCA = { processando: 'Pesquisando…', pronto: 'Pronta', erro: 'Não deu certo' };
+export function tituloBusca(p = {}) {
+  const lugarB = p.cidade ? `${p.cidade}${p.uf ? `/${p.uf}` : ''}` : p.uf || 'Brasil';
+  return [p.especialidade || p.area || 'Mentores', lugarB, p.universidade, p.genero === 'feminino' ? 'mulheres' : p.genero === 'masculino' ? 'homens' : '']
+    .filter(Boolean).join(' · ');
+}
+const custoTexto = (c) => (c && c.usd != null ? `custou cerca de US$ ${Number(c.usd).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${c.pesquisas ? ` (${c.pesquisas} pesquisas)` : ''}` : '');
+const emAndamento = (b) => b.status === 'processando' && Date.now() - new Date(b.criado_em).getTime() < 20 * 60 * 1000;
+
+function desenharBuscas(buscas) {
+  if (!buscas || !buscas.length) return '';
+  return `<div class="cartao" style="margin-bottom:14px"><h3>Buscas na web</h3>
+    <div class="lista mt" style="gap:8px">${buscas.slice(0, 5).map((b) => {
+      const r = b.resultado || {};
+      const quando = new Date(b.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const andando = emAndamento(b);
+      const sit = andando ? '<span class="selo escuro">⏳ Pesquisando… (de 3 a 10 minutos)</span>'
+        : b.status === 'processando' ? '<span class="selo erro">Parou no meio</span>'
+        : `<span class="selo ${b.status === 'pronto' ? 'ok' : 'erro'}">${NOME_BUSCA[b.status]}</span>`;
+      const detalhe = b.status === 'pronto'
+        ? `${r.novos ? `<b>${r.novos} ${r.novos === 1 ? 'pessoa nova entrou' : 'pessoas novas entraram'}</b> na lista` : 'Nenhuma pessoa nova'}${r.repetidos ? ` · ${r.repetidos} já estava${r.repetidos === 1 ? '' : 'm'} no minerador` : ''}${custoTexto(r.custo) ? ` · ${custoTexto(r.custo)}` : ''}`
+        : b.status === 'erro' ? `${esc(b.erro || '')}${custoTexto(r.custo) ? ` · ${custoTexto(r.custo)}` : ''}` : '';
+      return `<div style="border-top:1px solid var(--linha,#e3e3e3);padding-top:8px">
+        <div class="linha" style="gap:8px"><b style="flex:1">${esc(tituloBusca(b.pedido))}</b><span class="peq apagado">${quando}</span>${sit}</div>
+        ${detalhe ? `<p class="peq mt">${detalhe}</p>` : ''}
+        ${r.resumo ? `<p class="peq apagado" style="margin-top:4px">${esc(r.resumo)}</p>` : ''}
+        ${r.novos ? `<button class="btn peq mt" type="button" data-achados="${b.id}">Ver os achados desta busca</button>` : ''}
+      </div>`;
+    }).join('')}</div></div>`;
+}
+
+let timerBuscas = null;
+function acompanharBuscas(el, buscas, recarregar) {
+  clearTimeout(timerBuscas);
+  const caixa = el.querySelector('#buscas');
+  if (!caixa || buscas === null) return;
+  caixa.innerHTML = desenharBuscas(buscas);
+  const abertas = buscas.filter(emAndamento).map((b) => b.id);
+  if (!abertas.length) return;
+  const olhar = async () => {
+    if (!caixa.isConnected) return; // saiu da tela
+    const { data } = await sb.from('mentores_buscas').select('id, status').in('id', abertas);
+    if ((data || []).some((b) => b.status !== 'processando')) {
+      const pronta = (data || []).find((b) => b.status === 'pronto');
+      if (pronta) avisar('A busca na web terminou. Os achados já estão na lista.');
+      recarregar(); return;
+    }
+    timerBuscas = setTimeout(olhar, 8000);
+  };
+  timerBuscas = setTimeout(olhar, 8000);
+}
+
+function janelaBusca(f, todos, depois) {
+  const areas = [...new Set(todos.map((c) => (c.area || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const ufAtual = f.uf && f.uf !== VAZIO ? f.uf : '';
+  const cidadeAtual = f.cidade && f.cidade !== VAZIO ? f.cidade.split('/')[0] : '';
+  const rot = 'display:grid;gap:4px;font-size:13px;font-weight:700';
+  const j = janela('Buscar mentores na web', `<form id="bw" class="grade" style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px">
+    <p class="peq" style="grid-column:1/-1">A IA pesquisa em fontes públicas (Lattes, universidades, projetos de extensão, prêmios, eventos técnicos,
+      fundações e associações), segue as regras do playbook (deixa de fora famosos e influenciadores, dá as notas de excelência e fama,
+      só guarda contato profissional público com a fonte) e põe cada pessoa nova na lista como "A verificar". Quem já está no minerador não entra de novo.</p>
+    <label style="${rot};grid-column:1/-1">Especialidade ou tema *<input type="text" name="especialidade" required list="bw-areas"
+      value="${esc(f.area || '')}" placeholder="Ex.: lean na indústria, liderança de equipes de vendas, educação financeira…"></label>
+    <datalist id="bw-areas">${areas.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>
+    <label style="${rot}">Estado<select name="uf" data-busca="nao"><option value="">Brasil todo</option>${UFS.map((u) => `<option${u === ufAtual ? ' selected' : ''}>${u}</option>`).join('')}</select></label>
+    <label style="${rot}">Cidade<input type="text" name="cidade" value="${esc(cidadeAtual)}" placeholder="Opcional"></label>
+    <label style="${rot}">Universidade ou instituição<input type="text" name="universidade" value="${f.universidade && !f.universidade.startsWith('__') ? esc(f.universidade) : ''}" placeholder="Opcional (ex.: UFSM, USP)"></label>
+    <label style="${rot}">Gênero<select name="genero" data-busca="nao"><option value="">Todos</option><option value="feminino"${f.genero === 'feminino' ? ' selected' : ''}>Só mulheres</option><option value="masculino"${f.genero === 'masculino' ? ' selected' : ''}>Só homens</option></select></label>
+    <label style="${rot}">Quantas pessoas<select name="quantos" data-busca="nao"><option value="5">Até 5</option><option value="10" selected>Até 10</option><option value="15">Até 15</option></select></label>
+    <label style="${rot};grid-column:1/-1">Algo mais que a IA deve saber<textarea name="extra" rows="2" placeholder="Opcional. Ex.: gente que já trabalhou com cooperativas; que dê aula online."></textarea></label>
+    <p class="peq apagado" style="grid-column:1/-1">Gênero: só entra quem tem o gênero público e claro na fonte (ex.: prêmio só para mulheres). A busca leva de 3 a 10 minutos
+      e custa em média ${CUSTO_MEDIO}, cobrados na conta do Claude da plataforma (o custo de verdade aparece quando ela terminar). Pode sair desta tela: a busca continua.</p>
+    <div class="linha" style="grid-column:1/-1;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-fechar>Cancelar</button>
+      <button class="btn pri" type="submit">🔎 Começar a busca</button></div></form>`, { largura: 720 });
+  j.corpo.querySelector('#bw').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    const pedido = {};
+    ['especialidade', 'uf', 'cidade', 'universidade', 'genero', 'extra'].forEach((k) => { const v = String(fd.get(k) || '').trim(); if (v) pedido[k] = v; });
+    pedido.quantos = Number(fd.get('quantos')) || 10;
+    if (!pedido.especialidade) { avisar('Escreva a especialidade ou o tema.', true); return; }
+    const btn = ev.target.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Começando…';
+    const ins = await sb.from('mentores_buscas').insert({ pedido }).select('id').single();
+    if (ins.error) { btn.disabled = false; btn.textContent = '🔎 Começar a busca'; avisar(explicarErro(ins.error), true); return; }
+    const r = await api('/api/minerar-mentores', { busca_id: ins.data.id });
+    if (!r.ok && r.mensagem) {
+      await sb.from('mentores_buscas').update({ status: 'erro', erro: r.mensagem }).eq('id', ins.data.id);
+      btn.disabled = false; btn.textContent = '🔎 Começar a busca'; avisar(r.mensagem, true); return;
+    }
+    j.fechar();
+    avisar('Busca começou. Leva de 3 a 10 minutos; os achados aparecem aqui sozinhos.');
+    depois();
+  });
 }
 
 // ---------- incluir e editar ----------

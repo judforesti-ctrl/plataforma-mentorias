@@ -1831,6 +1831,17 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   da planilha `mineracao-mentores/planilha-candidatos-mentores.xlsx` (arquivos do projeto do Claude), universidade só quando a
   instituição onde atua é universidade/instituto federal. Teste (fora do git): /tmp/web (teste.html com base.js falso, banco em
   window.__DB, SheetJS local pelo import map) + /tmp/t/t.mjs (puppeteer-core com o Chrome).
+  BUSCAR NA WEB (17/12, script 96; pedido dela: "precisamos do botão buscar, seguindo todas as regras de pesquisa"): botão
+  "🔎 Buscar na web" no minerador → janela (especialidade obrigatória, estado, cidade, universidade, gênero, quantos 5/10/15,
+  pedido livre) → linha em `mentores_buscas` (pedido, status processando|pronto|erro, resultado {novos, repetidos, nomes, resumo,
+  custo {usd, pesquisas, aberturas}}; só administração) → `/api/minerar-mentores` (background, `netlify/functions/minerar-mentores.mjs`,
+  claude-opus-5-5 com web_search/web_fetch 20260318 e a ferramenta própria `entregar_candidatos`; até 13 min; a chave é a
+  ANTHROPIC_API_KEY de sempre). O prompt segue o playbook: fontes de excelência (prêmios, eventos técnicos, universidades, Lattes,
+  fundações), filtros anti-influenciador, notas de excelência (0–14) e fama (0–10), só dado profissional público com o link da fonte,
+  LinkedIn só /in/ público, gênero só autodeclarado/público. O servidor confere: nome com 2+ palavras, fonte obrigatória, sem repetir
+  (chave ou nome sem acento), e grava com status a_verificar e `mentores_candidatos.busca_id`. Tela: cartão "Buscas na web" (últimas 5,
+  custo real, "Ver os achados desta busca"), selo "🔎 Achado na web", acompanha a cada 8 s. Custo estimado: US$ 1 a 3 por busca.
+  Teste (fora do git): /tmp/fm (Anthropic e Supabase de mentira).
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
