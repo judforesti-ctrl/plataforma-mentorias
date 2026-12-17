@@ -521,7 +521,30 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   reunião; até onde leram (25/50/75/90%), tempo típico, onde clicaram (por utm_content: `NOME_LINK`), por sistema, quem saiu e
   "Quem engajou" (lista para Vendas). Sem script novo. Funil "Apresentação Mentorei para cooperativas de crédito" (lista fria, ter a qui 9h a 12h)
   criado PARADO com o e-mail 1 (documento de `public/email/apresentacao/email.html`, gerado fora do git em /home/claude/email da
-  sessão de 17/12); ela escolhe as empresas e liga. Testes (fora do git): /home/claude/email/plataforma/teste.mjs (montagem) e
+  sessão de 17/12); ela escolhe as empresas e liga.
+  LISTA FRIA DAS COOPERATIVAS (17/12/2026, pedido dela: funis automáticos "com começo, meio e fim", sem passar do limite por dia, e
+  no fim a lista dos quentes). Funil 1 "Apresentação Mentorei para cooperativas de crédito" (015f8461…, frio, ter a qui 9h a 12h,
+  remetente "Juliana Foresti | Mentorei"): e-mail 1 = a apresentação (documento) e 2 a 5 em texto (dias 4, 5, 6, 7: Somos Todos
+  Negócios, depoimento do Sicoob Centro BR, plano de 2027 + Sescoop, "Último e-mail, prometo" pedindo resposta agora/depois/não);
+  textos em /home/claude/email/sequencia/emails.mjs (fora do git). REGRA: 1 clique (abrir a apresentação ou qualquer link, menos os
+  automáticos de até 120 s) → funil 2 "Apresentação Mentorei · cooperativas interessadas" (7c1e2a40…, 2 e-mails: convite para 20
+  minutos em /agendar/ e "Três perguntas para o plano de pessoas de 2027") + aviso em Vendas (a oportunidade de A prospectar anda
+  para Primeiro contato, próximo contato no dia útil seguinte 9h, responsável Juliana): a lista dos quentes = Meu dia, e-mail das 8h
+  e aba Resultados ("Quem engajou"). Respostas aos e-mails chegam no contato@ (não são contadas pela plataforma). ENTRARAM 371
+  cooperativas de crédito que nunca compraram (A prospectar sem lista, sem conversa aberta, sem turma/programa; e-mail do contato
+  com marketing ou, sem ele, o e-mail geral do Banco Central; fora valoresareceber/ouvidoria/sac/noreply etc. e descadastros), na
+  ordem de prioridade por `entrou_em` (estado com clientes +2, porte Grande +2/Central +1, contato com nome +1, Sicoob +0,5).
+  Agro e franquias ficam para funis próprios (o texto é de crédito). MOTOR (17/12): AQUECIMENTO em `configuracoes.funis.aquecimento`
+  {marketing: [25,35,50,70,90,120,150,200,250], principal: [30,40,60,80,100,120,150]}: o limite do dia é o degrau dos dias em que a
+  conta já mandou e-mail de funil (`limiteDoDia`/`diasDistintos` em funis-regras.js, `limitesDeHoje` em lib/funis.mjs, também na tela
+  do LIGAR e no cartão "Envio dos e-mails"; "Salvar limites" mantém a escada). FILA: quem já começou a sequência vem antes dos novos
+  (a cadência não atrasa) e, entre os novos, a ordem de `entrou_em`. RODAPÉ da lista fria (funil publico 'frio', e-mail em texto):
+  `RODAPE_FRIO` "…porque este endereço aparece como contato profissional público da sua organização." Teste (fora do git):
+  /home/claude/teste-aquecimento/t.mjs (banco e Brevo de mentira, 9 dias). ENTREGABILIDADE (mail-tester 17/12: 4,7/10): o DMARC
+  FALHA porque o Brevo assina com o domínio dele (d=…brevosend.com), não com mentorei.com.br: falta terminar a autenticação do
+  domínio na conta do Brevo (judforesti@gmail.com, plano grátis; o TXT "brevo-code" não existe na raiz) e fazer o mesmo na conta de
+  marketing quando ela for criada. O SPF da raiz ainda tem RD Station e não tem o Brevo. IP compartilhado do Brevo em 2 listas
+  pequenas (Hostkarma, SWINOG). Antes de LIGAR: autenticar o domínio, criar a conta de marketing e ver a nota de novo. Testes (fora do git): /home/claude/email/plataforma/teste.mjs (montagem) e
   visual.py (ler.html com /api/m de mentira), /home/claude/email/tres (aba Resultados com banco de mentira).
 - Visual (2026-10-08, aprovado por prévia): petróleo escuro + branco + bege escuro, contraste alto, SEM mudar layout (ela não quer
   reaprender a navegar). Tudo em `public/assets/app.css`: `--lima`/`--verde` apontam para o bege (código antigo continua valendo);

@@ -1,7 +1,7 @@
 // Funis de e-mail (só administração): e-mail de teste, "Rodar agora", LIGAR (liga os funis escolhidos e manda o 1º e-mail já),
 // passar pessoas para outro funil e situação das contas do Brevo.
 import { json, quemPede, supa, SITE } from '../lib/google.mjs';
-import { brevoEnviar, chaveDaConta, contaDoFunil, remetenteDe, linksDe, chaveFundoFunis, moverPara, avisarVendas, inicioDoDiaBR } from '../lib/funis.mjs';
+import { brevoEnviar, chaveDaConta, contaDoFunil, remetenteDe, linksDe, chaveFundoFunis, moverPara, avisarVendas, inicioDoDiaBR, limitesDeHoje } from '../lib/funis.mjs';
 import { montarEmail, EMAIL_VALIDO } from '../../public/assets/funis-regras.js';
 
 export const config = { path: '/api/funis', method: 'POST' };
@@ -75,9 +75,8 @@ export default async (req) => {
 
   // envios de hoje por conta (a tela do LIGAR mostra quantos ainda cabem hoje)
   if (b.acao === 'hoje') {
-    const conta = (c) => supa(`/rest/v1/funil_envios?conta=eq.${c}&enviado_em=gte.${encodeURIComponent(inicioDoDiaBR())}&select=id`);
-    const [p, m] = await Promise.all([conta('principal'), conta('marketing')]);
-    return json({ ok: true, principal: lista(p).length, marketing: lista(m).length });
+    const l = await limitesDeHoje();
+    return json({ ok: true, principal: l.principal.hoje, marketing: l.marketing.hoje, limite: { principal: l.principal.limite, marketing: l.marketing.limite } });
   }
 
   if (b.acao === 'teste') {

@@ -4,7 +4,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { supa, env, SITE } from './google.mjs';
 import { montarEmail, proximoHorario, depoisDeDias, atingiuPassagem, atingiuLimpeza, EMAIL_VALIDO, SEGUNDOS_CLIQUE_AUTOMATICO, EM_ANDAMENTO,
-  ferramentaDoEmail, proximoDaSequencia } from '../../public/assets/funis-regras.js';
+  ferramentaDoEmail, proximoDaSequencia, limiteDoDia, diasDistintos } from '../../public/assets/funis-regras.js';
 
 export const contaDoFunil = (f) => (f && f.publico === 'frio' ? 'marketing' : 'principal');
 export const chaveDaConta = (conta) => env(conta === 'marketing' ? 'BREVO_API_KEY_MARKETING' : 'BREVO_API_KEY');
@@ -84,7 +84,8 @@ async function emPedacos(vals, n, fn) { const out = []; for (let i = 0; i < vals
 export async function configFunis() {
   const r = await supa('/rest/v1/configuracoes?chave=eq.funis&select=valor');
   const v = (lista(r)[0] || {}).valor || {};
-  return { limite_principal: Number(v.limite_principal) || 150, limite_marketing: Number(v.limite_marketing) || 280 };
+  return { limite_principal: Number(v.limite_principal) || 150, limite_marketing: Number(v.limite_marketing) || 280,
+    aquecimento: v.aquecimento && typeof v.aquecimento === 'object' ? v.aquecimento : {} };
 }
 async function guardarEstado(estado) {
   await supa('/rest/v1/configuracoes?on_conflict=chave', { metodo: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', corpo: { chave: 'funis_estado', valor: estado, atualizado_em: new Date().toISOString() } });
@@ -248,11 +249,11 @@ async function enviarPara(funil, m, emailSeq) {
   const conta = contaDoFunil(funil);
   const pessoa = { nome: m.nome, empresa: m.empresa && m.empresa.nome };
   const novo = await supa('/rest/v1/funil_envios', { metodo: 'POST', prefer: 'return=representation', corpo: {
-    membro_id: m.id, funil_id: funil.id, email_id: emailSeq.id, email: m.email, assunto: montarEmail(emailSeq, pessoa, {}).assunto, conta, status: 'enviando' } });
+    membro_id: m.id, funil_id: funil.id, email_id: emailSeq.id, email: m.email, assunto: montarEmail({ ...emailSeq, funil }, pessoa, {}).assunto, conta, status: 'enviando' } });
   const envio = lista(novo)[0];
   if (!envio) return { pulou: true };
   const links = linksDe('v', envio.id);
-  const e = montarEmail(emailSeq, pessoa, links);
+  const e = montarEmail({ ...emailSeq, funil }, pessoa, links);
   const r = await brevoEnviar(conta, { remetente: remetenteDe(funil), para: { email: m.email, ...(m.nome ? { name: m.nome } : {}) }, assunto: e.assunto, html: e.html, texto: e.texto, responder: funil.responder_para, links });
   if (r.ok) {
     await supa(`/rest/v1/funil_envios?id=eq.${envio.id}`, { metodo: 'PATCH', prefer: 'return=minimal', corpo: { status: 'enviado', message_id: r.messageId, enviado_em: new Date().toISOString() } });
@@ -268,15 +269,34 @@ async function enviarPara(funil, m, emailSeq) {
   return { ok: false, parar: !!(r.semChave || r.chaveRuim), mensagem: r.mensagem };
 }
 
+// Limite de hoje de cada conta: o fixo (configuracoes.funis) ou, com aquecimento, o degrau do dia
+// (um degrau a mais por dia em que a conta já mandou e-mail de funil). Usado pela rodada e pela tela do LIGAR.
+export async function limitesDeHoje(cfg) {
+  const c = cfg || await configFunis();
+  const out = {};
+  for (const conta of ['principal', 'marketing']) {
+    const hoje = lista(await supa(`/rest/v1/funil_envios?conta=eq.${conta}&enviado_em=gte.${encodeURIComponent(inicioDoDiaBR())}&select=id`)).length;
+    let limite = conta === 'marketing' ? c.limite_marketing : c.limite_principal;
+    const escada = c.aquecimento && c.aquecimento[conta];
+    if (Array.isArray(escada) && escada.length) {
+      const antes = lista(await supa(`/rest/v1/funil_envios?conta=eq.${conta}&enviado_em=lt.${encodeURIComponent(inicioDoDiaBR())}&select=enviado_em&order=enviado_em.desc&limit=20000`));
+      limite = limiteDoDia(limite, escada, diasDistintos(antes.map((v) => v.enviado_em)));
+    }
+    out[conta] = { limite, hoje };
+  }
+  return out;
+}
+
 // 3. envios do momento (dentro da janela de dias e horas de cada funil, respeitando o limite por dia de cada conta)
 // `forcar` (botão LIGAR, 16/12/2026): nesses funis o PRIMEIRO e-mail sai já, fora do horário e sem esperar os dias do 1º e-mail;
 // o limite por dia continua valendo e o resto da sequência segue o ritmo normal do funil.
 async function enviarDevidos(funis, cfg, forcar = new Set()) {
   const agora = new Date();
-  const restante = {};
+  const restante = {}, limiteHoje = {};
+  const lim = await limitesDeHoje(cfg);
   for (const conta of ['principal', 'marketing']) {
-    const hoje = lista(await supa(`/rest/v1/funil_envios?conta=eq.${conta}&enviado_em=gte.${encodeURIComponent(inicioDoDiaBR())}&select=id`)).length;
-    restante[conta] = Math.max(0, (conta === 'marketing' ? cfg.limite_marketing : cfg.limite_principal) - hoje);
+    limiteHoje[conta] = lim[conta].limite;
+    restante[conta] = Math.max(0, lim[conta].limite - lim[conta].hoje);
   }
   const parada = {};
   let enviados = 0;
@@ -290,7 +310,7 @@ async function enviarDevidos(funis, cfg, forcar = new Set()) {
     if (!agoraJa && proximoHorario(agora, f).getTime() > agora.getTime() + 1000) continue;   // fora do horário deste funil
     const emails = lista(await supa(`/rest/v1/funil_emails?funil_id=eq.${f.id}&ativo=eq.true&select=*&order=ordem,criado_em`)).filter((e) => (e.formato === 'html' ? e.html : e.corpo) && e.assunto);
     if (!emails.length) continue;
-    const devidos = lista(await supa(`/rest/v1/funil_membros?funil_id=eq.${f.id}&status=eq.ativo&proximo_envio_em=lte.${encodeURIComponent(agora.toISOString())}&select=*,empresa:empresas(nome)&order=proximo_envio_em&limit=${Math.min(500, restante[conta] * 3)}`));
+    const devidos = lista(await supa(`/rest/v1/funil_membros?funil_id=eq.${f.id}&status=eq.ativo&proximo_envio_em=lte.${encodeURIComponent(agora.toISOString())}&select=*,empresa:empresas(nome)&order=proximo_envio_em,entrou_em&limit=1000`));
     if (!devidos.length) continue;
     const emailsDevidos = [...new Set(devidos.map((m) => m.email))];
     const desc = new Set((await emPedacos(emailsDevidos, 80, async (p) => lista(await supa(`/rest/v1/descadastros?email=in.${encodeURIComponent(emLista(p))}&select=email`)))).map((d) => d.email));
@@ -301,7 +321,12 @@ async function enviarDevidos(funis, cfg, forcar = new Set()) {
       const pf = await emPedacos([...new Set(emailsDevidos.map((e) => String(e).toLowerCase()))], 80, async (p) => lista(await supa(`/rest/v1/pessoas_fisicas?email=in.${encodeURIComponent(emLista(p))}&select=email,ferramentas`)));
       for (const x of pf) feitas.set(String(x.email || '').toLowerCase(), new Set(x.ferramentas || []));
     }
-    for (const m of devidos) {
+    // quem já começou a sequência vem antes de quem ainda vai receber o 1º e-mail: com o limite do dia (e o aquecimento),
+    // a sequência de quem entrou primeiro não atrasa por causa da fila de novos. Entre os novos vale a ordem de entrada
+    // (entrou_em: a lista entra no funil na ordem de prioridade). 17/12/2026.
+    const comecou = new Set(ja.map((v) => v.membro_id));
+    const fila = [...devidos.filter((m) => comecou.has(m.id)), ...devidos.filter((m) => !comecou.has(m.id))];
+    for (const m of fila) {
       if (restante[conta] <= 0 || parada[conta]) break;
       if (desc.has(m.email)) { await supa(`/rest/v1/funil_membros?id=eq.${m.id}`, { metodo: 'PATCH', prefer: 'return=minimal', corpo: { status: 'descadastrado', motivo: 'Já tinha pedido para sair da lista', proximo_envio_em: null } }); continue; }
       if (!EMAIL_VALIDO.test(m.email)) { await emailErrado(m.email, MOTIVO.invalido); continue; }
@@ -325,7 +350,7 @@ async function enviarDevidos(funis, cfg, forcar = new Set()) {
       if (r.ok || r.pulou) await supa(`/rest/v1/funil_membros?id=eq.${m.id}&status=eq.ativo`, { metodo: 'PATCH', prefer: 'return=minimal', corpo });
     }
   }
-  return { enviados, erros, restante };
+  return { enviados, erros, restante, limite_hoje: limiteHoje };
 }
 
 // Rodada completa (de hora em hora, pelo botão "Rodar agora" e pelo LIGAR, que manda `forcar` com os funis recém-ligados).
@@ -340,7 +365,7 @@ export async function rodarFunis({ forcar = [] } = {}) {
   try { eventos = await processarEventos(); } catch (e) { erros.push(`eventos: ${e.message}`); }
   try { regras = await aplicarRegras(funis); } catch (e) { erros.push(`regras: ${e.message}`); }
   try { envio = await enviarDevidos(funis, cfg, new Set(forcar)); } catch (e) { erros.push(`envio: ${e.message}`); }
-  const estado = { inicio, ...(forcar.length ? { ligar: forcar } : {}), fim: new Date().toISOString(), eventos, ...regras, enviados: envio.enviados, restante: envio.restante, erros: [...erros, ...(envio.erros || [])].slice(0, 20) };
+  const estado = { inicio, ...(forcar.length ? { ligar: forcar } : {}), fim: new Date().toISOString(), eventos, ...regras, enviados: envio.enviados, restante: envio.restante, limite_hoje: envio.limite_hoje, erros: [...erros, ...(envio.erros || [])].slice(0, 20) };
   await guardarEstado(estado);
   return estado;
 }

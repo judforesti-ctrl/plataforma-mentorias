@@ -99,10 +99,13 @@ async function situacaoContas(ctx, el, funis) {
       Limite por dia: <input type="number" id="lim-p" min="0" max="5000" value="${lim.limite_principal ?? 150}" style="width:80px" aria-label="Limite da conta principal"> na principal
       (ela também manda convites e avisos da plataforma) e <input type="number" id="lim-m" min="0" max="5000" value="${lim.limite_marketing ?? 280}" style="width:80px" aria-label="Limite da conta de marketing"> na de marketing.
       O plano grátis do Brevo manda 300 por dia.</p>
+    ${lim.aquecimento && Object.keys(lim.aquecimento).length ? `<p class="peq apagado">🌡 <b>Aquecimento ligado:</b> conta nova começa com poucos e-mails por dia e o limite sobe sozinho a cada dia de envio
+      (${Object.entries(lim.aquecimento).map(([c, esc2]) => `${c === 'marketing' ? 'marketing' : 'principal'}: ${(esc2 || []).join(' → ')}`).join(' · ')}).
+      ${u && u.limite_hoje ? `Hoje: até ${u.limite_hoje.principal ?? '—'} na principal e ${u.limite_hoje.marketing ?? '—'} na de marketing.` : ''}</p>` : ''}
     <div class="linha"><button class="btn peq" type="button" id="lim-salvar">Salvar limites</button><button class="btn peq" type="button" id="rodar">Rodar agora</button></div></details>`;
   el.querySelector('[data-como]')?.addEventListener('click', comoLigarMarketing);
   el.querySelector('#lim-salvar').addEventListener('click', async () => {
-    const valor = { limite_principal: Number(el.querySelector('#lim-p').value) || 0, limite_marketing: Number(el.querySelector('#lim-m').value) || 0 };
+    const valor = { ...lim, limite_principal: Number(el.querySelector('#lim-p').value) || 0, limite_marketing: Number(el.querySelector('#lim-m').value) || 0 };
     const { error } = await sb.from('configuracoes').upsert({ chave: 'funis', valor, atualizado_em: new Date().toISOString() });
     avisar(error ? explicarErro(error) : 'Limites salvos.', !!error);
   });
@@ -596,7 +599,7 @@ function editorEmail(ctx, funil, e, emails, recarregar) {
         <div style="max-width:620px;margin:16px auto;background:#fff;border-radius:14px;padding:22px;box-sizing:border-box;overflow-wrap:anywhere">${p.html}</div>`;
       q('#ed-assunto-previa').textContent = /\[continuar lendo\]/i.test(m.corpo) ? 'Esta é a página que abre no "continuar lendo" (texto inteiro).' : 'Sem "continuar lendo" neste e-mail: a página não é usada.';
     } else {
-      const r = montarEmail(m, PESSOA_EXEMPLO, {});
+      const r = montarEmail({ ...m, funil }, PESSOA_EXEMPLO, {});
       q('#ed-previa').srcdoc = r.html;
       q('#ed-assunto-previa').innerHTML = `Assunto: <b>${esc(r.assunto)}</b>${m.preheader ? ` · <span>${esc(m.preheader)}</span>` : ''}`;
     }

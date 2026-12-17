@@ -26,8 +26,8 @@ export async function paginaLigar(ctx, el) {
   const contas = { principal: sit.ok && sit.principal.estado === 'ok', marketing: sit.ok && sit.marketing.estado === 'ok' };
   const lim = (cfg.data && cfg.data.valor) || {};
   const cabe = {
-    principal: Math.max(0, (lim.limite_principal ?? 150) - (hoje.principal || 0)),
-    marketing: Math.max(0, (lim.limite_marketing ?? 280) - (hoje.marketing || 0)),
+    principal: Math.max(0, ((hoje.limite && hoje.limite.principal) ?? lim.limite_principal ?? 150) - (hoje.principal || 0)),
+    marketing: Math.max(0, ((hoje.limite && hoje.limite.marketing) ?? lim.limite_marketing ?? 280) - (hoje.marketing || 0)),
   };
   const funis = (f.data || []).map((fu, i) => {
     const emails = (e.data || []).filter((x) => x.funil_id === fu.id && x.assunto && (x.formato === 'html' ? x.html : x.corpo));
@@ -99,7 +99,7 @@ export async function paginaLigar(ctx, el) {
     const fr = d.querySelector('iframe');
     if (fr.dataset.ok) return;
     const x = (e.data || []).find((y) => y.id === d.dataset.email);
-    fr.srcdoc = montarEmail(x, eu, { ler: '#', sair: '#' }).html;
+    fr.srcdoc = montarEmail({ ...x, funil: funis.find((f) => f.id === x.funil_id) }, eu, { ler: '#', sair: '#' }).html;
     fr.dataset.ok = '1';
   }, true);
   lista.addEventListener('change', (ev) => {

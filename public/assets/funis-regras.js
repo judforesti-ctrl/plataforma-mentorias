@@ -153,13 +153,30 @@ export function dividirCorpo(m, pessoa) {
   return i < 0 ? { antes: blocos, depois: [], temContinuar: false } : { antes: blocos.slice(0, i), depois: blocos.slice(i + 1), temContinuar: true };
 }
 
+export const RODAPE_FRIO = 'Você recebe este e-mail da Mentorei porque este endereço aparece como contato profissional público da sua organização.';
+
+// AQUECIMENTO (17/12/2026, pedido dela: "que não ultrapasse o limite de envios por dia" e que seja automático):
+// conta nova de e-mail começa com pouco e sobe um degrau a cada dia em que já mandou alguma coisa.
+// configuracoes.funis.aquecimento = { marketing: [25, 35, ...], principal: [...] }; sem escada vale só o limite fixo.
+export const ESCADA_PADRAO = [25, 35, 50, 70, 90, 120, 150, 200, 250];
+export function limiteDoDia(limite, escada, diasJaEnviados) {
+  if (!Array.isArray(escada) || !escada.length) return limite;
+  const degrau = Number(escada[Math.min(Math.max(0, diasJaEnviados | 0), escada.length - 1)]) || 0;
+  return Math.max(0, Math.min(limite, degrau));
+}
+export function diasDistintos(datas, tz = 'America/Sao_Paulo') {
+  return new Set((datas || []).filter(Boolean).map((d) => new Date(d).toLocaleDateString('sv-SE', { timeZone: tz }))).size;
+}
+
 // E-mail pronto para enviar. links: { ler, sair } (na prévia podem ser "#").
 export function montarEmail(m, pessoa = {}, links = {}) {
   const ler = links.ler || '#', sair = links.sair || '#';
   const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);   // "{nome}, ..." sem nome vira frase com maiúscula
   const assunto = maiuscula(personalizar(m.assunto, pessoa).trim()) || '(sem assunto)';
   const preheader = personalizar(m.preheader || '', pessoa).trim();
-  const rodape = `Você recebe este e-mail da Mentorei porque tem ou já teve contato com a gente sobre desenvolvimento de líderes.<br>
+  // lista fria (funil com publico 'frio'): quem recebe nunca falou com a gente; o motivo do recebimento é o contato público (17/12/2026)
+  const frio = (m.funil && m.funil.publico === 'frio') || m.publico === 'frio';
+  const rodape = `${frio ? RODAPE_FRIO : 'Você recebe este e-mail da Mentorei porque tem ou já teve contato com a gente sobre desenvolvimento de líderes.'}<br>
 Não quer mais receber? <a href="${esc(sair)}" style="color:${COR.apagado}">Clique aqui para sair da lista</a>.<br>Mentorei · mentorei.com.br`;
   if (ehDocumento(m)) return montarDocumento(m, pessoa, { ler, sair }, assunto, preheader);
   let miolo, texto;
