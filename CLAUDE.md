@@ -1886,7 +1886,7 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   custo real, "Ver os achados desta busca"), selo "🔎 Achado na web", acompanha a cada 8 s. Custo estimado: US$ 1 a 3 por busca.
   Teste (fora do git): /tmp/fm (Anthropic e Supabase de mentira).
 
-- APROVAÇÕES INTERNAS (2026-12-17, script 97; pedido da Juliana: "com as diretorias divididas, cada uma desenvolve os seus projetos e
+- APROVAÇÕES INTERNAS (2026-12-17, script 97 rodado pelo conector no mesmo dia; pedido da Juliana: "com as diretorias divididas, cada uma desenvolve os seus projetos e
   volta para as outras aprovarem; uma aba para subir as aprovações, ticar para quem vai, e a plataforma manda WhatsApp avisando; a pessoa
   aprova, discorda, põe ressalvas ou aceita a reunião"). Desenho no Whiteboard https://claude.ai/artifact/AXmyfjDknFBLDhQHiuJAYy.
   DECISÕES DELA (17/12): três tipos de pedido: VOTAÇÃO (Concordo / Concordo com ressalvas / Discordo / Precisa de reunião; vale a
@@ -2210,8 +2210,9 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
-- APROVAÇÕES (17/12/2026): script 97 AINDA NÃO RODADO (o conector do Supabase pediu confirmação e ninguém respondeu a tempo); sem
-  ele a tela avisa "falta rodar o script 97". WhatsApp oficial desligado até o chip novo, a conta da Meta e os 5 modelos aprovados.
+- APROVAÇÕES (17/12/2026): script 97 rodado pelo conector no mesmo dia, com a aprovação dela (conferido: 2 tabelas com RLS, 6 funções,
+  3 gatilhos, pasta privada de 20 MB, configuracoes.aprovacoes). WhatsApp oficial desligado até o chip novo, a conta da Meta e os 5
+  modelos aprovados (até lá os avisos vão por e-mail).
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67
   e 68, e `configuracoes.avaliacoes_escala` = 10 (script 64). Os avisos "falta rodar o script N" desses não valem mais.
 - RELATÓRIO PARA A EMPRESA (2026-11-06): script 68 rodado (tabela conferida em 09/11).
