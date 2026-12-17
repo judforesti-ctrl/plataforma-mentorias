@@ -1106,3 +1106,18 @@ html.retro-aberta, html.retro-aberta body { overflow: hidden; }
 .rt-pino span.rt-esc.fora { border-color: var(--erro, #c0392b); }
 .rt-pino span.rt-aero { width: 24px; height: 24px; background: #fff; color: var(--petroleo, #0E3B44); font-size: 13px; border: 2px solid var(--petroleo, #0E3B44); }
 .rt-pino span.rt-escolhida { box-shadow: 0 0 0 3px #C8AE7C, 0 1px 4px rgba(0,0,0,.35); }
+
+/* Mentores: perfis que abrem e fecham (17/12/2026) + minerador de mentores */
+details.mt-perfil { padding: 14px 18px; }
+details.mt-perfil > summary { cursor: pointer; list-style: none; }
+details.mt-perfil > summary::-webkit-details-marker { display: none; }
+details.mt-perfil > summary:focus-visible { outline: 2px solid var(--bege-escuro); outline-offset: 4px; border-radius: 6px; }
+.mt-seta { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--linha); display: inline-flex; align-items: center; justify-content: center; align-self: center; }
+.mt-seta::before { content: ''; width: 8px; height: 8px; border-right: 2px solid var(--texto); border-bottom: 2px solid var(--texto); transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
+details[open] > summary .mt-seta::before { transform: translateY(2px) rotate(-135deg); }
+details.mt-perfil[open] .mt-resumo { display: none; }
+.mn-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 8px; margin-bottom: 12px; }
+.mn-filtros label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--apagado); }
+.mn-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 6px 18px; font-size: 14px; }
+.mn-dados dt { font-size: 12px; font-weight: 700; color: var(--apagado); }
+.mn-dados dd { margin: 0 0 6px; overflow-wrap: anywhere; }

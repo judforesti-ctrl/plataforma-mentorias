@@ -1808,6 +1808,30 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   franq_cand, franq_importacao (chave da marca → empresa_id), função franq_chave; Edge Functions temporárias franq-receita,
   franq-garimpo, franq-carga e carga-franq-plataforma (desligar com 410). Doc do projeto: claude/base-franqueadoras.md.
 
+- MENTORES EM ABAS E MINERADOR DE MENTORES (2026-12-17, script 95; pedido da Juliana com print da aba Mentores: "dentro da aba
+  mentores vamos incluir esse minerador de mentor; os perfis dos mentores cadastrados, diminuir e expandir, porque a página está
+  muito longa; minerar mentor por cidade, especialidade, universidade, estado e gênero"). Gestão → Mentores ganhou as abas
+  "Mentores cadastrados" (`#/mentores`) e "Minerador de mentores" (`#/mentores/minerador`, `telas/minerador-mentores.js`;
+  `abasMentores`/`ligarAbas` exportadas de mentores.js). CADASTRADOS: cada perfil é um `<details class="mt-perfil">` que começa
+  FECHADO (nome, cargo, selos e uma linha-resumo: mentorados, turmas, próxima sessão/aula); clicar abre contato, trilhas e grupo;
+  "Abrir todos"/"Fechar todos"; os abertos ficam em memória (`ABERTOS`) ao voltar; a busca procura também em cargo, especialidades,
+  formação e setores da trajetória (é como achar a universidade de quem já é mentor). MINERADOR: tabela `mentores_candidatos`
+  (só administração pela RLS; tem valor/hora proposto): nome, área (= "especialidade" do filtro), especialidade (texto), organização,
+  cidade, uf, universidade, genero (feminino/masculino/outro ou vazio) + genero_fonte, sinal_excelencia, canal, fonte_link,
+  linkedin, lattes, email, telefone, site, fonte_contato, nota_excelencia (0–14), nota_fama (0–10), status (a_verificar, a_contatar,
+  contatado, interessado, aula_piloto, aprovado, cadastrado, recusou, nao_contatar), contato_em, responsavel_id, valor_hora,
+  nota_piloto (1–5), indicado_por, observacoes, `chave` única (nome sem acento|organização; importar de novo não repete). Filtros
+  (localStorage "mentorei.minerador"): procurar, especialidade (área), estado, cidade (acompanha o estado), universidade (qualquer /
+  uma / sem), gênero (inclui "não informado"), situação, "só perfil ideal" (excelência ≥ 8 e fama ≤ 3); chips "Por estado".
+  Cada candidato abre e fecha igual aos perfis; situação muda na hora (Contatado preenche contato_em); Editar, Apagar (confirm),
+  "+ Novo candidato", "Importar planilha" (`lerLinhas`: acha as colunas pelo título, inclusive "Cidade/UF" junta; aba "Candidatos")
+  e "Baixar (Excel)" do filtrado, com as colunas da planilha da mineração. REGRAS (playbook da mineração, memória do projeto):
+  só dado profissional público; GÊNERO só autodeclarado ou público (na carga: feminino só para quem ganhou prêmio exclusivo para
+  mulheres, com genero_fonte; o resto vazio); quem pede para sair = nao_contatar. Carga inicial no fim do script 95: os 41 nomes
+  da planilha `mineracao-mentores/planilha-candidatos-mentores.xlsx` (arquivos do projeto do Claude), universidade só quando a
+  instituição onde atua é universidade/instituto federal. Teste (fora do git): /tmp/web (teste.html com base.js falso, banco em
+  window.__DB, SheetJS local pelo import map) + /tmp/t/t.mjs (puppeteer-core com o Chrome).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

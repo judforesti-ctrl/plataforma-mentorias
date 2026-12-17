@@ -1,5 +1,8 @@
 // Mentores (administração): lista de todos os mentores com nome completo, contatos, tipo de atendimento,
 // trilhas individuais (mentorados por empresa e programa) e turmas de mentoria em grupo. Baixa a lista em Excel.
+// Cada perfil abre e fecha (pedido da Juliana, 17/12/2026: a página estava longa demais). A aba "Minerador de mentores"
+// (#/mentores/minerador, telas/minerador-mentores.js) é a lista de candidatos com filtros por cidade, estado, especialidade,
+// universidade e gênero.
 import { sb, esc, avatar, diaMes, horaBR, hojeISO, avisar, explicarErro, comecarVerComo } from '../base.js';
 import { redes, linkRede } from './perfil-comum.js';
 
@@ -31,7 +34,23 @@ const temSobrenome = (nome) => String(nome || '').trim().split(/\s+/).filter((x)
 const quando = (iso) => `${diaMes(iso)} às ${horaBR(iso)}`;
 const SITUACAO_MTD = { pausado: 'pausado', concluido: 'concluído', desligado: 'desligado', suspenso: 'programa suspenso' };
 
-export async function render(ctx, el) {
+// perfis abertos (continua igual ao voltar para a aba na mesma visita)
+const ABERTOS = new Set();
+const semAcento = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const textoDoPerfil = (p) => semAcento([p.nome, p.cargo, p.trajetoria && [p.trajetoria.cargo_atual, p.trajetoria.especialidades,
+  p.trajetoria.formacao, p.trajetoria.setores].join(' ')].join(' '));
+
+export const abasMentores = (aba, n) => `<nav class="abas" aria-label="Partes de Mentores">
+  <button type="button" data-aba="" class="${aba ? '' : 'atual'}">Mentores cadastrados</button>
+  <button type="button" data-aba="minerador" class="${aba === 'minerador' ? 'atual' : ''}">Minerador de mentores${n ? ` (${n})` : ''}</button></nav>`;
+export function ligarAbas(el) {
+  el.querySelector('.abas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-aba]'); if (b) location.hash = b.dataset.aba ? `#/mentores/${b.dataset.aba}` : '#/mentores';
+  });
+}
+
+export async function render(ctx, el, params = []) {
+  if (params[0] === 'minerador') return (await import('./minerador-mentores.js')).render(ctx, el, params.slice(1));
   let rp, rv, rs, rm, convidadosMods = [];
   await Promise.all([
     sb.from('perfis').select('*').or('papel.eq.mentor,tambem_mentor.eq.true').order('nome'),
@@ -77,8 +96,9 @@ export async function render(ctx, el) {
     <div class="cab"><div><h1>Mentores</h1>
       <p class="sub">${ativos.length} ativos · ${ativos.filter((x) => x.trilhas.length).length} em trilhas individuais · ${ativos.filter((x) => x.turmas.length).length} em turmas em grupo</p></div>
       <div class="acoes"><button class="btn" id="baixar">Baixar lista (Excel)</button><a class="btn escuro" href="#/equipe">+ Convidar mentor</a></div></div>
+    ${abasMentores('', null)}
     <div class="linha" style="margin-bottom:14px">
-      <input type="text" id="busca" placeholder="Buscar pelo nome…" style="flex:1;min-width:200px">
+      <input type="text" id="busca" placeholder="Buscar por nome, especialidade, formação ou universidade…" style="flex:1;min-width:200px">
       <select id="f-onde" style="width:auto"><option value="">Individual e em grupo</option><option value="ind">Só quem está em trilha individual</option>
         <option value="grp">Só quem está em turma em grupo</option><option value="dois">Quem está nos dois</option><option value="nada">Sem trilha nem turma</option></select>
       <select id="f-sit" style="width:auto"><option value="ativo">Ativos</option><option value="">Todos</option><option value="inativo">Desativados</option></select>
@@ -89,12 +109,18 @@ export async function render(ctx, el) {
         Não sai nenhum e-mail: depois, em Editar dados, você coloca o e-mail e manda o convite.</p>
       <div class="chips mt">${convidados.map((x) => `<span class="chip" style="background:var(--bg);color:var(--texto)">${esc(x.nome)}${x.extra ? ` (${esc(x.extra)})` : ''} · ${x.aulas ? `${x.aulas} aula${x.aulas > 1 ? 's' : ''}` : 'aula a definir'}</span>`).join('')}</div>
       <div class="linha mt"><button class="btn pri" type="button" id="cadastro-simples">Fazer o cadastro simples de ${convidados.length === 1 ? '1 pessoa' : `todos (${convidados.length})`}</button></div></div>` : ''}
+    <div class="linha" style="margin-bottom:10px;gap:8px"><span class="peq apagado" id="contagem" style="flex:1"></span>
+      <button class="btn peq" type="button" id="abrir-todos">Abrir todos</button><button class="btn peq" type="button" id="fechar-todos">Fechar todos</button></div>
     <div class="lista" id="lista"></div>`;
+  ligarAbas(el);
+  import('./minerador-mentores.js').then((m) => m.contarCandidatos()).then((n) => {
+    const b = el.querySelector('.abas [data-aba="minerador"]'); if (b && n) b.textContent = `Minerador de mentores (${n})`;
+  }).catch(() => {});
 
   const filtrados = () => {
-    const busca = el.querySelector('#busca').value.trim().toLowerCase();
+    const palavras = semAcento(el.querySelector('#busca').value).split(/\s+/).filter(Boolean);
     const onde = el.querySelector('#f-onde').value, sit = el.querySelector('#f-sit').value;
-    return mentores.filter((x) => (!busca || x.p.nome.toLowerCase().includes(busca))
+    return mentores.filter((x) => (!palavras.length || palavras.every((w) => textoDoPerfil(x.p).includes(w)))
       && (!sit || (sit === 'ativo' ? x.p.ativo : !x.p.ativo))
       && (!onde || (onde === 'ind' ? x.trilhas.length : onde === 'grp' ? x.turmas.length
         : onde === 'dois' ? x.trilhas.length && x.turmas.length : !x.trilhas.length && !x.turmas.length)));
@@ -108,8 +134,11 @@ export async function render(ctx, el) {
       trilhas.some((t) => t.mentorados.some((mt) => mt.status === 'ativo')) && !individual && '<span class="selo alerta" title="Ligue em Editar dados → Tipo de atendimento">Tem mentorados, mas o atendimento individual está desligado</span>',
       turmas.length && !grupo && '<span class="selo alerta" title="Ligue em Editar dados → Tipo de atendimento">Está em turma, mas a mentoria em grupo está desligada</span>',
     ].filter(Boolean).join(' ');
-    return `<div class="cartao">
-      <div class="linha" style="align-items:flex-start;gap:14px">
+    const resumo = [nMentorados && `${nMentorados} mentorado${nMentorados > 1 ? 's' : ''}`,
+      turmas.length && `${turmas.length} turma${turmas.length > 1 ? 's' : ''} em grupo`,
+      proxima && `próxima sessão ${quando(proxima.data_hora)}`, proximaAula && `próxima aula ${quando(proximaAula.data_hora)}`].filter(Boolean).join(' · ');
+    return `<details class="cartao mt-perfil" data-perfil="${p.id}"${ABERTOS.has(p.id) ? ' open' : ''}>
+      <summary class="linha" style="align-items:flex-start;gap:14px">
         ${avatar(p, true)}
         <div style="flex:1;min-width:200px">
           <h3>${esc(p.nome)}</h3>
@@ -119,11 +148,13 @@ export async function render(ctx, el) {
             ${p.papel === 'admin' ? '<span class="selo neutro">Também administração</span>' : ''}
             ${!p.ativo ? '<span class="selo erro">Desativado</span>' : emailPendente(p.email) ? '<span class="selo alerta">Cadastro simples: falta o e-mail</span>' : !p.termo_aceito_em ? '<span class="selo neutro">Ainda não entrou na plataforma</span>' : ''}
             ${avisos}</div>
+          ${resumo ? `<p class="peq apagado mt-resumo" style="margin-top:6px">${esc(resumo)}</p>` : ''}
         </div>
-        <div class="linha" style="gap:6px">${p.papel === 'mentor' && p.ativo && p.termo_aceito_em ? `<button class="btn peq" type="button" data-ver-como="${p.id}"
+        <span class="mt-seta" aria-hidden="true"></span>
+      </summary>
+      <div class="linha mt" style="gap:6px;justify-content:flex-end">${p.papel === 'mentor' && p.ativo && p.termo_aceito_em ? `<button class="btn peq" type="button" data-ver-como="${p.id}"
           title="Abre a plataforma do jeito que ${esc(p.nome.split(' ')[0])} vê, só para olhar (nada é gravado)">👁 Ver como ${esc(p.nome.split(' ')[0])} vê</button>` : ''}
           <a class="btn peq" href="#/pessoa/${p.id}/mentores">Editar dados</a></div>
-      </div>
       <div class="grade g3 mt">
         <div><h4>Contato</h4>
           <div class="lista peq" style="gap:4px;margin-top:8px">
@@ -143,15 +174,23 @@ export async function render(ctx, el) {
             ${proximaAula ? `<span class="apagado">Próxima aula: ${quando(proximaAula.data_hora)} · ${esc(proximaAula.turma)}</span>` : ''}</div>`
             : `<p class="peq apagado" style="margin-top:8px">${grupoNoBanco ? 'Não está em nenhuma turma.' : '—'}</p>`}</div>
       </div>
-    </div>`;
+    </details>`;
   };
 
   const desenhar = () => {
     const lista = filtrados();
     el.querySelector('#lista').innerHTML = lista.length ? lista.map(cartao).join('') : '<div class="vazio">Nenhum mentor com esses filtros.</div>';
+    el.querySelector('#contagem').textContent = `${lista.length} ${lista.length === 1 ? 'mentor' : 'mentores'} · clique no nome para abrir ou fechar o perfil`;
   };
   el.querySelectorAll('#busca, select').forEach((x) => x.addEventListener('input', desenhar));
   desenhar();
+  el.querySelector('#lista').addEventListener('toggle', (ev) => {
+    const d = ev.target.closest && ev.target.closest('details[data-perfil]'); if (!d) return;
+    if (d.open) ABERTOS.add(d.dataset.perfil); else ABERTOS.delete(d.dataset.perfil);
+  }, true);
+  const todos = (abrir) => el.querySelectorAll('#lista details[data-perfil]').forEach((d) => { d.open = abrir; });
+  el.querySelector('#abrir-todos').addEventListener('click', () => todos(true));
+  el.querySelector('#fechar-todos').addEventListener('click', () => todos(false));
 
   // "Ver como o mentor vê": o servidor abre uma sessão do mentor só para esta aba; nada é gravado enquanto estiver nela
   el.querySelector('#lista').addEventListener('click', async (ev) => {
