@@ -1,4 +1,4 @@
-// Prospecção (Vendas → aba Prospecção, script 23): listas de cooperativas por sistema (ex.: lista do Banco Central, base do Agro) que ainda
+// Prospecção (Vendas → aba Prospecção, script 23): listas de cooperativas por sistema (ex.: lista do Banco Central, base do Agro, base das franqueadoras) que ainda
 // não viraram conversa, e a lista "Clientes inativos" (scripts 32 e 84: já compraram e estão sem compra há mais de 90 dias). Importar a lista (.xlsx) conferindo as que já estão cadastradas, responsável por sistema, funil por
 // sistema e o dia a dia: "Liguei", e-mail e ficha. O funil anda sozinho pelo histórico (trigger do script 23).
 import { sb, esc, dataBR, dataHoraBR, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';

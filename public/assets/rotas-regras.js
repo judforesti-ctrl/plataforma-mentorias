@@ -295,7 +295,7 @@ export function mensagemVisita({ quem, empresa, cidade, dia, hora }) {
 // ---------- quem entra na rota ----------
 export const QUEM = { nunca: 'Nunca compraram', ex_cliente: 'Clientes inativos', ativa: 'Clientes ativos' };
 export const FILTROS_PADRAO = { quem: ['nunca', 'ex_cliente'], soCoop: true, sistemas: [] };
-const PORTE_NOTA = { 'Grande (Plena)': 2, Grande: 2, Central: 1 };   // Grande = base do Agro
+const PORTE_NOTA = { 'Grande (Plena)': 2, Grande: 2, Central: 1 };   // Grande = bases do Agro e das franqueadoras
 const ORDEM_ETAPA = ['prospectar', 'novo', 'contato', 'reuniao', 'apresentacao', 'proposta', 'negociacao'];
 const naoEComprador = (nome) => /^cliente sem nome/i.test(String(nome || ''));
 
@@ -312,7 +312,8 @@ export function candidatosDe({ empresas, oportunidades, situacao, locais, mun, f
   const candidatos = [], semLocal = [], foraReceita = [];
   for (const e of empresas) {
     if (naoEComprador(e.nome)) continue;
-    if (f.soCoop && e.tipo !== 'cooperativa') continue;
+    // "Só cooperativas" não esconde quem é de um sistema escolhido de propósito (ex.: Franquias, que são empresas)
+    if (f.soCoop && e.tipo !== 'cooperativa' && !(f.sistemas.length && f.sistemas.includes(e.sistema))) continue;
     const s = sit(e);
     if (!f.quem.includes(s)) continue;
     if (f.sistemas.length && !f.sistemas.includes(e.sistema || 'Sem sistema')) continue;

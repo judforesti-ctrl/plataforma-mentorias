@@ -171,7 +171,7 @@ export async function abaRotas(ctx, el, d, params) {
   let mapaIds = null;
   const porId = () => { if (!mapaIds) { mapaIds = new Map(todos.map((c) => [c.id, c])); for (const c of base.candidatos) mapaIds.set(c.id, c); } return mapaIds; };
   const terminoAgora = () => (est.termino === 'nenhum' ? null : est.termino === 'outro' && est.terminoPonto ? est.terminoPonto : est.partida);
-  const sistemas = [...new Set(d.empresas.filter((e) => e.tipo === 'cooperativa' && e.sistema).map((e) => e.sistema))].sort();
+  const sistemas = [...new Set(d.empresas.filter((e) => e.sistema).map((e) => e.sistema))].sort();
 
   el.innerHTML = `
     <div class="linha" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">

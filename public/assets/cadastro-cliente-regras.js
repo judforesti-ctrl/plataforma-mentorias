@@ -7,7 +7,7 @@
 export const SISTEMAS_COOP = ['Sicoob', 'Sicredi', 'Cresol', 'Unicred', 'Uniprime', 'Ailos', 'Outro sistema', 'Não é cooperativa'];
 export const SEGMENTOS = [
   'Cooperativa de crédito', 'Cooperativa agropecuária', 'Cooperativa de saúde', 'Outras cooperativas',
-  'Sistema S e cooperativismo (Sescoop, OCB, Sebrae)', 'Agronegócio', 'Indústria', 'Comércio e varejo', 'Serviços financeiros',
+  'Sistema S e cooperativismo (Sescoop, OCB, Sebrae)', 'Agronegócio', 'Indústria', 'Comércio e varejo', 'Rede de franquias', 'Serviços financeiros',
   'Tecnologia', 'Saúde', 'Educação', 'Construção e imobiliário', 'Logística e transporte', 'Serviços', 'Associações e terceiro setor',
   'Setor público', 'Pessoa física', 'Outro',
 ];

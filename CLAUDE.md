@@ -1789,6 +1789,25 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   PENDENTE (fora da plataforma): 108 médias nunca foram procuradas no Google (o Google bloqueou); site da Aurora; última parte da
   varredura de CNAE secundário da Receita; 364 cooperativas "a conferir" na planilha (não importadas).
 
+- BASE DAS FRANQUEADORAS NA PROSPECÇÃO (2026-12-17, sem script novo; pedido da Juliana: "uma lista de franqueadoras para
+  prospectar, empresas que precisam de gerentes prontos e crescem por unidade"; ela revisou a planilha "Base franqueadoras para
+  prospecção" no Claude Sheets https://claude.ai/artifact/ADFd4rprbrmfP28wUmD6rZ e pediu: "quero as grandes, médias e pequenas; as
+  da Receita que não têm todas as informações vamos deixar de lado por agora"). IMPORTADAS 332 marcas em `empresas` com sistema
+  'Franquias' (grupo "Franquias" na Prospecção), tipo 'empresa', segmento 'Rede de franquias' (opção nova em SEGMENTOS de
+  cadastro-cliente-regras.js), porte 'Grande' (200 unidades ou mais, ou Selo ABF Mega; 83), 'Média' (50 a 199, ou Selo Máster; 70)
+  ou 'Pequena' (179), origem 'Lista de prospecção', nome da marca (não a razão social), CNPJ/razão/endereço/CEP/cidade quando achado
+  (169), telefone e e-mail geral do site, site; nas observações: segmento ABF, unidades, selo, ranking, outros telefones e e-mails,
+  LinkedIn, Instagram, Facebook, sócios administradores, capital, "CNPJ achado pelo nome na Receita: conferir" ou "CNPJ a conferir".
+  Contatos (141): "Setor de RH" (e-mail de RH do site), "Expansão da rede" (e-mail de expansão) e "Atendimento (WhatsApp do site)".
+  Todas em "A prospectar" sem responsável, com interação 'sistema' "Entrou na Prospecção · Base de franqueadoras…". empresas_local
+  pelo CEP (awesomeapi, pelo navegador dela). Meu dia: a parte 3 virou "Prospecção" (cooperativas e redes de franquia); porte 'Grande'
+  conta +2 também para as franquias. Rotas de visita: os chips de sistema mostram todos os sistemas (Franquias incluso) e escolher um
+  sistema mostra as empresas dele mesmo com "Só cooperativas" marcado. Fontes: ranking ABF 2025 (Top 50 e Top 20 microfranquias),
+  Selo de Excelência ABF 2026, Receita (Minha Receita) e sites das marcas. Rascunho no banco: franq_marcas, franq_receita (10.007
+  com CNAE 7740-3/00; 4.141 com "franchising/franquia" na razão social, NÃO importadas por decisão dela), franq_receita_filiais,
+  franq_cand, franq_importacao (chave da marca → empresa_id), função franq_chave; Edge Functions temporárias franq-receita,
+  franq-garimpo, franq-carga e carga-franq-plataforma (desligar com 410). Doc do projeto: claude/base-franqueadoras.md.
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

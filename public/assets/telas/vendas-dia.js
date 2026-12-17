@@ -25,7 +25,7 @@ export const diaUtilAs9 = (n) => {
   return new Date(`${dia}T09:00:00-03:00`).toISOString();
 };
 const NAO_CONTA = new Set(['sistema', 'etapa']);
-const PORTE = { 'Grande (Plena)': 2, Grande: 2, Central: 1 };       // Grande = base do Agro
+const PORTE = { 'Grande (Plena)': 2, Grande: 2, Central: 1 };       // Grande = bases do Agro e das franqueadoras
 
 // ---------- regras puras (testáveis no Node) ----------
 // Classifica as oportunidades e monta a lista do dia de uma pessoa (vazio = toda a equipe).
@@ -163,10 +163,10 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
       'Já compraram da Mentorei e estão sem compra há mais de 90 dias. Quem mais comprou aparece primeiro. Converse sobre o que fizeram com a gente e o que vem pela frente.',
       [...dia.inativos.retornos, ...dia.inativos.novos], dia.inativos.feitos,
       dia.inativos.total ? `Meta de hoje cumprida. Ainda há ${dia.inativos.restantes} na lista para os próximos dias.` : 'Nenhum cliente inativo na lista.', dia.inativos)}
-    ${secao('prospeccao', `3. Prospecção de cooperativas <span class="peq apagado" style="font-weight:400">· meta ${metas.prospeccao} por dia</span>`,
-      'Cooperativas que nunca compraram (listas do Banco Central e do Agro). Primeiro as maiores e as dos estados onde a Mentorei já tem clientes. Peça para falar com o RH ou a diretoria.',
+    ${secao('prospeccao', `3. Prospecção <span class="peq apagado" style="font-weight:400">· meta ${metas.prospeccao} por dia</span>`,
+      'Cooperativas e redes de franquia que nunca compraram (listas do Banco Central, do Agro e das franqueadoras). Primeiro as maiores e as dos estados onde a Mentorei já tem clientes. Peça para falar com o RH, a universidade corporativa ou a diretoria.',
       [...dia.prospeccao.retornos, ...dia.prospeccao.novos], dia.prospeccao.feitos,
-      dia.prospeccao.total ? `Meta de hoje cumprida. Ainda há ${dia.prospeccao.restantes} cooperativas na lista.` : 'A lista de prospecção está vazia. Importe a lista em Vendas → Prospecção.', dia.prospeccao)}
+      dia.prospeccao.total ? `Meta de hoje cumprida. Ainda há ${dia.prospeccao.restantes} empresas na lista.` : 'A lista de prospecção está vazia. Importe a lista em Vendas → Prospecção.', dia.prospeccao)}
     <p class="peq apagado mt">"Feito" = qualquer registro hoje no histórico (📞 Liguei, tentativa sem resposta, e-mail, WhatsApp ou ⏭ Adiar). A lista do dia não muda enquanto você trabalha: o que você fez continua aqui com ✓.</p>`;
 
   function secao(tipo, titulo, texto, aFazer, feitosL, vazio, info = null) {
