@@ -8,7 +8,7 @@ import { janela, api, faltaScript } from './agenda-dados.js';
 import { situacaoDe, SITUACOES, norm } from './vendas.js';
 import {
   STATUS_MEMBRO, EM_ANDAMENTO, TEMPERATURAS, temperaturaMembro, montarEmail, montarPagina, MARCADOR_CONTINUAR, DIAS_SEMANA,
-  EMAIL_VALIDO, limparEmail, personalizar, ferramentaDoEmail,
+  EMAIL_VALIDO, limparEmail, personalizar, ferramentaDoEmail, ehDocumento, temPagina,
 } from '../funis-regras.js';
 
 const AVISO_34 = `<div class="aviso erro">Para os funis de e-mail funcionarem, falta rodar o script <b>34-funis.sql</b> no Supabase (SQL Editor → New query → colar → Run).</div>`;
@@ -161,7 +161,7 @@ function formFunil(ctx, f, aoSalvar) {
 }
 
 // ---------- página do funil ----------
-const ABAS_FUNIL = [['pessoas', 'Pessoas'], ['emails', 'E-mails da sequência'], ['regras', 'Regras automáticas']];
+const ABAS_FUNIL = [['pessoas', 'Pessoas'], ['resultados', 'Resultados'], ['emails', 'E-mails da sequência'], ['regras', 'Regras automáticas']];
 async function paginaFunil(ctx, el, d, id, aba) {
   const [f, todos, em] = await Promise.all([
     sb.from('funis').select('*').eq('id', id).maybeSingle(),
@@ -200,6 +200,7 @@ async function paginaFunil(ctx, el, d, id, aba) {
   const alvo = el.querySelector('#fu-conteudo');
   if (aba === 'emails') return abaEmails(ctx, alvo, funil, emails, () => ir('emails'));
   if (aba === 'regras') return abaRegras(ctx, alvo, d, funil, outros, () => ir('regras'));
+  if (aba === 'resultados') return (await import('./funis-resultados.js')).abaResultados(alvo, d, funil, emails);
   return abaPessoas(ctx, alvo, d, funil, outros, emails, () => ir('pessoas'));
 }
 
@@ -504,7 +505,7 @@ async function abaEmails(ctx, el, funil, emails, recarregar) {
       return `<div class="cartao linha" style="gap:14px;flex-wrap:wrap;align-items:flex-start${e.ativo ? '' : ';opacity:.6'}">
         <div style="font-family:var(--f-titulo);font-size:26px;font-weight:800;min-width:34px">${i + 1}</div>
         <div style="flex:1;min-width:220px"><b>${esc(e.assunto || '(sem assunto)')}</b>
-          <div class="peq apagado">${i === 0 ? (e.dias_depois ? `${e.dias_depois} dia(s) depois de entrar` : 'Assim que entrar no funil') : `${e.dias_depois} dia(s) depois do anterior`} · dia ${acumulado} da sequência${e.ativo ? '' : ' · <b>desligado</b>'}${/\[continuar lendo\]/i.test(e.corpo || '') ? ' · com "continuar lendo"' : ''}${ferramentaDoEmail(e) ? ` · pula quem já fez "${esc(ferramentaDoEmail(e))}"` : ''}</div></div>
+          <div class="peq apagado">${i === 0 ? (e.dias_depois ? `${e.dias_depois} dia(s) depois de entrar` : 'Assim que entrar no funil') : `${e.dias_depois} dia(s) depois do anterior`} · dia ${acumulado} da sequência${e.ativo ? '' : ' · <b>desligado</b>'}${/\[continuar lendo\]/i.test(e.corpo || '') ? ' · com "continuar lendo"' : temPagina(e) ? ' · começo no e-mail, apresentação inteira na página' : ''}${ferramentaDoEmail(e) ? ` · pula quem já fez "${esc(ferramentaDoEmail(e))}"` : ''}</div></div>
         <div class="linha peq" style="gap:16px">
           <div class="numero"><b style="font-size:22px">${n}</b><span>enviados</span></div>
           <div class="numero"><b style="font-size:22px">${pct(ab, n)}</b><span>abriram${auto ? ` (+${auto} ?)` : ''}</span></div>
@@ -559,7 +560,10 @@ function editorEmail(ctx, funil, e, emails, recarregar) {
             <div class="campo"><label for="ed-bl">Link do botão</label><input type="text" id="ed-bl" value="${esc(v.botao_link || '')}" placeholder="https://..."></div></div>
           <small>Se o e-mail leva a uma ferramenta da plataforma (pelo botão, ou um link só no texto), quem já fez essa ferramenta pula este e-mail e recebe o próximo.</small>
         </div>
-        <div id="ed-html" class="campo"><label for="ed-htmlc">HTML do e-mail (o rodapé com "sair da lista" entra sozinho)</label><textarea id="ed-htmlc" rows="16" style="font-family:monospace;font-size:12px">${esc(v.html || '')}</textarea></div>
+        <div id="ed-html" class="campo"><label for="ed-htmlc">HTML do e-mail</label><textarea id="ed-htmlc" rows="16" style="font-family:monospace;font-size:12px">${esc(v.html || '')}</textarea>
+          <small>Pedaço de HTML: entra na moldura da Mentorei, com o rodapé "sair da lista". Documento inteiro (começa com &lt;!DOCTYPE html&gt;): sai com o desenho dele, sem a moldura;
+            use <code>{ler}</code> no link da página que mede a leitura, <code>{sair}</code> no link de sair da lista e os marcadores <code>&lt;!--so-email--&gt;…&lt;!--/so-email--&gt;</code> e
+            <code>&lt;!--so-pagina--&gt;…&lt;!--/so-pagina--&gt;</code> para o que aparece só no e-mail ou só na página.</small></div>
         <label class="check"><input type="checkbox" id="ed-ativo"${v.ativo ? ' checked' : ''}><span>E-mail ligado (desligado = ninguém recebe; a sequência pula para o próximo)</span></label>
         <div class="linha" style="gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">Salvar</button>
           <button class="btn" type="button" id="ed-teste">Salvar e mandar teste para mim</button>
@@ -582,7 +586,10 @@ function editorEmail(ctx, funil, e, emails, recarregar) {
   const previa = () => {
     const m = ler();
     q('#ed-texto').hidden = m.formato !== 'texto'; q('#ed-html').hidden = m.formato !== 'html';
-    if (ver === 'pagina' && m.formato === 'texto') {
+    if (ver === 'pagina' && ehDocumento(m)) {
+      q('#ed-previa').srcdoc = montarPagina(m, PESSOA_EXEMPLO).html;
+      q('#ed-assunto-previa').textContent = temPagina(m) ? 'Esta é a página que abre pelo link {ler}: a apresentação inteira, que mede quem leu até o fim.' : 'Este HTML não tem a parte "só na página": a página mostra o mesmo conteúdo do e-mail.';
+    } else if (ver === 'pagina' && m.formato === 'texto') {
       const p = montarPagina(m, PESSOA_EXEMPLO);
       q('#ed-previa').srcdoc = `<!doctype html><meta charset="utf-8"><style>img{max-width:100%;height:auto}h1{font-size:24px;color:#091216}</style><body style="margin:0;background:#EFE8DA;font-family:Arial,sans-serif">
         <div style="background:#091216;padding:14px 20px;border-bottom:3px solid #9C7D4C"><img src="${location.origin}/assets/logo-clara.png" alt="Mentorei" style="height:24px;width:auto"></div>

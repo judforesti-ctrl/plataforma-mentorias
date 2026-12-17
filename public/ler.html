@@ -28,6 +28,13 @@
   .rodape { text-align: center; font-size: 13px; color: var(--apagado); margin-top: 18px; }
   .aviso { background: #FFF6DE; border: 1px solid #E8D9A8; border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; }
   .carregando { color: var(--apagado); text-align: center; padding: 40px 0; }
+  /* documento com desenho próprio (apresentação): ocupa a tela toda, sem a moldura da página */
+  body.doc { background: #E9EAE3; }
+  body.doc .topo, body.doc .rodape { display: none; }
+  body.doc main { max-width: none; margin: 0; padding: 0; }
+  body.doc article { background: none; border-radius: 0; padding: 0; box-shadow: none; }
+  body.doc #aviso .aviso { margin: 10px auto; max-width: 600px; }
+  body.doc iframe { display: block; width: 100%; border: 0; height: 100vh; }
 </style>
 </head>
 <body>
@@ -47,14 +54,46 @@
     const j = await r.json();
     if (!r.ok) throw new Error(j.mensagem || 'Link inválido.');
     document.title = `${j.titulo || 'Mentorei'} · Mentorei`;
-    el.innerHTML = j.html;
+    let texto = () => el.innerText || '';
+    if (j.documento) texto = await mostrarDocumento(j.html, !j.previa);
+    else el.innerHTML = j.html;
     if (j.previa) document.getElementById('aviso').innerHTML = '<div class="aviso">Prévia do e-mail de teste: aqui nada é contado.</div>';
-    else medir();
+    else medir(texto);
   } catch (e) {
     el.innerHTML = `<p>${String(e.message || 'Não foi possível abrir este conteúdo.').replace(/</g, '&lt;')}</p>`;
   }
 
-  function medir() {
+  // Documento inteiro (e-mail de apresentação com desenho próprio): numa moldura da largura da tela, da altura do conteúdo
+  // (a página rola, não a moldura). Os cliques nos links contam como clique do envio (o Brevo não vê esta página).
+  function mostrarDocumento(html, contar) {
+    return new Promise((pronto) => {
+      document.body.classList.add('doc');
+      const f = document.createElement('iframe');
+      f.title = document.title;
+      f.setAttribute('scrolling', 'no');
+      el.replaceChildren(f);
+      f.addEventListener('load', () => {
+        const doc = f.contentDocument;
+        const altura = () => { f.style.height = `${Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0)}px`; };
+        altura();
+        new ResizeObserver(altura).observe(doc.documentElement);
+        window.addEventListener('resize', altura);
+        doc.querySelectorAll('img').forEach((i) => i.addEventListener('load', altura));
+        doc.querySelectorAll('a[href]').forEach((a) => { if (/^https?:/i.test(a.getAttribute('href'))) a.target = '_blank'; a.rel = 'noopener'; });
+        doc.addEventListener('click', (ev) => {
+          const a = ev.target.closest && ev.target.closest('a[href]');
+          if (!a) return;
+          const href = a.getAttribute('href') || '';
+          if (href === '#' || href.startsWith('#')) { ev.preventDefault(); return; }
+          if (contar && /^https?:/i.test(href)) pedir({ acao: 'clique', link: a.href }).catch(() => {});
+        }, true);
+        pronto(() => (doc.body ? doc.body.innerText || '' : ''));
+      }, { once: true });
+      f.srcdoc = html;
+    });
+  }
+
+  function medir(texto) {
     const inicio = Date.now();
     let maior = 0, enviado = -1, ativo = 0, ultimo = Date.now();
     const pct = () => {
@@ -65,7 +104,7 @@
     // tempo só conta com a página aberta e visível
     const tique = () => { const a = Date.now(); if (document.visibilityState === 'visible') ativo += Math.min(a - ultimo, 15000); ultimo = a; };
     // "leu até o fim" só conta com tempo mínimo de leitura (texto curto que cabe na tela não vira leitura na hora)
-    const palavras = (el.innerText || '').split(/\s+/).filter(Boolean).length;
+    const palavras = (texto() || '').split(/\s+/).filter(Boolean).length;
     const minimo = Math.max(8, Math.round(palavras / 7));   // ~420 palavras por minuto, leitura rápida
     const mandar = (forcar) => {
       tique();

@@ -504,6 +504,25 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   conta nada). Funções: `/api/funis` (admin: situacao, rodar, teste, mover) e `/api/m` (público: ler, progresso, info, sair).
   Teste local: launch.json "funis-teste" (porta 8805) do site do Radar, scratchpad da sessão 16a45b4a (base-falso.js com funis e
   `servidor-teste.mjs`, que roda `rodarFunis()` com Supabase e Brevo de mentira no Node do Photoshop).
+  RD STATION FORA (17/12/2026, decisão dela): "daqui pra frente tudo vai ser enviado da nossa plataforma". Os e-mails marketing
+  (projeto "email marketing mentorei" do Claude) saem pelos funis.
+  E-MAIL COM DESENHO PRÓPRIO (17/12/2026, e-mail de apresentação para cooperativas): HTML colado que é DOCUMENTO INTEIRO (tem <html>)
+  sai como está, sem a moldura da plataforma (`ehDocumento`/`montarDocumento` em funis-regras.js). No HTML: `{ler}` = página que mede
+  a leitura, `{sair}` = sair da lista (sem ele, o rodapé "sair" entra antes do </body>), {nome}/{empresa} (empresa protegida);
+  marcadores `<!--so-email-->…<!--/so-email-->` e `<!--so-pagina-->…<!--/so-pagina-->`: o e-mail leva o começo + o convite
+  "Ver a apresentação completa" e a PÁGINA (`montarPagina` → `{documento: true}`) leva o documento inteiro sem o "só no e-mail"
+  ({ler} vira #). O pré-cabeçalho do campo entra escondido logo depois do <body> (`data-preheader`). ler.html mostra o documento numa
+  moldura (iframe srcdoc) da largura da tela e da altura do conteúdo (a página rola) e mede como antes; os CLIQUES dentro da página vão
+  para `/api/m` acao `clique` → `funil_eventos` tipo 'clicou' (um por link, chave `pagina-clique:<envio>:<sha1>`) + `recontar_envios`
+  (o Brevo só vê os cliques do e-mail). Editor: ajuda dos marcadores e prévia "Página" do documento. Imagens dos e-mails ficam em
+  `public/email/<campanha>/` (endereço plataforma.mentorei.com.br/email/...). Aba nova RESULTADOS do funil (`telas/funis-resultados.js`,
+  por pessoa): recebeu → chegou → abriu (iPhone à parte) → abriu a apresentação → leu até o fim → clicou para o site; empresas que
+  conversaram depois do 1º envio (interações email/whatsapp/ligação/reunião/apresentação/proposta, sem o "Engajou no funil") e com
+  reunião; até onde leram (25/50/75/90%), tempo típico, onde clicaram (por utm_content: `NOME_LINK`), por sistema, quem saiu e
+  "Quem engajou" (lista para Vendas). Sem script novo. Funil "Apresentação Mentorei para cooperativas de crédito" (lista fria, ter a qui 9h a 12h)
+  criado PARADO com o e-mail 1 (documento de `public/email/apresentacao/email.html`, gerado fora do git em /home/claude/email da
+  sessão de 17/12); ela escolhe as empresas e liga. Testes (fora do git): /home/claude/email/plataforma/teste.mjs (montagem) e
+  visual.py (ler.html com /api/m de mentira), /home/claude/email/tres (aba Resultados com banco de mentira).
 - Visual (2026-10-08, aprovado por prévia): petróleo escuro + branco + bege escuro, contraste alto, SEM mudar layout (ela não quer
   reaprender a navegar). Tudo em `public/assets/app.css`: `--lima`/`--verde` apontam para o bege (código antigo continua valendo);
   `--ok` verde só para estados ok; `.cab` é a faixa clara de título; `.cartao.destaque` = cartão petróleo; `.cartao.numero` com borda bege.
