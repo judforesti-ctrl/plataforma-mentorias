@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aprovação · Mentorei</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/simbolo-m.png">
+<!-- Botão "Abrir o pedido" da mensagem de WhatsApp das aprovações (o link do modelo da Meta termina em ?p=<id>):
+     leva para a tela do pedido na plataforma; quem não está logado entra e volta para o mesmo pedido. -->
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search).get('p') || '';
+    location.replace(/^[0-9a-f-]{36}$/i.test(p) ? '/app.html#/aprovacoes/' + p : '/app.html#/aprovacoes');
+  })();
+</script>
+</head>
+<body style="font-family:Arial,sans-serif;padding:40px;text-align:center">
+<p>Abrindo o pedido na plataforma Mentorei…</p>
+<p><a href="/app.html#/aprovacoes">Se não abrir sozinho, toque aqui.</a></p>
+</body>
+</html>

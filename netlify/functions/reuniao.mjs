@@ -21,7 +21,7 @@ const ehEquipe = (p) => p.papel === 'admin' || p.papel === 'mentor' || p.tambem_
 const minutos = (h) => { const [a, b] = String(h).slice(0, 5).split(':').map(Number); return a * 60 + b; };
 
 async function lerEquipe() {
-  const r = await supa('/rest/v1/perfis?ativo=eq.true&or=(papel.eq.admin,papel.eq.mentor,tambem_mentor.eq.true)&select=id,nome,email,papel,foto_url&order=nome');
+  const r = await supa('/rest/v1/perfis?ativo=eq.true&or=(papel.eq.admin,papel.eq.mentor,tambem_mentor.eq.true)&select=id,nome,email,papel,tambem_mentor,foto_url&order=nome');
   return (r.ok && Array.isArray(r.dados)) ? r.dados : [];
 }
 async function lerReuniao(id) {
@@ -132,7 +132,7 @@ export default async (req) => {
 
   if (b.acao === 'equipe') {
     const sv = await supa('/rest/v1/convidados_salvos?select=email,nome,organizacao,vezes,ultimo_em&order=ultimo_em.desc&limit=500');
-    return json({ ok: true, equipe: equipe.map((p) => ({ id: p.id, nome: p.nome, papel: p.papel, foto_url: p.foto_url, temEmail: emailReal(p.email) })),
+    return json({ ok: true, equipe: equipe.map((p) => ({ id: p.id, nome: p.nome, papel: p.papel, socia: p.papel === 'admin' && !!p.tambem_mentor, foto_url: p.foto_url, temEmail: emailReal(p.email) })),
       salvos: sv.ok && Array.isArray(sv.dados) ? sv.dados : null });
   }
 

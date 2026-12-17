@@ -16,7 +16,9 @@ if (!sessao) {
   // ferramenta aberta ao público (QR code de app.html#/ferramenta/<id>): quem não tem login vai direto para a versão aberta
   const f = location.hash.match(/^#\/ferramenta\/([\w-]+)/);
   const o = f && (await import('./ferramentas-online.js')).ONLINE[f[1]];
-  location.replace(o && o.publica ? o.url : '/'); throw new Error('sem login');
+  // link direto para uma tela (ex.: o pedido de aprovação do WhatsApp): depois de entrar, a pessoa volta para ela
+  const volta = /^#\/[\w/-]+$/.test(location.hash) ? `/?volta=${encodeURIComponent(`/app.html${location.hash}`)}` : '/';
+  location.replace(o && o.publica ? o.url : volta); throw new Error('sem login');
 }
 
 let perfil;
@@ -70,6 +72,11 @@ let noPlanejamento = ehAdmin;
 if (!ehAdmin && atende) {
   try { const { data } = await sb.rpc('planejamento_nivel'); noPlanejamento = !!data; } catch (_) { /* sem o script 72 */ }
 }
+// Aprovações (script 97): a administração sempre; o mentor só depois de ser marcado em algum pedido
+let nasAprovacoes = ehAdmin;
+if (!ehAdmin && atende) {
+  try { const { count } = await sb.from('aprovacao_pessoas').select('aprovacao_id', { count: 'exact', head: true }).eq('perfil_id', perfil.id); nasAprovacoes = (count || 0) > 0; } catch (_) { /* sem o script 97 */ }
+}
 // RH da empresa cliente (script 49): só o painel da empresa (números) e os dados dele; as cores do cliente vêm na própria tela
 const rh = perfil.papel === 'rh';
 if (rh) { document.documentElement.classList.add('area-aluno'); document.documentElement.dataset.menu = 'lateral'; }
@@ -121,6 +128,7 @@ const GRUPOS = [
     { nome: 'Convites', icone: 'mail', rota: '#/convites', pode: ehAdmin },
     { nome: 'Contrato dos mentores', icone: 'file-signature', rota: '#/contrato', pode: ehAdmin },
     { nome: 'Checklist', icone: 'list-checks', rota: '#/checklist', pode: ehAdmin || atende },
+    { nome: 'Aprovações', icone: 'vote', rota: '#/aprovacoes', pode: nasAprovacoes },
     { nome: 'Planejamento 2027', icone: 'compass', rota: '/planejamento.html', pode: noPlanejamento },
     { nome: 'Aulas ao vivo', icone: 'radio', rota: '#/aulas-ao-vivo', pode: ehAdmin },
     { nome: 'Avaliações', icone: 'star', rota: '#/avaliacoes', pode: ehAdmin },
@@ -171,6 +179,7 @@ const ROTAS = {
   financeiro: () => import('./telas/financeiro.js'),
   clientes: () => import('./telas/clientes.js'),
   checklist: () => import('./telas/checklist.js'),
+  aprovacoes: () => import('./telas/aprovacoes.js'),
   'relatorio-turmas': () => import('./telas/relatorio-turmas.js'),
   'relatorio-mentorado': () => import('./telas/relatorio-mentorado.js'),
   'relatorio-empresa': () => import('./telas/relatorio-empresa.js'),
@@ -264,6 +273,14 @@ window.addEventListener('hashchange', abrir);
 // foto nova de quem está usando (Meu perfil, primeiro acesso ou a faixa de lembrete): vale na hora, no menu e nas telas
 window.addEventListener('mentorei:foto', (ev) => { ctx.perfil.foto_url = ev.detail; menu.foto(ev.detail); });
 ctx.irPara = (h) => { if (location.hash === h) abrir(); else location.hash = h; };
+// Aprovações esperando a resposta de quem está usando: número no item do menu (atualiza ao responder e a cada 5 minutos)
+async function contarAprovacoes() {
+  if (!nasAprovacoes || verComo) return;
+  try { const { quantosEsperando } = await import('./telas/aprovacoes.js'); const r = await quantosEsperando(perfil.id); menu.contador('#/aprovacoes', r.n); } catch (_) { /* sem o script 97 */ }
+}
+window.addEventListener('mentorei:aprovacoes', contarAprovacoes);
+setInterval(contarAprovacoes, 300000);
+contarAprovacoes();
 ctx.inicio = inicio;
 // a tela recebe uma cópia do ctx: assinar o contrato precisa limpar o pendente do original
 ctx.contratoAssinado = () => { ctx.contratoPendente = null; };
