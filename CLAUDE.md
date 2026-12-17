@@ -72,7 +72,8 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
 - E-mail: Supabase Auth com SMTP do Brevo, remetente contato@mentorei.com.br (domínio autenticado). Modelos em `supabase/emails/`
   (link para `{{ .SiteURL }}/definir-senha.html?token_hash=...`). E-mail pode cair no spam: o convite também sai por WhatsApp
   (botão "Convite por WhatsApp", que gera o link sem mandar e-mail).
-- WhatsApp: só links wa.me com mensagem pronta (sem API). Mensagem ao mentorado só se ele autorizou.
+- WhatsApp: só links wa.me com mensagem pronta (sem API). Mensagem ao mentorado só se ele autorizou. EXCEÇÃO (17/12/2026): os avisos das
+  APROVAÇÕES INTERNAS usam a API oficial da Meta com um número novo só da plataforma (ver "APROVAÇÕES INTERNAS").
 - Agenda (`#/agenda`, script 14): regras puras em `public/assets/agenda-regras.js`, usadas pelas telas e pelas funções
   (manhã/tarde/noite; presencial ocupa o dia e reserva véspera e dia seguinte de deslocamento; feriados nacionais calculados).
   Telas em `telas/agenda*.js`. Pré-bloqueio: mentor aceita pelo link `reserva.html?t=<token>` (e-mail e WhatsApp); depois de
@@ -1862,6 +1863,62 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   custo real, "Ver os achados desta busca"), selo "🔎 Achado na web", acompanha a cada 8 s. Custo estimado: US$ 1 a 3 por busca.
   Teste (fora do git): /tmp/fm (Anthropic e Supabase de mentira).
 
+- APROVAÇÕES INTERNAS (2026-12-17, script 97; pedido da Juliana: "com as diretorias divididas, cada uma desenvolve os seus projetos e
+  volta para as outras aprovarem; uma aba para subir as aprovações, ticar para quem vai, e a plataforma manda WhatsApp avisando; a pessoa
+  aprova, discorda, põe ressalvas ou aceita a reunião"). Desenho no Whiteboard https://claude.ai/artifact/AXmyfjDknFBLDhQHiuJAYy.
+  DECISÕES DELA (17/12): três tipos de pedido: VOTAÇÃO (Concordo / Concordo com ressalvas / Discordo / Precisa de reunião; vale a
+  UNANIMIDADE de quem foi marcado; ressalva conta como sim; ressalva e discordo exigem texto), PARA CIÊNCIA (a diretora já decidiu,
+  ninguém vota, cada um marca "vi"; "toda diretora pode liberar tudo", sem limite de valor) e REUNIÃO (entra na pauta da reunião fixa
+  das sócias, que já existe e fica pausada nas festas). Cintia e mentores são marcados ou não em cada pedido e, quando marcados, votam.
+  Prazo vencido com alguém sem responder: SÓ essa pessoa recebe a mensagem de "travado esperando a sua resposta" (uma vez; quem pediu
+  pode "Cobrar quem falta", no máximo 1 vez a cada 12 h por pessoa). WhatsApp por NÚMERO NOVO só da plataforma (chip novo).
+  BANCO (97): `aprovacoes` (titulo, tipo, area, vertente do planejamento 2027, descricao, custo, se_nao, anexos jsonb [{tipo arquivo|link,
+  nome, caminho|url}], prazo, situacao aberta|em_reuniao|aprovada|nao_aprovada|retirada|informada, versao, historico jsonb das versões com
+  as respostas, reuniao_* (quem pediu reunião, motivo, reuniao_id/reuniao_quando da reunião marcada), decisao/decidido_* (vazio =
+  decidido pelas respostas), resultado_avisado_em, atividade_id (tarefa no checklist), criado_por/_nome) e `aprovacao_pessoas` (pk
+  pedido+perfil, nome guardado, resposta, comentario, respondido_em, avisado_em/avisado_por, lembrete_em, travado_em, cobrado_em,
+  dono_avisado_em). QUEM VÊ (RLS): quem pediu, quem foi marcado e as SÓCIAS (`eh_socia()`); a Cintia só o que a inclui; mentor só o
+  dele. Cria: administração. Dono (muda, inclui/tira pessoas, decide) = quem pediu (admin) ou sócia (`aprovacao_dono`). GUARDAS
+  (gatilhos): situação, tipo, versão, histórico, decisão e respostas SÓ mudam pelas funções `responder_aprovacao(id, resposta,
+  comentario)`, `reenviar_aprovacao(id, mudancas, prazo)` (nova versão: respostas da atual vão para o histórico e zeram; tipo
+  reunião volta como votação) e `decidir_aprovacao(id, situacao aprovada|nao_aprovada|retirada|em_reuniao, texto)` (ligam a variável
+  `mentorei.aprovacao_regra` só durante a função) ou pelo servidor (`auth.role() = 'service_role'`); `aprovacao_recalcular` (unanimidade:
+  todas responderam sem discordo = aprovada; com discordo = nao_aprovada; senão aberta; decisão à mão não é refeita) roda depois de
+  responder e de incluir/tirar pessoa. Só pessoa ativa da equipe pode ser marcada. Pasta privada `aprovacoes` (`<pedido>/<arquivo>`,
+  20 MB). `configuracoes.aprovacoes.proxima_reuniao` (data da reunião fixa; vazio = pausada). Testado num Postgres de verdade (PGlite,
+  com auth/storage de mentira): /home/claude/teste-aprov/sql.mjs, fora do git.
+  TELA (`telas/aprovacoes.js`, regras puras em `public/assets/aprovacoes-regras.js`, menu Gestão › "Aprovações" para a administração e
+  para mentor que já foi marcado em algum pedido; número vermelho no item = pedidos esperando a pessoa, `menu.contador` + evento
+  `mentorei:aprovacoes`, a cada 5 min): abas Esperando você / Em andamento / Pauta da reunião (data da próxima reunião editável) /
+  Livro de decisões (busca, situação, área, ano); `#/aprovacoes/nova` (tipo em 3 cartões, título, o que é e por quê, quanto custa, se
+  não aprovar, área (AREAS = as diretorias), vertente do planejamento 2027, anexos (arquivo ou link), quem recebe em 3 grupos (Sócias,
+  Coordenação, Mentores; as outras sócias já vêm marcadas; `socia` vem de /api/reuniao equipe), prazo (padrão 2 dias úteis às 18h,
+  `prazoPadrao`, pula feriados)); `#/aprovacoes/<id>` (pedido, respostas com quando cada um foi avisado, "Qual é a sua resposta?",
+  e para o dono: Incluir pessoa, Ajustar e reenviar (`#/aprovacoes/<id>/editar`, pede "o que mudou"), Levar para a reunião, Registrar a
+  decisão (aprovado / não aprovado / voltar para votação), Marcar reunião agora (`abrirFormReuniao` ganhou `participantes` e `pauta`;
+  guarda reuniao_id/quando), Criar tarefa no checklist (atividade no grupo "Aprovações", e-mail pelo /api/atividade), Retirar,
+  Apagar (só retirado ou versão 1 sem respostas), versões anteriores). Cartão "Por onde chegam os seus avisos": caixinha "Quero
+  receber os avisos de aprovação no meu WhatsApp" grava `perfis.autorizacoes.avisos_whatsapp` (+ `_em`): é a AUTORIZAÇÃO que a Meta
+  exige; sem ela o aviso vai por e-mail. Testes (fora do git): /home/claude/teste-aprov (regras.mjs, servidor.mjs com Supabase/Brevo/
+  Meta de mentira, funcao.mjs, tela.py no Chrome sem janela com web/teste/supabase-falso.js).
+  AVISOS (`netlify/lib/aprovacoes.mjs`, `/api/aprovacao` acoes avisar|cobrar|situacao|testar, `aprovacoes-lembrete` de hora em hora no
+  minuto 17): cada aviso sai por UM caminho: WhatsApp (ligado + pessoa autorizou + tem número) senão e-mail (termo aceito + e-mail real);
+  marca o que mandou e nunca repete. Depois de cada ação a tela chama `avisar`: pedido novo/nova versão para quem não foi avisado
+  (quem pediu não recebe), "pediu reunião" para todos menos quem pediu reunião, resultado para todos menos quem fez a ação, e o
+  "Discordo" para quem pediu na hora. De hora em hora: o que ficou sem aviso há mais de 10 min (até 3 dias) e, das 8h às 20h de
+  Brasília, lembrete 1 dia antes do prazo (não se avisou há menos de 12 h) e "travado" quando o prazo passa, só para quem falta.
+  O botão do WhatsApp abre `public/aprovacao.html?p=<id>` → `app.html#/aprovacoes/<id>`; sem login, o app.js manda para
+  `/?volta=/app.html#/...` (vale para qualquer link direto de tela) e volta depois de entrar.
+  WHATSAPP OFICIAL (`netlify/lib/whatsapp.mjs`): DESLIGADO até existirem na Netlify `WHATSAPP_TOKEN` (token permanente de um usuário do
+  sistema da conta de empresa da Meta, com whatsapp_business_messaging) e `WHATSAPP_NUMERO_ID` (ID do número no WhatsApp Manager);
+  `WHATSAPP_API_VERSAO` opcional (padrão v26.0). Só modelos aprovados, categoria Utilidade, idioma pt_BR, com botão de link dinâmico
+  "https://plataforma.mentorei.com.br/aprovacao.html?p={{1}}": aprovacao_nova (nome, pedido, quem pediu, prazo), aprovacao_ciencia
+  (nome, quem pediu, pedido), aprovacao_lembrete (nome, pedido, prazo), aprovacao_travada (nome, pedido) e aprovacao_novidade (nome,
+  pedido, novidade); textos exatos em `MODELOS_WHATSAPP` (lib/aprovacoes.mjs). Custo (tabela da Meta de out/2026): utilidade no Brasil
+  a partir de R$ 0,035 por mensagem entregue. O número novo (chip pré-pago) NÃO pode ter WhatsApp instalado; recebe o código por SMS
+  ou ligação uma vez; depois guardar o chip e recarregar de vez em quando. Precisa de conta de empresa da Meta verificada (um dos 2
+  CNPJs), nome de exibição "Mentorei" e cartão para pagar. Testar: Aprovações → "Mandar uma mensagem de teste para mim" (só admin).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as
@@ -2130,6 +2187,8 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
+- APROVAÇÕES (17/12/2026): script 97 AINDA NÃO RODADO (o conector do Supabase pediu confirmação e ninguém respondeu a tempo); sem
+  ele a tela avisa "falta rodar o script 97". WhatsApp oficial desligado até o chip novo, a conta da Meta e os 5 modelos aprovados.
 - CONFERIDO EM 09/11 (select de verdade pelo login dela): existem as tabelas dos scripts 32, 37, 44, 46, 48, 49, 54 a 61, 63, 66, 67
   e 68, e `configuracoes.avaliacoes_escala` = 10 (script 64). Os avisos "falta rodar o script N" desses não valem mais.
 - RELATÓRIO PARA A EMPRESA (2026-11-06): script 68 rodado (tabela conferida em 09/11).

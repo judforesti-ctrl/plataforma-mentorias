@@ -192,15 +192,17 @@ export function abrirReuniao(ctx, d, r, recarregar) {
 
 // Janela para marcar (ou mudar) uma reunião.
 // titulo e convidados iniciais servem para marcar a partir de uma oportunidade de venda (e-mail do contato já preenchido).
-export async function abrirFormReuniao(ctx, d, { reuniao = null, dia = null, titulo: tituloIni = '', convidados: convIni = [] } = {}, aoSalvar) {
+export async function abrirFormReuniao(ctx, d, { reuniao = null, dia = null, titulo: tituloIni = '', convidados: convIni = [], participantes: partIni = [], pauta: pautaIni = '' } = {}, aoSalvar) {
   const r = reuniao || {};
   const h = hoje();
   const diaIni = r.dia || dia || h;
   const hi = r.hora_inicio ? String(r.hora_inicio).slice(0, 5) : '10:00';
   const hf = r.hora_fim ? String(r.hora_fim).slice(0, 5) : '11:00';
-  const marcados = new Set(r.participantes || [ctx.perfil.id]);
+  // participantes/pauta já escolhidos por quem chamou (Aprovações: quem foi marcado no pedido e o pedido na pauta)
+  const marcados = new Set(r.participantes || (partIni.length ? partIni : [ctx.perfil.id]));
   const convidados = [...(r.convidados || convIni || [])];
   if (!r.titulo && tituloIni) r.titulo = tituloIni;
+  if (!r.pauta && pautaIni) r.pauta = pautaIni;
   const html = `<form id="f-reuniao" class="grade" style="gap:14px" novalidate>
     ${!d.temReunioes ? '<div class="aviso erro">Falta rodar o script <b>18-reunioes.sql</b> no Supabase. Sem ele, a reunião não é guardada.</div>' : ''}
     <div class="campo"><label for="r-titulo">Assunto *</label><input type="text" id="r-titulo" maxlength="200" placeholder="Ex.: Alinhamento com a gráfica" value="${esc(r.titulo || '')}" required></div>
