@@ -221,7 +221,7 @@ function abaGeral(d, el, recarregar, mesParam) {
       <div class="cartao numero destaque"><b>${faturado == null ? '—' : dinheiro(faturado)}</b><span>faturado no mês${meta ? ` · ${Math.round((faturado || 0) / meta * 100)}% da meta de ${dinheiro(meta)}` : ''}</span>
         ${anoPassado ? `<span>${F.nomeMes(F.somarMeses(mes, -12), true)}: ${dinheiro(anoPassado)}</span>` : ''}</div>
       <div class="cartao numero"><b>${dinheiro(recebidoMes)}</b><span>recebido no mês</span></div>
-      <div class="cartao numero"><b>${dinheiro(F.soma(aReceber, (l) => l.valor))}</b><span>a receber${atrasado.length ? ` · <b style="font-size:13px;color:var(--erro)">${dinheiro(F.soma(atrasado, (l) => l.valor))} atrasado</b>` : ''}</span></div>
+      <div class="cartao numero"><b>${dinheiro(F.soma(d.receber.filter((l) => l.situacao === 'aberto' && l.data && l.data > hoje), (l) => l.valor))}</b><span>contratado a realizar (módulos e parcelas à frente) · <a href="#/financeiro/desempenho">fluxo por cliente</a></span></div>
       <div class="cartao numero"><b>${dinheiro(despesas)}</b><span>despesas do mês${faturado ? ` · sobra ${dinheiro(faturado - despesas)}` : ''}</span></div>
     </div>
     ${blocoPorCnpj(d, mes, { aEmitir, aReceber, atrasado })}
@@ -268,12 +268,12 @@ function blocoPorCnpj(d, mes, { aEmitir, aReceber, atrasado }) {
       aReceber: F.soma(doCnpj(k, aReceber), (l) => l.valor), atrasado: F.soma(doCnpj(k, atrasado), (l) => l.valor), aEmitir: F.soma(doCnpj(k, aEmitir), (l) => l.valor), nEmitir: doCnpj(k, aEmitir).length };
   });
   return `<div class="cartao mt"><h3>Separado por CNPJ</h3>
-    <div class="tabela"><table><thead><tr><th>CNPJ</th><th style="text-align:right">Faturado no mês</th><th style="text-align:right">Recebido no mês</th><th style="text-align:right">A receber</th><th style="text-align:right">Notas para emitir</th></tr></thead><tbody>
+    <div class="tabela"><table><thead><tr><th>CNPJ</th><th style="text-align:right">Faturado no mês</th><th style="text-align:right">Recebido no mês</th><th style="text-align:right">Notas para emitir</th></tr></thead><tbody>
     ${linhas.map((x) => { const c = d.cnpjs[x.k]; return `<tr><td><b>${esc(c.apelido || c.nome)}</b><br><small class="apagado">${esc(c.cnpj || 'sem CNPJ em Ajustes')}</small></td>
       <td class="fn-num" style="text-align:right">${dinheiro(x.faturado)}</td><td class="fn-num" style="text-align:right">${dinheiro(x.recebido)}</td>
-      <td class="fn-num" style="text-align:right">${dinheiro(x.aReceber)}${x.atrasado ? `<br><small style="color:var(--erro)">${dinheiro(x.atrasado)} atrasado</small>` : ''}</td>
       <td class="fn-num" style="text-align:right">${x.nEmitir ? `${dinheiro(x.aEmitir)}<br><small>${x.nEmitir} linha${x.nEmitir > 1 ? 's' : ''}</small>` : '—'}</td></tr>`; }).join('')}
     </tbody></table></div>
+    <p class="peq apagado mt">As notas emitidas esperando pagamento ficam só em <a href="#/financeiro/receber">A receber</a>.</p>
     ${mes < d.config.inicio ? `<p class="peq apagado mt">Antes de ${F.nomeMes(d.config.inicio)} o total do mês vem da planilha (sem CNPJ); aqui aparecem só as linhas que estão na plataforma.</p>` : ''}</div>`;
 }
 

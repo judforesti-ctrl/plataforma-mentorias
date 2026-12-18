@@ -1785,6 +1785,56 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Testes (fora do git): /home/claude/teste-ui (db.json = cópia do banco de 18/12; web/ com base.js e supabase-falso.js de mentira;
   t.py telas, t3.py alocar/cancelar/perguntas, t4.py cadastro/ficha/relatórios, t6.py nota para 2 clientes; comparar.mjs velho × novo)
   e /home/claude/teste-vivi2 (alocar.mjs, t.mjs).
+- PEDIDOS DA VIVIANE NO FINANCEIRO, 3ª LEVA (2026-12-18, sem script novo; 6 prints dela + a lista de custos fixos que a Juliana
+  colou: "todas as dúvidas e pendências que você tem, coloque na lista da Vivi" e "ajustar a fórmula do ticket médio").
+  (1) DRE COM A DISTRIBUIÇÃO (pedido dela: margem = resultado líquido ÷ faturamento, depois 10% de caixa e o resto pela participação):
+  `D.dre` ganhou `pctFixo`, `distribuicao` e `proLaboreDesde`; linha própria do INSS (`ehINSS`; classificarGuias marca tipo 'inss');
+  jeito novo do imposto 'fixo' = X% do faturado (padrão 15%, como a planilha de distribuição de outubro; o número vem de
+  dre.imposto_pct). Para as SÓCIAS a tabela vai até "= Líquido Mentorei", "Margem (líquido ÷ faturamento)" e o bloco Distribuição
+  (caixa 10%, total a distribuir, parte de cada sócia, total a receber com o pró-labore, retiradas já feitas, falta receber), igual
+  à "Distribuição 10/2026" que a Vivi mandou. Retirada conta no mês de (data − 20 dias) (`competenciaRetirada`: a de 09/10 é de
+  setembro). Pró-labore só a partir de `PADRAO_CUSTOS.pro_labore_desde` = '2025-07'. A Cintia vê até o resultado operacional.
+  (2) FLUXO DE CAIXA POR CLIENTE E CONTRATO (pedido dela: meses na horizontal, filtros 6 meses/12 meses/5 anos, os contratos na
+  vertical, só o contratado e vendido, sem "a receber"): `D.fluxoContratos` + `fluxoDados`/`desenharCaixa` em financeiro-desempenho.js.
+  Períodos: próximos 6, próximos 12, 5 anos (por ano, este ano + 4) e últimos 12 meses (o que entrou e saiu). Cada cliente abre e
+  mostra os contratos (`est.fluxoAbertos`); entradas = linhas dos planos no mês em que o dinheiro entra (nota emitida: vencimento; sem
+  nota: data + prazo do plano; o que passou cai no mês atual) + vendido sem plano (R.previsao); "Possíveis receitas (propostas × chance)"
+  à parte, sem entrar no saldo (caixinha; padrão em configuracoes.financeiro.fluxo.possiveis, pergunta da Vivi); saídas: fixas (sem o
+  DAS variável, `F.ehImpostoVariavel`), lançadas e não pagas, mentores, impostos estimados, média dos outros custos e as retiradas
+  (caixinha). Números sem "R$" e sem centavos (o título diz "em reais") e o nome do cliente quebra linha para os 12 meses caberem.
+  A RECEBER SÓ EM UM LUGAR (decisão da Vivi: "nossa inadimplência é zero"): saíram a seção "Receita e inadimplência" e os cartões de a
+  receber do Desempenho, o cartão "a receber" da Visão geral (agora "contratado a realizar"), a coluna A receber do bloco por CNPJ e o
+  cartão de notas esperando pagamento da Visão da direção. Nota emitida esperando pagamento fica só na aba A receber.
+  (3) TICKET MÉDIO (Juliana: "valor faturado ÷ quantidade de vendas"): `R.vendasDe` (venda = contrato = plano de faturamento da turma ou
+  mentoria, pelo valor inteiro, no período em que começa; nas notas antigas sem plano, o mesmo cliente + programa com notas a menos de
+  180 dias uma da outra; reembolso não é venda) e `R.ticketMedio`: por venda, por empresa cliente (faturado ÷ empresas), por pessoa
+  física (CPF ou segmento "Pessoa física"), por hora entregue, por tipo de serviço (`tipoDeServico`), por sistema, por cliente e o valor
+  médio por nota. Aba "Ticket médio" no Excel. Em 18/12, 2026: 46 vendas, R$ 36 mil por venda, R$ 68 mil por empresa.
+  (4) RELATÓRIOS: as barras (estado, sistema, segmento) são botões: clicar abre a lista das empresas daquele grupo (o "(13)" do PR).
+  Concentração diz "do faturamento nos 5 maiores clientes" e lista os 5 e do 6º ao 10º.
+  (5) MARGEM (pedido dela: receita = total da proposta, explicar "lançado", imposto pelo histórico das notas, horas do programa):
+  receita = venda fechada ligada só a este plano > valor_total do plano > soma das parcelas (pergunta da Vivi grava
+  config.margem.receita 'parcelas' para usar sempre as parcelas); colunas "Receita (total da proposta)", "Custos já lançados", "Custos
+  previstos", "Imposto" = REAL nas notas já emitidas (guia do mês ÷ faturado do mês, `taxasDasNotas`) + SIMULADO no resto (alíquota
+  efetiva das guias ou o % fixo do DRE): quando a nota oficial sobe, o simulado vira real sozinho. "Horas do programa" com receita e
+  custo por hora; cartão "Como ler".
+  (6) CUSTOS FIXOS DA LISTA DA JUJU/VIVI (≈ R$ 6.100/mês, gravado no banco em 18/12, os antigos guardados em historico acao
+  'custos_fixos_atualizados'): Cintia 3.000; fatura do cartão PJ (RD Station 868 + Google Workspace 327 + outros) 1.290,49; Meire
+  (LinkedIn) 500 (nova); Simples parcela fixa 534,93 (nova, "parcelamento?"); site 399/407; Contabilizei ~200; ChatGPT ~107; tarifas
+  Sicoob 28,50 e Unicred 56,50 (era 57). `F.ehCustoFixo` (custo fixo = R$ 6.143,26) tira o DAS variável e a categoria nova
+  INVESTIMENTO (integralização de capital, 81 despesas e as fixas; fica fora do DRE e do custo fixo, mas sai do caixa). Categoria nova
+  'viagem' (conta como custo direto). Agência LMA e Leadersheap pararam em março/2026 (não estão nas fixas).
+  (7) HISTÓRICO 2024–2025: os meses que "faltavam" na planilha eram erro de ano dentro dos blocos da aba Contas (ex.: lançamentos do
+  bloco 2024-12 com data 2025-12). Importadas 546 despesas de 2024-01 a 2025-12 da aba Contas (origem 'planilha', conta 'Sicoob', id
+  md5('hist2425:'||linha), observação com a linha; retiradas, aplicações e transferências de fora; DARE com competencia_imposto
+  'outro'). Agora o DRE de 2024 e 2025 tem despesas (INSS do pró-labore R$ 500,94/mês até nov/2025). Gerador fora do git:
+  /home/claude/historico (contas.json, importar.json, insert3.sql).
+  (8) PERGUNTAS NOVAS NA LISTA DA VIVI (financeiro-vivi.js): INSS do pró-labore em 2026, Zoom anual, RD Station vai ser cancelado,
+  Contabilizei R$ 809,55 em novembro, a regra das retiradas (data − 20 dias), possíveis receitas sempre no fluxo, receita da margem
+  (proposta ou parcelas), apagar o cadastro repetido do Sicoob Empresarial (a resposta 'apagar' apaga, com historico) e a opção 'fixo'
+  (15%) no jeito do imposto do DRE (número no texto vira imposto_pct).
+  Testes (fora do git): /home/claude/teste-ui (dre.mjs, ticket.mjs no Node com db.json de 18/12; t.py e t7.py no Chrome sem janela:
+  fluxo nos 4 períodos, abrir cliente, possíveis, estado clicável, respostas da Vivi).
 - RETROSPECTIVA 2026 DENTRO DA PLATAFORMA (2026-12-16, script 93; pedido da Juliana: "todos os mentores, na próxima vez que
   entrarem na plataforma, já recebam suas retrospectivas; a Cintia também, e as sócias também"). As retrospectivas são páginas
   stories feitas FORA do repositório (projeto da conversa "Retrospectiva 2026"; site próprio retrospectiva-mentorei.netlify.app,
@@ -2258,8 +2308,9 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
-- PERGUNTAS PARA A VIVI (18/12/2026): ela responde em Financeiro → Conferir (jeito do imposto no DRE, guia de R$ 534,93, 4 guias sem
-  mês, 12 notas com dúvida, clientes sem razão social). Cadastro vazio "Sicoob Empresarial (cadastro repetido…)" para apagar com o sim dela.
+- PERGUNTAS PARA A VIVI (18/12/2026, 16 itens): ela responde em Financeiro → Conferir (jeito do imposto no DRE, guia de R$ 534,93,
+  4 guias sem mês, INSS 2026, Zoom, RD Station, Contabilizei, retiradas, possíveis no fluxo, receita da margem, cadastro repetido do
+  Sicoob Empresarial (a resposta dela apaga), 12 notas com dúvida, clientes sem razão social).
 - APROVAÇÕES (17/12/2026): script 97 rodado pelo conector no mesmo dia, com a aprovação dela (conferido: 2 tabelas com RLS, 6 funções,
   3 gatilhos, pasta privada de 20 MB, configuracoes.aprovacoes). WhatsApp oficial desligado até o chip novo, a conta da Meta e os 5
   modelos aprovados (até lá os avisos vão por e-mail).

@@ -10,7 +10,11 @@ export const CATEGORIAS = [
   ['parceiros', 'Mentores e parceiros'], ['passagem', 'Passagem'], ['hospedagem', 'Hospedagem'], ['refeicao', 'Refeição'],
   ['transporte', 'Transporte (táxi, Uber, carro)'], ['impressao', 'Impressão'], ['material', 'Material'],
   ['impostos', 'Impostos'], ['contabilidade', 'Contabilidade'], ['equipe', 'Equipe fixa'], ['marketing', 'Marketing e site'],
-  ['ferramentas', 'Ferramentas e assinaturas'], ['bancarias', 'Tarifas do banco'], ['socia', 'Despesa pessoal de sócia'], ['outros', 'Outros'],
+  ['ferramentas', 'Ferramentas e assinaturas'], ['bancarias', 'Tarifas do banco'],
+  // 18/12/2026: "viagem" = reembolso de despesas de viagem sem o detalhe (histórico da planilha); "investimento" = integralização
+  // de capital nas cooperativas ("é investimento, não despesa": sai do caixa, mas fica fora da DRE e do custo fixo)
+  ['viagem', 'Viagem (reembolso de despesas)'], ['investimento', 'Investimento (cotas da cooperativa)'],
+  ['socia', 'Despesa pessoal de sócia'], ['outros', 'Outros'],
 ];
 export const nomeCategoria = (k) => (CATEGORIAS.find(([c]) => c === k) || [k, k || 'Outros'])[1];
 // Categorias criadas pela administração (script 71, pedido da Cintia: "Despesas digital"), em configuracoes.financeiro.categorias
@@ -24,7 +28,11 @@ export function usarCategoriasExtras(extras) {
   CATEGORIAS.splice(pos < 0 ? CATEGORIAS.length : pos, 0, ...lista.map((x) => [x.k, x.nome]));
 }
 // despesas de viagem (vão para a margem da turma ou do módulo)
-export const VIAGEM = ['passagem', 'hospedagem', 'refeicao', 'transporte'];
+export const VIAGEM = ['passagem', 'hospedagem', 'refeicao', 'transporte', 'viagem'];
+// Conta fixa que é custo fixo do mês. Ficam fora o Simples do faturamento (DAS: muda todo mês e entra como imposto; a parcela fixa
+// de parcelamento conta) e a integralização de capital (investimento).
+export const ehImpostoVariavel = (f) => f.categoria === 'impostos' && !/parcela/i.test(f.descricao || '');
+export const ehCustoFixo = (f) => f.ativo !== false && f.categoria !== 'investimento' && !ehImpostoVariavel(f);
 
 export const centavos = (v) => Math.round(Number(v || 0) * 100);
 export const arred = (v) => Math.round(Number(v || 0) * 100) / 100;
@@ -384,7 +392,7 @@ export function rankingClientes({ linhas, despesas, de, ate, empresaDaDespesa, p
 // Previsão dos próximos meses: faturado = linhas do mês (não canceladas); custos = fixas ativas + mentores parceiros
 // (mentores(mes), pelas aulas e sessões marcadas) + outros variáveis (média) + imposto sobre o previsto.
 export function previsaoMeses({ meses, linhas, fixas, mentores = () => 0, outrosVariaveis = 0, pct = 0 }) {
-  const fixo = soma(fixas.filter((f) => f.ativo !== false), (f) => f.valor);
+  const fixo = soma(fixas.filter(ehCustoFixo), (f) => f.valor);
   return meses.map((mes) => {
     const doMes = linhas.filter((l) => l.situacao !== 'cancelado' && mesDe(l.data) === mes);
     const faturado = soma(doMes, (l) => l.valor);
@@ -445,6 +453,7 @@ export const PADRAO_CUSTOS = {
   // pró-labore mensal de cada sócia (planilha, desde 07/2025: R$ 10.000 cada, R$ 30.000 no total): sai antes do líquido e volta
   // inteiro para cada uma no "a receber" (é o que fecha com as retiradas de verdade)
   pro_labore: { juliana: 10000, viviane: 10000, claudia: 10000 },
+  pro_labore_desde: '2025-07',    // antes disso a planilha não tinha pró-labore (a DRE dos meses de antes não desconta)
   margem_alvo: 30,
 };
 export function custos(config) {
@@ -500,7 +509,7 @@ export function fechamento({ faturado, despesas, socias = [], cfg = PADRAO_CUSTO
   const inss = soma(imp.filter((x) => /inss|gps|previd/i.test(`${x.descricao} ${x.observacoes || ''}`)), (x) => x.valor);
   const simples = arred(soma(imp, (x) => x.valor) - inss);
   const pessoais = despesas.filter((x) => x.categoria === 'socia');
-  const gerais = soma(despesas.filter((x) => x.categoria !== 'impostos' && x.categoria !== 'socia'), (x) => x.valor);
+  const gerais = soma(despesas.filter((x) => x.categoria !== 'impostos' && x.categoria !== 'socia' && x.categoria !== 'investimento'), (x) => x.valor);
   const pl = socias.map((s) => Number((cfg.pro_labore || {})[primeiroNome(s.nome)] || 0));
   const proLabore = arred(pl.reduce((a, x) => a + x, 0));
   const liquido = arred(Number(faturado || 0) - gerais - simples - inss - proLabore);

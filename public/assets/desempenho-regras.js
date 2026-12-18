@@ -220,6 +220,7 @@ export function projecaoDoAno({ itens, receita, ano, hoje, cnpj = 'todos', metas
 // delas na distribuição, como no fechamento).
 const DIRETAS = ['passagem', 'hospedagem', 'refeicao', 'transporte', 'impressao', 'material'];
 export function grupoDaDespesa(x) {
+  if (x.categoria === 'investimento') return 'fora';   // integralização de capital: investimento, fora da DRE
   if (x.categoria === 'impostos') return 'impostos';
   if (x.categoria === 'parceiros') return 'parceiros';
   if (x.categoria === 'socia') return 'socias';
@@ -259,6 +260,9 @@ export function competenciaDaDespesa(x, { impostos = 'guia' } = {}) {
 export const PARCELAMENTO_PADRAO = { valores: [534.93], margem: 0.01, ligado: true };
 export const ehParcelamentoPorValor = (x, cfg = PARCELAMENTO_PADRAO) => cfg.ligado !== false
   && (cfg.valores || []).some((v) => Math.abs(Number(x.valor) - Number(v)) <= Number(v) * (cfg.margem ?? 0.01));
+// INSS do pró-labore (GPS): fica numa linha própria da DRE, como na planilha de distribuição da Vivi ("Impostos INSS"); também
+// é do mês anterior ao pagamento
+export const ehINSS = (x) => /\binss\b|\bgps\b|previd/i.test(`${x.descricao || ''} ${x.observacoes || ''}`);
 export function classificarGuias({ despesas = [], fat = () => 0, pctImposto = 0, parcelamento = PARCELAMENTO_PADRAO }) {
   const out = new Map();
   const candidatos = new Map();
@@ -266,6 +270,7 @@ export function classificarGuias({ despesas = [], fat = () => 0, pctImposto = 0,
     if (x.categoria !== 'impostos' || !x.pago_em) continue;
     const ci = x.competencia_imposto || '';
     if (ci === 'parcelamento' || ci === 'outro') { out.set(x.id, { tipo: ci, mes: mesDe(x.pago_em), explicito: true }); continue; }
+    if (ehINSS(x)) { out.set(x.id, { tipo: 'inss', mes: /^\d{4}-\d{2}$/.test(ci) ? ci : somarMeses(mesDe(x.pago_em), -1), explicito: !!ci }); continue; }
     if (/^\d{4}-\d{2}$/.test(ci)) { out.set(x.id, { tipo: 'mes', mes: ci, explicito: true }); continue; }
     if (ehParcelamentoPorValor(x, parcelamento)) { out.set(x.id, { tipo: 'parcelamento', mes: mesDe(x.pago_em), explicito: false }); continue; }
     const m = somarMeses(mesDe(x.pago_em), -1);
@@ -298,11 +303,16 @@ export function aliquotaEfetiva({ despesas = [], fat = () => 0, hoje, pctImposto
 // pctImposto = alíquota real, para o mês cujo imposto ainda não foi pago · retiradas = [{data, valor (positivo)}]
 // impostos: 'guia' (competência, com a guia paga: o padrão) · 'aliquota' (competência, faturado × alíquota efetiva) · 'caixa'
 // (no mês em que foram pagos). 'competencia' (o nome antigo) = 'guia'.
-export function dre({ ano, hoje, fat, despesas = [], proLabore = 0, parceirosPrevistos = null, pctImposto = 0, retiradas = [], impostos = 'guia', primeiroMesDespesas = null, parcelamento = PARCELAMENTO_PADRAO }) {
+// impostos: 'guia' | 'aliquota' | 'fixo' (faturado × pctFixo: na planilha de distribuição de outubro/2026 a Vivi usou 15%) | 'caixa'.
+// distribuicao (só para as sócias, 18/12/2026, exemplo "Distribuição 10/2026" da Vivi): { caixaPct, socias: [{id, nome, pct,
+// proLabore}], retiradas: [{data, valor, pessoa_id}] } → em cada mês: caixa da empresa (10% do líquido), total a distribuir, a parte
+// de cada sócia, o total a receber (parte + pró-labore − despesas pessoais), o que já foi retirado e o que falta.
+export const competenciaRetirada = (dia) => mesDe(somarDias(String(dia).slice(0, 10), -20));
+export function dre({ ano, hoje, fat, despesas = [], proLabore = 0, parceirosPrevistos = null, pctImposto = 0, retiradas = [], impostos = 'guia', primeiroMesDespesas = null, parcelamento = PARCELAMENTO_PADRAO, pctFixo = 15, distribuicao = null, proLaboreDesde = null }) {
   if (impostos === 'competencia') impostos = 'guia';
   const mesAtual = hoje.slice(0, 7);
   const ms = mesesDoAno(ano).filter((m) => m <= mesAtual);
-  const por = new Map(ms.map((m) => [m, { impostos: 0, parceiros: 0, diretos: 0, empresa: 0, socias: 0, parcelamento: 0, confirmar: 0 }]));
+  const por = new Map(ms.map((m) => [m, { impostos: 0, inss: 0, parceiros: 0, diretos: 0, empresa: 0, socias: 0, parcelamento: 0, confirmar: 0, pessoais: {} }]));
   const guias = impostos === 'caixa' ? new Map() : classificarGuias({ despesas, fat, pctImposto, parcelamento });
   const efetiva = impostos === 'aliquota' ? aliquotaEfetiva({ despesas, fat, hoje, pctImposto, parcelamento }) : null;
   const paraConferir = [];
@@ -313,15 +323,20 @@ export function dre({ ano, hoje, fat, despesas = [], proLabore = 0, parceirosPre
       const c = guias.get(x.id);
       if (!c) continue;
       if (c.tipo === 'confirmar') paraConferir.push({ ...x, sugerido: c.sugerido, motivo: c.motivo });
+      if (c.tipo === 'inss') { if (por.has(c.mes)) por.get(c.mes).inss += Number(x.valor || 0); continue; }
       if (c.tipo === 'parcelamento' || c.tipo === 'outro') { if (por.has(c.mes)) por.get(c.mes).parcelamento += Number(x.valor || 0); continue; }
       if (c.tipo === 'confirmar') { if (por.has(c.mes)) por.get(c.mes).confirmar += Number(x.valor || 0); continue; }
-      if (impostos === 'aliquota') continue;   // no jeito "pela alíquota" a guia do mês só serve para a conta da alíquota
+      if (impostos === 'aliquota' || impostos === 'fixo') continue;   // nesses jeitos a guia do mês só serve para a conta da alíquota
       if (por.has(c.mes)) por.get(c.mes).impostos += Number(x.valor || 0);
       continue;
     }
+    if (x.categoria === 'impostos' && impostos === 'caixa' && ehINSS(x)) { const mc = mesDe(x.pago_em || x.data); if (por.has(mc)) por.get(mc).inss += Number(x.valor || 0); continue; }
     const m = competenciaDaDespesa(x, { impostos });
     if (!por.has(m)) continue;
-    por.get(m)[grupoDaDespesa(x)] += Number(x.valor || 0);
+    const grupo = grupoDaDespesa(x);
+    if (grupo === 'fora') continue;
+    por.get(m)[grupo] += Number(x.valor || 0);
+    if (grupo === 'socias' && x.pessoa_id) por.get(m).pessoais[x.pessoa_id] = (por.get(m).pessoais[x.pessoa_id] || 0) + Number(x.valor || 0);
   }
   const temDados = (m) => !primeiroMesDespesas || m >= primeiroMesDespesas;
   const linhas = ms.map((m) => {
@@ -330,25 +345,47 @@ export function dre({ ano, hoje, fat, despesas = [], proLabore = 0, parceirosPre
     const est = { impostos: false, parceiros: false };
     let imp = arred(g.impostos);
     if (impostos === 'aliquota') { imp = arred(receita * efetiva.pct / 100); est.impostos = receita > 0; }
+    else if (impostos === 'fixo') imp = arred(receita * Number(pctFixo || 0) / 100);
     // imposto ainda não pago (o do mês atual e o do anterior, que vence no dia 20): estimado pela alíquota real
     else if (!imp && receita && impostos === 'guia' && m >= somarMeses(mesAtual, -1) && temDados(m)) { imp = arred(receita * pctImposto / 100); est.impostos = true; }
     let parc = arred(g.parceiros);
     if (!parc && parceirosPrevistos && m >= somarMeses(mesAtual, -1) && temDados(m)) { const p = arred(parceirosPrevistos(m) || 0); if (p) { parc = p; est.parceiros = true; } }
-    const liquida = arred(receita - imp);
+    const inss = arred(g.inss);
+    const liquida = arred(receita - imp - inss);
     const margem = arred(liquida - parc - g.diretos);
     const operacional = arred(margem - g.empresa - g.parcelamento - g.confirmar);
-    const pl = temDados(m) ? arred(proLabore) : 0;
+    const pl = temDados(m) && (!proLaboreDesde || m >= proLaboreDesde) ? arred(proLabore) : 0;
     const resultado = arred(operacional - pl);
     const ret = soma(retiradas.filter((r) => mesDe(r.data) === m), (r) => r.valor);
-    return { mes: m, receita, impostos: imp, liquida, parceiros: parc, diretos: arred(g.diretos), margem, margemPct: pct(margem, receita),
+    let dist = null;
+    if (distribuicao && temDados(m)) {
+      const caixa = arred(Math.max(0, resultado) * Number(distribuicao.caixaPct || 0) / 100);
+      const distribuir = arred(resultado - caixa);
+      const totalPct = distribuicao.socias.reduce((a, x) => a + Number(x.pct || 0), 0) || 1;
+      const partes = distribuicao.socias.map((x) => {
+        const parte = arred(distribuir * Number(x.pct || 0) / totalPct);
+        const pessoais = arred(g.pessoais[x.id] || 0);
+        const total = arred(parte + (pl ? Number(x.proLabore || 0) : 0) - pessoais);
+        const retirado = soma((distribuicao.retiradas || []).filter((r) => r.pessoa_id === x.id && competenciaRetirada(r.data) === m), (r) => r.valor);
+        return { id: x.id, nome: x.nome, pct: Number(x.pct || 0), parte, proLabore: pl ? Number(x.proLabore || 0) : 0, pessoais, total, retirado, falta: arred(total - retirado) };
+      });
+      dist = { caixa, distribuir, partes };
+    }
+    return { mes: m, receita, impostos: imp, inss, liquida, parceiros: parc, dist, diretos: arred(g.diretos), margem, margemPct: pct(margem, receita),
       empresa: arred(g.empresa), parcelamento: arred(g.parcelamento), confirmar: arred(g.confirmar), operacional, proLabore: pl, resultado, resultadoPct: pct(resultado, receita), socias: arred(g.socias), retiradas: ret,
       impostosPct: receita ? pct(imp, receita) : null, estimado: est, semDespesas: !temDados(m), parcial: m === mesAtual, semNotaComImposto: !receita && imp > 0 };
   });
-  const chaves = ['receita', 'impostos', 'liquida', 'parceiros', 'diretos', 'margem', 'empresa', 'parcelamento', 'confirmar', 'operacional', 'proLabore', 'resultado', 'socias', 'retiradas'];
+  const chaves = ['receita', 'impostos', 'inss', 'liquida', 'parceiros', 'diretos', 'margem', 'empresa', 'parcelamento', 'confirmar', 'operacional', 'proLabore', 'resultado', 'socias', 'retiradas'];
   const acumulado = Object.fromEntries(chaves.map((k) => [k, soma(linhas, (l) => l[k])]));
   acumulado.margemPct = pct(acumulado.margem, acumulado.receita);
   acumulado.resultadoPct = pct(acumulado.resultado, acumulado.receita);
   acumulado.impostosPct = pct(acumulado.impostos, acumulado.receita);
+  if (distribuicao) {
+    const ds = linhas.filter((l) => l.dist);
+    acumulado.dist = { caixa: soma(ds, (l) => l.dist.caixa), distribuir: soma(ds, (l) => l.dist.distribuir),
+      partes: distribuicao.socias.map((x, i) => Object.fromEntries([['id', x.id], ['nome', x.nome], ['pct', Number(x.pct || 0)],
+        ...['parte', 'proLabore', 'pessoais', 'total', 'retirado', 'falta'].map((k) => [k, soma(ds, (l) => l.dist.partes[i][k])])])) };
+  }
   return { meses: linhas, acumulado, paraConferir, efetiva, modo: impostos };
 }
 
@@ -411,4 +448,50 @@ export function fluxoProjetado({ hoje, saldo = 0, movimentos = [], meses = 6 }) 
   }
   const menor = out.reduce((a, x) => (x.saldo < a.saldo ? x : a), out[0] || { saldo: atual });
   return { meses: out, menor, final: atual };
+}
+
+// ---------- fluxo de caixa por cliente e contrato (pedido da Viviane, 18/12/2026) ----------
+// "Meses na horizontal, com filtro (6 meses, 12 meses, 5 anos); na vertical cada cliente/contrato, com como será o recebimento de
+// cada contrato (parcelado em 3 vezes, 12 meses...)". "Não considerar os valores a receber (nossa inadimplência é zero): só os
+// valores contratados/vendidos". Então cada linha do Financeiro que ainda não entrou conta no mês em que o dinheiro deve entrar
+// (nota emitida: o vencimento; sem nota: a data + o prazo do plano), seja ela "a receber" ou não; o que já devia ter entrado conta
+// no mês atual. Realizado (meses que passaram): pela data em que o dinheiro entrou.
+// colunas: ['AAAA-MM', ...] ou, com porAno, ['AAAA', ...]. extras: vendas sem plano e possíveis receitas, já com o dia de entrada:
+// [{ grupo: 'contratado'|'possivel', empresa_id, chave, titulo, dia, valor, como }].
+export function fluxoContratos({ hoje, colunas = [], porAno = false, linhas = [], planos = [], prazoDe = () => 30, ignorarPlanos = new Map(), extras = [], realizado = false, cnpjDe = () => 'principal', cnpj = 'todos' }) {
+  const col = (dia) => (porAno ? String(dia).slice(0, 4) : String(dia).slice(0, 7));
+  const tem = new Set(colunas);
+  const plano = new Map(planos.map((p) => [p.id, p]));
+  const grupos = { contratado: new Map(), possivel: new Map() };
+  const somar = (grupo, empresa_id, chave, titulo, c, valor, info = {}) => {
+    if (!tem.has(c) || !(valor > 0)) return;
+    const g = grupos[grupo];
+    const cli = g.get(empresa_id || '') || g.set(empresa_id || '', { empresa_id: empresa_id || null, porCol: {}, total: 0, contratos: new Map() }).get(empresa_id || '');
+    const ct = cli.contratos.get(chave) || cli.contratos.set(chave, { chave, titulo, porCol: {}, total: 0, n: 0, ...info }).get(chave);
+    ct.porCol[c] = arred((ct.porCol[c] || 0) + valor); ct.total = arred(ct.total + valor); ct.n += 1;
+    cli.porCol[c] = arred((cli.porCol[c] || 0) + valor); cli.total = arred(cli.total + valor);
+  };
+  for (const l of linhas) {
+    if (l.situacao === 'cancelado' || !(Number(l.valor) > 0) || ignorarPlanos.has(l.plano_id)) continue;
+    if (cnpj !== 'todos' && (cnpjDe(l) || 'principal') !== cnpj) continue;
+    const p = plano.get(l.plano_id) || null;
+    if (p && p.modo === 'sem') continue;
+    const chave = l.plano_id || `avulsa:${l.id}`;
+    const titulo = (p && p.titulo) || l.descricao || 'Avulsa';
+    const info = { modo: p ? p.modo : 'avulsa' };
+    if (realizado) {
+      if (l.situacao !== 'recebido' || !l.recebido_em) continue;
+      somar('contratado', l.empresa_id, chave, titulo, col(l.recebido_em), Number(l.valor_recebido ?? l.valor), info);
+      continue;
+    }
+    if (l.situacao === 'recebido') continue;
+    const prazo = Number((p && p.prazo_dias) ?? prazoDe(l) ?? 30);
+    const entra = l.situacao === 'faturado' ? (l.vencimento || somarDias(l.nota_emitida_em || l.data, prazo)) : (l.data ? somarDias(l.data, prazo) : hoje);
+    somar('contratado', l.empresa_id, chave, titulo, col(entra < hoje ? hoje : entra), Number(l.valor), info);
+  }
+  if (!realizado) for (const x of extras) somar(x.grupo, x.empresa_id, x.chave, x.titulo, col(x.dia < hoje ? hoje : x.dia), Number(x.valor), { modo: x.grupo === 'possivel' ? 'possivel' : 'vendido', como: x.como });
+  const lista = (g) => [...g.values()].map((c) => ({ ...c, contratos: [...c.contratos.values()].sort((a, b) => b.total - a.total) })).sort((a, b) => b.total - a.total);
+  const totais = (ls) => Object.fromEntries(colunas.map((c) => [c, soma(ls, (x) => x.porCol[c] || 0)]));
+  const contratado = lista(grupos.contratado), possivel = lista(grupos.possivel);
+  return { colunas, contratado, possivel, totalContratado: totais(contratado), totalPossivel: totais(possivel) };
 }

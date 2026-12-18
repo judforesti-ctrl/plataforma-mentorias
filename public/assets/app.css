@@ -1157,3 +1157,11 @@ details.mt-perfil[open] .mt-resumo { display: none; }
 .ds-compacta th { white-space: normal; letter-spacing: .03em; font-size: 10.5px; line-height: 1.25; padding: 8px 6px; vertical-align: bottom; }
 .ds-compacta td { padding: 8px 6px; white-space: nowrap; }
 @media (max-width: 1100px) { .ds-compacta table { font-size: 12px; } .ds-compacta td, .ds-compacta th { padding: 7px 4px; } }
+/* fluxo de caixa: o nome do cliente pode quebrar em duas linhas para os 12 meses caberem */
+.ds-fluxo td:first-child { white-space: normal; }
+/* Relatórios: a barra do grupo é um botão que abre as empresas do grupo (pedido da Viviane, 18/12/2026) */
+button.fn-barra { width: 100%; background: none; border: 0; text-align: left; font: inherit; cursor: pointer; }
+button.fn-barra:hover, button.fn-barra:focus-visible { background: var(--faixa); }
+.rf-grupo-lista { margin: 4px 0 10px 12px; border-left: 3px solid var(--bege); padding-left: 8px; }
+.rf-grupo-lista td { padding: 5px 8px; font-size: 13px; }
+.ds-fx-cli:hover td { background: var(--faixa); }

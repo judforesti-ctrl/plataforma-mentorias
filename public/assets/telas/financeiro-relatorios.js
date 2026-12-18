@@ -63,6 +63,7 @@ export async function abaRelatorios(ctx, d, el) {
   // plano lançado duas vezes (mesmas parcelas) conta uma vez só
   const repetidos = R.planosRepetidos(d.planos, d.receber);
   const base = R.baseFaturamento({ notas: x.notas, linhas: d.receber.filter((l) => !repetidos.has(l.plano_id)), cnpjDe: d.cnpjDe, alocacoes: x.alocacoes, programaDe: d.programaDe });
+  const vendas = R.vendasDe(base.itens);
   const nome = (id) => (emp.get(id) || {}).nome || '—';
   const razao = (id) => (emp.get(id) || {}).razao_social || '';
   // nome fantasia + razão social embaixo (como sai na nota; pedido da Viviane, 17/12/2026)
@@ -87,7 +88,12 @@ export async function abaRelatorios(ctx, d, el) {
     const top = R.ranking(clientes);
     const semSegmento = clientes.filter((c) => !(emp.get(c.empresa_id) || {}).segmento).length;
     const programas = R.porPrograma(base.itens, filtro);
-    const atual = { fx, clientes, total, qtd, enc, horas, sistema, segmento, estado, nri, conc, top, porCnpj, programas };
+    const horasCli = new Map(enc.map((c) => [c.empresa_id, c.horas]));
+    const tk = R.ticketMedio({ itens: base.itens, vendas, filtro, emp: (id) => emp.get(id), horasDoCliente: (id) => horasCli.get(id) || 0 });
+    // clientes de cada grupo (sistema, segmento, estado): clicar no grupo abre a lista
+    const clientesDe = (chave) => { const m = new Map(); for (const c of clientes) { const g = chave(c.empresa_id) || '—'; (m.get(g) || m.set(g, []).get(g)).push(c); } return m; };
+    const listas = { sistema: clientesDe((id) => R.sistemaDe(emp.get(id))), segmento: clientesDe((id) => R.segmentoDe(emp.get(id))), estado: clientesDe((id) => R.ufDe(emp.get(id), ufNota.get(id))) };
+    const atual = { fx, clientes, total, qtd, enc, horas, sistema, segmento, estado, nri, conc, top, porCnpj, programas, tk };
     el._atual = atual;
 
     el.innerHTML = `
@@ -101,8 +107,8 @@ export async function abaRelatorios(ctx, d, el) {
       <div class="grade g4">
         <div class="cartao numero destaque"><b>${dinheiro(total)}</b><span>faturado no período</span></div>
         <div class="cartao numero"><b>${clientes.length}</b><span>clientes que compraram</span></div>
-        <div class="cartao numero"><b>${dinheiro(clientes.length ? total / clientes.length : 0)}</b><span>faturamento médio por cliente</span></div>
-        <div class="cartao numero"><b>${dinheiro(qtd ? total / qtd : 0)}</b><span>ticket médio por nota (${qtd} notas e parcelas)</span></div>
+        <div class="cartao numero"><b>${dinheiro(tk.porVenda)}</b><span>ticket médio por venda · ${tk.nVendas} venda${tk.nVendas === 1 ? '' : 's'} começaram no período</span></div>
+        <div class="cartao numero"><b>${dinheiro(tk.porEmpresa)}</b><span>faturado por empresa cliente (${tk.nEmpresas})</span></div>
       </div>
       ${est.cnpj === 'todos' ? `<div class="cartao mt"><h3>Separado por CNPJ</h3><div class="tabela mt"><table><thead><tr><th>CNPJ</th><th style="text-align:right">Faturado</th><th style="text-align:right">% do total</th></tr></thead><tbody>
         ${['principal', 'outro'].map((k) => `<tr><td><b>${esc(d.cnpjs[k].apelido || d.cnpjs[k].nome)}</b><br><small class="apagado">${esc(d.cnpjs[k].cnpj || '')}</small></td><td class="fn-num" style="text-align:right">${dinheiro(porCnpj[k])}</td><td style="text-align:right">${fmtP(total ? porCnpj[k] / total * 100 : 0)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
@@ -122,21 +128,34 @@ export async function abaRelatorios(ctx, d, el) {
             `<small>${c.itens.map((t) => `${esc(t.nome)} (${fmtH(t.horas)})`).join('<br>')}</small>`]), [2, 3])}</div>
       </div>
 
-      <div class="cartao mt" id="rf-ticket"><h3>4. Ticket médio por cliente</h3>
-        <p class="peq apagado">Faturado do cliente no período ÷ número de notas e parcelas. No geral: ${dinheiro(qtd ? total / qtd : 0)} por nota e ${dinheiro(clientes.length ? total / clientes.length : 0)} por cliente.</p>
-        ${tabela(['Cliente', 'Faturado', 'Notas e parcelas', 'Ticket médio', 'Primeira', 'Última'],
-          clientes.slice().sort((a, b) => b.ticket - a.ticket).map((c) => [link(c.empresa_id), dinheiro(c.faturado), c.qtd, `<b>${dinheiro(c.ticket)}</b>`, dataBR(c.primeira), dataBR(c.ultima)]), [1, 2, 3], 15)}</div>
+      <div class="cartao mt" id="rf-ticket"><h3>4. Ticket médio</h3>
+        <p class="peq apagado">Ticket médio = <b>valor vendido ÷ quantidade de vendas</b>. Uma venda é um contrato: o plano de faturamento da turma ou da mentoria, com todas as parcelas e módulos (nas notas antigas: o mesmo cliente e o mesmo programa, com notas a menos de 6 meses uma da outra). Conta a venda que <b>começou no período</b>, pelo valor inteiro do contrato. Reembolso de despesas não é venda.</p>
+        <div class="grade g4 mt">
+          <div class="cartao numero destaque"><b>${dinheiro(tk.porVenda)}</b><span>por venda (contrato) · ${tk.nVendas} venda${tk.nVendas === 1 ? '' : 's'} · ${dinheiro(tk.valorVendas)}</span></div>
+          <div class="cartao numero"><b>${dinheiro(tk.porEmpresa)}</b><span>por empresa cliente · faturado no período ÷ ${tk.nEmpresas} empresa${tk.nEmpresas === 1 ? '' : 's'}</span></div>
+          <div class="cartao numero"><b>${tk.nPessoasFisicas ? dinheiro(tk.porPessoaFisica) : '—'}</b><span>por pessoa física${tk.nPessoasFisicas ? ` · ${tk.nPessoasFisicas} pessoa${tk.nPessoasFisicas === 1 ? '' : 's'}` : ' · nenhuma no período (cliente com CPF ou segmento "Pessoa física")'}</span></div>
+          <div class="cartao numero"><b>${tk.horas ? dinheiro(tk.porHora) : '—'}</b><span>por hora entregue · ${String(tk.horas).replace('.', ',')} h de aulas e sessões dos clientes que faturaram</span></div>
+        </div>
+        <div class="grade g2 mt" style="align-items:start">
+          <div><h4>Por tipo de serviço</h4>${tabela(['Tipo', 'Vendas', 'Valor vendido', 'Ticket médio'], tk.porTipo.map((g) => [esc(g.grupo), g.vendas, dinheiro(g.valor), `<b>${dinheiro(g.ticket)}</b>`]), [1, 2, 3])}</div>
+          <div><h4>Por sistema</h4>${tabela(['Sistema', 'Vendas', 'Valor vendido', 'Ticket médio'], tk.porSistema.map((g) => [esc(g.grupo), g.vendas, dinheiro(g.valor), `<b>${dinheiro(g.ticket)}</b>`]), [1, 2, 3])}</div>
+        </div>
+        <h4 class="mt">Por cliente</h4>
+        ${tabela(['Cliente', 'Vendas', 'Valor vendido', 'Ticket médio', 'Programas'],
+          tk.porCliente.map((c) => [link(c.empresa_id), c.vendas, dinheiro(c.valor), `<b>${dinheiro(c.ticket)}</b>`, `<small>${c.programas.map(esc).join(', ')}</small>`]), [1, 2, 3], 15)}
+        <p class="peq apagado mt">Valor médio por nota fiscal (para a contabilidade, não é ticket): ${dinheiro(tk.porNota)} (${tk.notas} notas).</p></div>
 
       <div class="grade mt" style="align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))">
-        <div class="cartao" id="rf-sistema"><h3>5. Faturamento por sistema cooperativo</h3>${barras(sistema)}
+        <div class="cartao" id="rf-sistema"><h3>5. Faturamento por sistema cooperativo</h3>${barras(sistema, 'sistema', listas.sistema, link)}
           <p class="peq apagado mt">O Sescoop aparece à parte: nas notas antigas ele é quem pagou pelas cooperativas. Desde nov/2026 a plataforma registra a cooperativa atendida.</p></div>
-        <div class="cartao" id="rf-segmento"><h3>6. Faturamento por segmento de mercado</h3>${barras(segmento)}
+        <div class="cartao" id="rf-segmento"><h3>6. Faturamento por segmento de mercado</h3>${barras(segmento, 'segmento', listas.segmento, link)}
           ${semSegmento ? `<p class="peq apagado mt">${semSegmento} ${semSegmento === 1 ? 'cliente está' : 'clientes estão'} sem segmento no cadastro (a cooperativa de crédito é reconhecida pelo sistema). <a href="#/clientes">Completar em Cadastro dos clientes</a>.</p>` : ''}</div>
-        <div class="cartao" id="rf-estado"><h3>7. Faturamento por estado</h3>${barras(estado)}</div>
+        <div class="cartao" id="rf-estado"><h3>7. Faturamento por estado</h3>${barras(estado, 'estado', listas.estado, link)}<p class="peq apagado mt">Clique no estado para ver as empresas.</p></div>
         <div class="cartao" id="rf-concentracao"><h3>9. Concentração do faturamento</h3>
           <div class="grade g2" style="gap:10px">
-            <div class="cartao numero"><b>${fmtP(conc.pct5)}</b><span>nos 5 maiores · ${dinheiro(conc.top5)}</span></div>
-            <div class="cartao numero"><b>${fmtP(conc.pct10)}</b><span>nos 10 maiores · ${dinheiro(conc.top10)}</span></div></div>
+            <div class="cartao numero"><b>${fmtP(conc.pct5)}</b><span>do faturamento nos 5 maiores clientes · ${dinheiro(conc.top5)}</span></div>
+            <div class="cartao numero"><b>${fmtP(conc.pct10)}</b><span>do faturamento nos 10 maiores clientes · ${dinheiro(conc.top10)}</span></div></div>
+          <p class="peq mt"><b>Os 5 maiores clientes:</b> ${top.slice(0, 5).map((c) => `${esc(nome(c.empresa_id))} (${fmtP(c.pct)})`).join(', ')}. Do 6º ao 10º: ${top.slice(5, 10).map((c) => esc(nome(c.empresa_id))).join(', ') || 'nenhum'}.</p>
           <div class="rf-pilha mt" aria-label="Divisão do faturamento"><i style="width:${conc.pct5}%" title="5 maiores"></i><i style="width:${Math.max(0, conc.pct10 - conc.pct5)}%" title="6º ao 10º"></i></div>
           <p class="peq apagado mt">${conc.clientes} clientes no período. Os outros ${conc.clientesResto} somam ${dinheiro(conc.resto)} (${fmtP(100 - conc.pct10)}). ${conc.pct10 >= 80 ? 'Atenção: muito dependente de poucos clientes.' : conc.pct5 >= 50 ? 'Metade ou mais vem de 5 clientes.' : ''}</p></div>
       </div>
@@ -170,6 +189,7 @@ export async function abaRelatorios(ctx, d, el) {
     el.querySelector('#rf-ate')?.addEventListener('change', (ev) => { est.ate = ev.target.value; guardar(); if (est.de && est.ate) desenhar(); });
     el.querySelector('#rf-cnpj').addEventListener('change', (ev) => { est.cnpj = ev.target.value; guardar(); desenhar(); });
     el.querySelectorAll('[data-pular]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); el.querySelector(`#rf-${a.dataset.pular}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    el.querySelectorAll('[data-grupo]').forEach((b) => b.addEventListener('click', () => { const alvo = el.querySelector(`[data-lista="${CSS.escape(b.dataset.grupo)}"]`); if (alvo) { alvo.hidden = !alvo.hidden; b.setAttribute('aria-expanded', String(!alvo.hidden)); } }));
     el.querySelectorAll('[data-mais]').forEach((b) => b.addEventListener('click', () => { b.closest('.tabela, .rf-lista').querySelectorAll('[data-escondido]').forEach((tr) => { tr.hidden = false; }); b.remove(); }));
     el.querySelector('#rf-excel').addEventListener('click', () => baixarExcel(d, atual, nome, emp, ufNota));
   };
@@ -184,12 +204,16 @@ function tabela(cabeca, linhas, direita = [], limite = 0) {
     ${linhas.map((l, n) => `<tr${limite && n >= limite ? ' data-escondido hidden' : ''}>${l.map((v, i) => `<td${direita.includes(i) ? ' class="fn-num" style="text-align:right"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>
     ${limite && linhas.length > limite ? `<button class="btn peq mt" type="button" data-mais>Ver todos (${linhas.length})</button>` : ''}</div>`;
 }
-function barras(grupos) {
+// Barras por grupo (sistema, segmento, estado). Clicar no grupo abre as empresas dele com o faturado (pedido da Viviane, 18/12/2026:
+// "clicar no (13) ao lado do PR e abrir o analítico de quais são as empresas do PR")
+function barras(grupos, tipo = '', listas = null, link = (id) => esc(id)) {
   if (!grupos.length) return '<p class="apagado mt">Nada no período.</p>';
   const maior = Math.max(1, ...grupos.map((g) => g.faturado));
-  return `<div class="fn-barras mt">${grupos.map((g) => `<div class="fn-barra" title="${esc(g.grupo)}: ${dinheiro(g.faturado)} · ${g.clientes} cliente(s)">
-    <span>${esc(g.grupo)} <small class="apagado">(${g.clientes})</small></span><span class="fn-trilho"><i style="width:${Math.round(g.faturado / maior * 100)}%"></i></span>
-    <span class="fn-v">${dinheiro(g.faturado)} · ${fmtP(g.pct)}</span></div>`).join('')}</div>`;
+  return `<div class="fn-barras mt">${grupos.map((g) => { const k = `${tipo}:${g.grupo}`; const cl = listas ? (listas.get(g.grupo) || []) : [];
+    return `<${listas ? `button type="button" data-grupo="${esc(k)}" aria-expanded="false"` : 'div'} class="fn-barra" title="${esc(g.grupo)}: ${dinheiro(g.faturado)} · ${g.clientes} cliente(s)${listas ? ' · clique para ver as empresas' : ''}">
+    <span>${esc(g.grupo)} <small class="apagado" style="${listas ? 'text-decoration:underline' : ''}">(${g.clientes})</small></span><span class="fn-trilho"><i style="width:${Math.round(g.faturado / maior * 100)}%"></i></span>
+    <span class="fn-v">${dinheiro(g.faturado)} · ${fmtP(g.pct)}</span></${listas ? 'button' : 'div'}>
+    ${listas ? `<div data-lista="${esc(k)}" hidden class="rf-grupo-lista"><div class="tabela"><table><tbody>${cl.slice().sort((a, b) => b.faturado - a.faturado).map((c) => `<tr><td>${link(c.empresa_id)}</td><td class="fn-num" style="text-align:right">${dinheiro(c.faturado)}</td><td class="fn-num" style="text-align:right">${fmtP(g.faturado ? c.faturado / g.faturado * 100 : 0)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`; }).join('')}</div>`;
 }
 function listaClientes(titulo, lista, info, link) {
   return `<div class="rf-lista"><h4>${titulo} (${lista.length})</h4><div class="lista mt">${lista.map((c, i) => `<div class="item" style="grid-template-columns:1fr"${i >= 8 ? ' data-escondido hidden' : ''}><span><span class="nome">${link(c.empresa_id)}</span><br><span class="info">${info(c)}</span></span></div>`).join('') || '<p class="apagado">Nenhum.</p>'}</div>
@@ -210,6 +234,10 @@ async function baixarExcel(d, a, nome, emp, ufNota) {
   folha('Clientes', [['Cliente', 'Razão social', 'CNPJ', 'Sistema', 'Segmento', 'UF', 'Faturado', 'FSK', 'Mentorei (CNPJ novo)', 'Notas e parcelas', 'Ticket médio', 'Primeira no período', 'Última no período'],
     ...a.clientes.map((c) => [nome(c.empresa_id), e(c.empresa_id).razao_social || '', e(c.empresa_id).cnpj || '', R.sistemaDe(e(c.empresa_id)), R.segmentoDe(e(c.empresa_id)), R.ufDe(e(c.empresa_id), ufNota.get(c.empresa_id)),
       c.faturado, c.principal, c.outro, c.qtd, c.ticket, c.primeira, c.ultima])], [30, 40, 20, 22, 26, 6, 14, 14, 14, 10, 14, 12, 12]);
+  folha('Ticket médio', [['Jeito de medir', 'Valor', 'Base'], ['Por venda (contrato)', a.tk.porVenda, `${a.tk.nVendas} vendas, ${a.tk.valorVendas}`], ['Por empresa cliente', a.tk.porEmpresa, `${a.tk.nEmpresas} empresas`],
+    ['Por pessoa física', a.tk.porPessoaFisica, `${a.tk.nPessoasFisicas} pessoas`], ['Por hora entregue', a.tk.porHora, `${a.tk.horas} horas`], ['Valor médio por nota fiscal', a.tk.porNota, `${a.tk.notas} notas`], [],
+    ['Tipo de serviço', 'Vendas', 'Valor vendido', 'Ticket médio'], ...a.tk.porTipo.map((g) => [g.grupo, g.vendas, g.valor, g.ticket]), [],
+    ['Cliente', 'Vendas', 'Valor vendido', 'Ticket médio', 'Programas'], ...a.tk.porCliente.map((c) => [nome(c.empresa_id), c.vendas, c.valor, c.ticket, c.programas.join(', ')])], [34, 14, 16, 14, 50]);
   folha('10 maiores', [['#', 'Cliente', 'Faturado', '% do total', '% acumulado'], ...a.top.map((c) => [c.posicao, nome(c.empresa_id), c.faturado, c.pct / 100, c.pct_acumulado / 100])], [5, 34, 14, 10, 12]);
   folha('Encontros', [['Cliente', 'Encontros', 'Módulos', 'Sessões', 'Horas'], ...a.enc.map((c) => [nome(c.empresa_id), c.encontros, c.modulos, c.sessoes, c.horas])], [34, 10, 10, 10, 10]);
   folha('Horas contratadas', [['Cliente', 'Horas', 'Contratos', 'Quais'], ...a.horas.map((c) => [nome(c.empresa_id), c.horas, c.contratos, c.itens.map((t) => `${t.nome} (${t.horas} h)`).join('; ')])], [34, 10, 10, 60]);

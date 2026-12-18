@@ -40,8 +40,9 @@ export async function perguntasVivi(d) {
     titulo: 'No DRE, o imposto de cada mês deve ser…',
     texto: `O DRE já está por competência: o Simples pago num mês entra no mês do faturamento a que se refere, e mês sem nota não tem imposto (fevereiro de 2026 ficou com imposto zero, como a Vivi pediu). Falta só escolher qual número usar em cada mês.`,
     opcoes: [['guia', 'A guia do Simples daquele faturamento (o valor que foi pago de verdade, no mês seguinte)'],
-      ['aliquota', `O faturado do mês × a alíquota efetiva do Simples (hoje ${String(D.aliquotaEfetiva({ despesas: d.despesas, fat, hoje: hojeISO(), pctImposto: d.aliquota.pct, parcelamento }).pct).replace('.', ',')}%, a média das guias dos últimos 12 meses)`]],
-    rotulo: (v) => (v === 'aliquota' ? 'faturado × alíquota efetiva' : 'a guia paga daquele faturamento') });
+      ['aliquota', `O faturado do mês × a alíquota efetiva do Simples (hoje ${String(D.aliquotaEfetiva({ despesas: d.despesas, fat, hoje: hojeISO(), pctImposto: d.aliquota.pct, parcelamento }).pct).replace('.', ',')}%, a média das guias dos últimos 12 meses)`],
+      ['fixo', 'Um percentual fixo do faturado: 15%, como na sua planilha de distribuição de outubro (Simples 27.444,05 = 15% de 182.960,36). Se for outro número, escreva abaixo']],
+    rotulo: (v) => (v === 'aliquota' ? 'faturado × alíquota efetiva' : v === 'fixo' ? 'percentual fixo do faturado' : 'a guia paga daquele faturamento') });
 
   // 2) guia fixa de R$ 534,93
   const fixas = d.despesas.filter((x) => x.categoria === 'impostos' && x.pago_em && D.ehParcelamentoPorValor(x, { ...parcelamento, ligado: true })).sort((a, b) => a.pago_em.localeCompare(b.pago_em));
@@ -67,10 +68,33 @@ export async function perguntasVivi(d) {
     out.push({ id: `guia:${x.id}`, icone: '❓', aberta: false, despesa: x, resposta: respostas[`guia:${x.id}`], titulo: `Guia de ${dinheiro(x.valor)} paga em ${dataBR(x.pago_em)}` });
   }
 
+  // 3b) dúvidas que apareceram na análise dos custos fixos e nos pedidos de 18/12/2026 (todas as dúvidas na lista da Vivi, pedido
+  // da Juliana). Cada uma fica guardada; as que mudam a conta (fluxo, margem, cadastro repetido) mudam na hora.
+  const simples = (id, icone, titulo, texto, opcoes, rotulo) => out.push({ id, icone, titulo, texto, opcoes, rotulo, aberta: !respostas[id], resposta: respostas[id] || null });
+  const rot = (m) => (v) => m[v] || v;
+  simples('inss', '🧾', 'O INSS do pró-labore deixou de ser pago em 2026?', 'Nos extratos e na planilha, a última guia de INSS das sócias é de dezembro/2025 (R$ 500,94 por mês). Em 2026 não aparece nenhuma.',
+    [['parou', 'Parou de ser pago (explico abaixo)'], ['outro_lugar', 'É pago por outra conta ou cartão: falta lançar'], ['nao_sei', 'Não sei: vou ver com a Contabilizei']], rot({ parou: 'parou de ser pago', outro_lugar: 'pago por outro lugar, falta lançar', nao_sei: 'vai ver com a Contabilizei' }));
+  simples('zoom', '🎥', 'A assinatura do Zoom é anual?', 'O Zoom cobrou R$ 1.718,86 em outubro e não aparece nos outros meses. Se for anual, dá uns R$ 143 por mês.',
+    [['anual', 'Sim, é anual (renova todo outubro)'], ['mensal', 'Não, foi uma cobrança avulsa']], rot({ anual: 'anual', mensal: 'avulsa' }));
+  simples('rd_station', '📧', 'O RD Station (R$ 868 por mês no cartão PJ) vai ser cancelado?', 'Desde 17/12 os e-mails de marketing saem pela própria plataforma (Funis de e-mail). Se cancelar, o custo fixo cai de uns R$ 6.100 para uns R$ 5.300 por mês.',
+    [['cancelar', 'Sim, vamos cancelar'], ['manter', 'Não, vamos manter por enquanto']], rot({ cancelar: 'vai cancelar', manter: 'vai manter' }));
+  simples('contabilizei', '📑', 'A Contabilizei cobrou R$ 809,55 a mais em novembro. O que foi?', 'O normal é uns R$ 200 por mês.',
+    [['avulso', 'Um serviço avulso (escrevo qual abaixo)'], ['erro', 'Cobrança errada: vamos pedir de volta']], rot({ avulso: 'serviço avulso', erro: 'cobrança errada' }));
+  simples('retiradas', '💸', 'As retiradas de cada mês estão no mês certo?', 'Na distribuição do DRE, a retirada feita até o dia 20 conta para o mês anterior (como as de 09/10, que pagaram setembro) e a feita depois do dia 20 é a retirada parcial do próprio mês (como as de R$ 8.000 de 30/10, de outubro). É assim?',
+    [['sim', 'Sim, é assim'], ['nao', 'Não (explico abaixo como é)']], rot({ sim: 'sim', nao: 'não' }));
+  simples('fluxo_possiveis', '📈', 'No fluxo de caixa, as possíveis receitas aparecem sempre?', 'Possíveis receitas = propostas em aberto × a chance de fechar. Hoje elas aparecem à parte, só quando alguém marca, e nunca entram no saldo.',
+    [['sempre', 'Mostrar sempre (fora do saldo)'], ['marcar', 'Só quando alguém marcar']], rot({ sempre: 'mostrar sempre', marcar: 'só quando marcar' }));
+  simples('margem_receita', '📊', 'Na margem de cada programa, vale o valor da proposta ou o das parcelas?', 'A receita da margem é o total da proposta do programa (como você pediu). Em alguns programas as parcelas lançadas somam diferente da proposta (aparece embaixo do valor). Qual deve valer?',
+    [['proposta', 'O total da proposta'], ['parcelas', 'O que está lançado nas parcelas']], rot({ proposta: 'o total da proposta', parcelas: 'as parcelas lançadas' }));
+  if ((d.empresas || []).some((e) => /cadastro repetido/i.test(e.nome || '') && /sicoob empresarial/i.test(e.nome || ''))) {
+    simples('empresarial_repetido', '🗂️', 'Posso apagar o cadastro repetido do Sicoob Empresarial?', 'O Sicoob Empresarial estava cadastrado duas vezes. Passei contatos, conversas e notas para o cadastro certo (o de Rio Verde, GO, CNPJ 09.033.698/0001-16). O outro ficou vazio, com o nome "Sicoob Empresarial (cadastro repetido…)".',
+      [['apagar', 'Pode apagar o vazio'], ['manter', 'Deixe como está']], rot({ apagar: 'pode apagar', manter: 'deixar como está' }));
+  }
+
   // 4) notas com dúvida sobre cliente ou programa
   const nConf = alocs.error ? 0 : new Set((alocs.data || []).filter((a) => a.conferir).map((a) => a.nota_id)).size;
   if (nConf) out.push({ id: 'notas', icone: '🧩', aberta: true, href: '#/financeiro/notas/conferir', botao: 'Conferir as notas',
-    titulo: `${nConf} nota${nConf === 1 ? '' : 's'} fiscal${nConf === 1 ? '' : 'is'} antiga${nConf === 1 ? '' : 's'} com dúvida sobre o cliente atendido ou o programa`,
+    titulo: `${nConf} ${nConf === 1 ? 'nota fiscal antiga' : 'notas fiscais antigas'} com dúvida sobre o cliente atendido ou o programa`,
     texto: 'Eu li a descrição de todas as notas desde 2019 e dividi cada uma entre a cooperativa atendida e o programa (o Instituto Cresol pagando o Ativa Idade de 3 cooperativas, o Sescoop pagando por várias…). Nestas eu fiquei em dúvida: cada uma diz qual é a dúvida. Se estiver certo, clique em "Está certo"; se não, em "Alocar".' });
 
   // 5) clientes que faturaram sem razão social
@@ -146,16 +170,29 @@ async function responder(d, x, valor, texto, perfil) {
     const { error } = await sb.from('fin_despesas').update({ competencia_imposto: valor }).eq('id', x.despesa.id);
     if (error) throw error;
   }
-  if (x.id === 'dre_imposto' || x.id === 'parcelamento') {
+  if (['dre_imposto', 'parcelamento', 'fluxo_possiveis', 'margem_receita'].includes(x.id)) {
     const { data, error: e0 } = await sb.from('configuracoes').select('valor').eq('chave', 'financeiro').maybeSingle();
     if (e0) throw e0;
     const atual = (data && data.valor) || {};
     const dre = { ...(atual.dre || {}) };
-    if (x.id === 'dre_imposto') Object.assign(dre, { imposto: valor, imposto_em: agora, imposto_por: perfil.id });
-    else dre.parcelamento = { ...(dre.parcelamento || {}), ligado: valor !== 'nao', resposta: valor, resposta_texto: texto || null, resposta_em: agora, resposta_por: perfil.id };
-    const { error } = await sb.from('configuracoes').upsert({ chave: 'financeiro', valor: { ...atual, dre } });
+    const extra = {};
+    if (x.id === 'dre_imposto') {
+      const pctTexto = Number(String(texto || '').replace(',', '.').match(/\d+(\.\d+)?/)?.[0]);
+      Object.assign(dre, { imposto: valor, imposto_em: agora, imposto_por: perfil.id }, valor === 'fixo' ? { imposto_pct: pctTexto > 0 && pctTexto < 40 ? pctTexto : 15 } : {});
+    } else if (x.id === 'parcelamento') dre.parcelamento = { ...(dre.parcelamento || {}), ligado: valor !== 'nao', resposta: valor, resposta_texto: texto || null, resposta_em: agora, resposta_por: perfil.id };
+    else if (x.id === 'fluxo_possiveis') extra.fluxo = { ...(atual.fluxo || {}), possiveis: valor === 'sempre' };
+    else if (x.id === 'margem_receita') extra.margem = { ...(atual.margem || {}), receita: valor };
+    const { error } = await sb.from('configuracoes').upsert({ chave: 'financeiro', valor: { ...atual, dre, ...extra } });
     if (error) throw error;
-    d.config.dre = dre;
+    d.config.dre = dre; Object.assign(d.config, extra);
+  }
+  if (x.id === 'empresarial_repetido' && valor === 'apagar') {
+    const e = (d.empresas || []).find((y) => /cadastro repetido/i.test(y.nome || '') && /sicoob empresarial/i.test(y.nome || ''));
+    if (e) {
+      const { error } = await sb.from('empresas').delete().eq('id', e.id);
+      if (error) throw new Error(`Não consegui apagar: o cadastro ainda está ligado a alguma coisa (${error.message}). Ele fica como está.`);
+      await sb.from('historico').insert({ perfil_id: perfil.id, acao: 'cadastro_vazio_apagado', tabela: 'empresas', registro_id: e.id, antes: e, depois: null });
+    }
   }
   // guarda quem respondeu (leitura fresca para não apagar outra resposta dada ao mesmo tempo)
   const { data, error: e1 } = await sb.from('configuracoes').select('valor').eq('chave', 'perguntas_vivi').maybeSingle();

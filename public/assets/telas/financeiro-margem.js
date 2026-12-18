@@ -7,11 +7,36 @@
 //   não entra; avião, carro com km ou "não viaja" em fin_planos.estimativa, script 57); imposto = alíquota real;
 //   horas das sócias = todas as aulas e sessões delas × hora da sócia (custo de oportunidade: elas recebem pela distribuição).
 // "Simular um programa" faz a mesma conta para uma proposta nova e diz o preço para chegar à margem desejada.
+// 18/12/2026 (Viviane): receita = o total da proposta do programa (a venda ligada à turma ou mentoria; sem ela, o valor do plano;
+// sem ele, as parcelas); nomes claros ("Custos já lançados", "Custos previstos"); imposto pelo histórico das notas: nota já
+// emitida usa a alíquota de verdade daquele mês (a guia do Simples ÷ o faturado do mês) e o resto é simulação pela alíquota
+// efetiva dos últimos 12 meses, recalculada sozinha quando a nota sai; horas do programa e valor da hora.
 import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
 import { janela } from './agenda-dados.js';
 import { dinheiro } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 import { quemCuidaDaViagem } from '../agenda-regras.js';
+import * as D from '../desempenho-regras.js';
+import { planosRepetidos } from '../relatorios-financeiros.js';
+import { lerTodas } from './financeiro-notas.js';
+
+// Alíquota de cada mês pelo histórico das notas: a guia do Simples daquele faturamento ÷ o faturado (notas emitidas) do mês
+export async function taxasDasNotas(d) {
+  const [notas, alocs] = await Promise.all([lerTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor, cancelada_em'), lerTodas('nota_alocacoes', 'nota_id, empresa_id, programa_nome, valor')]);
+  if (notas.error) return null;
+  const nf = D.faturamentoNF({ notas: notas.data, linhas: d.receber, cnpjDe: d.cnpjDe, ignorarPlanos: planosRepetidos(d.planos, d.receber), alocacoes: alocs.error ? [] : alocs.data });
+  const pm = D.porMes(nf.itens, 'todos');
+  const fat = (m) => pm.get(m) || 0;
+  const dre = d.config.dre || {};
+  const parcelamento = { ...D.PARCELAMENTO_PADRAO, ...(dre.parcelamento || {}) };
+  const g = D.classificarGuias({ despesas: d.despesas, fat, pctImposto: d.aliquota.pct, parcelamento });
+  const guias = new Map();
+  for (const x of d.despesas) { const c = g.get(x.id); if (c && c.tipo === 'mes') guias.set(c.mes, (guias.get(c.mes) || 0) + Number(x.valor)); }
+  const porMes = new Map([...guias].filter(([m]) => fat(m) > 0).map(([m, v]) => [m, Math.round(v / fat(m) * 10000) / 100]));
+  const efetiva = D.aliquotaEfetiva({ despesas: d.despesas, fat, hoje: hojeISO(), pctImposto: d.aliquota.pct, parcelamento });
+  const media = dre.imposto === 'fixo' ? Number(dre.imposto_pct || 15) : efetiva.pct;
+  return { porMes, media, meses: efetiva.meses };
+}
 
 const pct = (v) => (v == null ? '—' : `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
 const horasBR = (min) => `${(Math.round(min / 6) / 10).toLocaleString('pt-BR')} h`;
@@ -19,7 +44,7 @@ const VIAGEM = new Set(F.VIAGEM);
 const normal = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 // Margem de todos os planos ligados a turma ou programa. mentores = previsaoMentores(d) (null sem o script 54).
-export function calcularMargens(d, mentores) {
+export function calcularMargens(d, mentores, taxas = null) {
   const hoje = hojeISO();
   const cfg = F.custos(d.config);
   const m = mentores && mentores.m;
@@ -31,7 +56,13 @@ export function calcularMargens(d, mentores) {
   const nomeDe = (id) => (d.pessoa(id) || {}).nome || 'Mentor';
   return d.planos.filter((p) => (p.turma_id || p.programa_id) && p.modo !== 'sem').map((plano) => {   // 'sem' = sem faturamento (script 88)
     const linhas = d.receber.filter((l) => l.plano_id === plano.id && l.situacao !== 'cancelado');
-    const receita = F.soma(linhas, (l) => l.valor);
+    const parcelas = F.soma(linhas, (l) => l.valor);
+    // receita = o total da proposta do programa: a venda fechada ligada só a esta turma ou mentoria > o valor do plano > as parcelas
+    const vendas = (d.oportunidades || []).filter((o) => o.etapa === 'fechado' && Number(o.valor) > 0 && ((plano.turma_id && o.turma_id === plano.turma_id) || (plano.programa_id && o.programa_id === plano.programa_id)));
+    const venda = vendas.length === 1 && !d.planos.some((q) => q.id !== plano.id && ((vendas[0].turma_id && q.turma_id === vendas[0].turma_id) || (vendas[0].programa_id && q.programa_id === vendas[0].programa_id))) ? vendas[0] : null;
+    // a resposta da Vivi em Conferir pode trocar para "o que está lançado nas parcelas"
+    const pelasParcelas = (d.config.margem || {}).receita === 'parcelas' && parcelas > 0;
+    const [receita, fonteReceita] = pelasParcelas ? [parcelas, 'parcelas'] : venda ? [Number(venda.valor), 'proposta'] : Number(plano.valor_total) > 0 ? [Number(plano.valor_total), 'plano'] : [parcelas, 'parcelas'];
     const doPlano = (x) => (plano.turma_id && x.turma_id === plano.turma_id) || (plano.programa_id && x.programa_id === plano.programa_id);
     const lancadas = d.despesas.filter((x) => doPlano(x) && x.categoria !== 'impostos' && x.categoria !== 'socia');
     const chave = plano.turma_id ? `t:${plano.turma_id}` : `p:${plano.programa_id}`;
@@ -86,13 +117,30 @@ export function calcularMargens(d, mentores) {
       const c = real ? { total: 0 } : F.custoViagem({ modo, km: salvo && salvo.km }, cfg.viagem, paga);
       viagens.push({ k, modulo: i.modulo, pessoa: i.pessoa, nome: nomeDe(i.pessoa), dia: i.dia, modo, km: salvo && salvo.km, real, paga, cidade, ...c });
     }
-    const r = F.margem({ receita, reais: F.soma(lancadas, (x) => x.valor), parceiros, viagens: F.soma(viagens, (v) => v.total), socias: minSocias / 60 * horaSocia, pct: d.aliquota.pct });
-    return { plano, empresa: d.empresa(plano.empresa_id).nome, linhas, lancadas, itens, porParceiro: [...porParceiro.values()], porSocia, minSocias, listaViagens: viagens, hora, horaSocia, ...r };
+    // imposto: notas já emitidas pela alíquota do mês delas (real); o resto, simulação pela alíquota média (vira real quando a nota sai)
+    let impReal = 0, baseReal = 0;
+    if (taxas) for (const l of linhas) {
+      const emitida = l.nota_numero && (l.situacao === 'faturado' || l.situacao === 'recebido');
+      const m = F.mesDe(l.nota_emitida_em || l.data);
+      if (emitida && taxas.porMes.has(m)) { impReal += Number(l.valor) * taxas.porMes.get(m) / 100; baseReal += Number(l.valor); }
+    }
+    const pctSim = taxas ? taxas.media : d.aliquota.pct;
+    const impSim = Math.max(0, receita - baseReal) * pctSim / 100;
+    const r = F.margem({ receita, reais: F.soma(lancadas, (x) => x.valor), parceiros, viagens: F.soma(viagens, (v) => v.total), socias: minSocias / 60 * horaSocia, pct: 0 });
+    const imposto = F.arred(impReal + impSim);
+    const p = (v) => (receita ? Math.round(v / receita * 1000) / 10 : null);
+    r.imposto = imposto; r.sem_socias = F.arred(r.sem_socias - imposto); r.com_socias = F.arred(r.com_socias - imposto); r.sem_socias_pct = p(r.sem_socias); r.com_socias_pct = p(r.com_socias);
+    const minutos = itens.reduce((a, i) => a + Number(i.minutos || 0), 0);
+    const horas = Math.round(minutos / 6) / 10;
+    const custos = F.arred(r.reais + r.parceiros + r.viagens + imposto);
+    return { plano, empresa: d.empresa(plano.empresa_id).nome, linhas, lancadas, itens, porParceiro: [...porParceiro.values()], porSocia, minSocias, listaViagens: viagens, hora, horaSocia, ...r,
+      parcelas, fonteReceita, venda, impReal: F.arred(impReal), baseReal: F.arred(baseReal), impSim: F.arred(impSim), pctSim, horas, receitaHora: horas ? F.arred(receita / horas) : null, custoHora: horas ? F.arred(custos / horas) : null };
   });
 }
 
 export async function abaMargem(ctx, d, el, recarregar, mentores) {
-  const lista = calcularMargens(d, mentores).filter((x) => x.receita > 0).sort((a, b) => (a.com_socias_pct ?? 0) - (b.com_socias_pct ?? 0));
+  const taxas = await taxasDasNotas(d).catch(() => null);
+  const lista = calcularMargens(d, mentores, taxas).filter((x) => x.receita > 0).sort((a, b) => (a.com_socias_pct ?? 0) - (b.com_socias_pct ?? 0));
   const cfg = F.custos(d.config);
   const hora = lista[0] ? lista[0].hora : F.horaReferencia(cfg, mentores ? mentores.m.cadastro : []);
   const tot = (c) => F.soma(lista, (x) => x[c]);
@@ -101,21 +149,28 @@ export async function abaMargem(ctx, d, el, recarregar, mentores) {
     <div class="linha" style="margin-bottom:10px"><p class="apagado" style="flex:1;margin:0">Hora de referência dos mentores: <b>${dinheiro(hora)}</b> · hora das sócias: <b>${dinheiro(hora * Number(cfg.socia_vezes || 3))}</b> (${cfg.socia_vezes} ×). Muda em "Ajustes".</p>
       <button class="btn pri" type="button" id="mg-simular">Simular um programa</button></div>
     ${!mentores ? '<div class="aviso">Sem o script 54 a conta não tem os mentores parceiros nem as horas das sócias.</div>' : ''}
-    ${lista.length ? `<div class="tabela cartao" style="padding:0"><table><thead><tr><th>Turma ou mentoria</th><th style="text-align:right">Receita</th><th style="text-align:right">Lançado</th>
-      <th style="text-align:right">Ainda vai custar</th><th style="text-align:right">Imposto</th><th style="text-align:right">Margem</th><th style="text-align:right">Com as horas das sócias</th><th></th></tr></thead><tbody>
+    ${lista.length ? `<div class="tabela cartao ds-compacta" style="padding:0"><table><thead><tr><th>Turma ou mentoria</th><th style="text-align:right" title="O total da proposta do programa">Receita (total da proposta)</th><th style="text-align:right" title="Despesas já lançadas ligadas a esta turma ou mentoria: viagens, material, mentores já pagos">Custos já lançados</th>
+      <th style="text-align:right" title="Mentores parceiros de meses ainda não pagos e viagens de hoje em diante (estimadas)">Custos previstos</th><th style="text-align:right" title="Notas emitidas: a alíquota real do mês; o resto: simulação">Imposto</th><th style="text-align:right">Horas do programa</th><th style="text-align:right">Margem</th><th style="text-align:right">Com as horas das sócias</th><th></th></tr></thead><tbody>
       ${lista.map((x, i) => `<tr><td><b>${esc(x.empresa)}</b><br><small class="apagado">${esc(x.plano.titulo)}</small></td>
-        <td class="fn-num" style="text-align:right">${dinheiro(x.receita)}</td><td class="fn-num" style="text-align:right">${dinheiro(x.reais)}</td>
+        <td class="fn-num" style="text-align:right">${dinheiro(x.receita)}<br><small class="apagado">${x.fonteReceita === 'proposta' ? 'pela proposta' : x.fonteReceita === 'plano' ? 'pelo plano' : 'pelas parcelas'}${Math.abs(x.parcelas - x.receita) >= 1 ? ` · parcelas ${dinheiro(x.parcelas)}` : ''}</small></td><td class="fn-num" style="text-align:right">${dinheiro(x.reais)}</td>
         <td class="fn-num" style="text-align:right">${dinheiro(x.parceiros + x.viagens)}${x.viagens ? `<br><small class="apagado">viagem ${dinheiro(x.viagens)}</small>` : ''}</td>
-        <td class="fn-num" style="text-align:right">${dinheiro(x.imposto)}</td>
+        <td class="fn-num" style="text-align:right">${dinheiro(x.imposto)}<br><small class="apagado">${x.impReal ? `real ${dinheiro(x.impReal)}${x.impSim ? ` + simulado ${dinheiro(x.impSim)}` : ''}` : `simulado (${pct(x.pctSim)})`}</small></td>
+        <td class="fn-num" style="text-align:right">${x.horas ? `${String(x.horas).replace('.', ',')} h<br><small class="apagado">${dinheiro(x.receitaHora)}/h</small>` : '—'}</td>
         <td class="fn-num" style="text-align:right;font-weight:700;color:${cor(x.sem_socias_pct)}">${pct(x.sem_socias_pct)}<br><small>${dinheiro(x.sem_socias)}</small></td>
         <td class="fn-num" style="text-align:right;font-weight:700;color:${cor(x.com_socias_pct)}">${pct(x.com_socias_pct)}<br><small>${dinheiro(x.com_socias)}</small></td>
         <td><button class="btn peq" type="button" data-ver="${i}">Ver a conta</button></td></tr>`).join('')}
       <tr class="fn-forte"><td>Total</td><td class="fn-num" style="text-align:right">${dinheiro(tot('receita'))}</td><td class="fn-num" style="text-align:right">${dinheiro(tot('reais'))}</td>
         <td class="fn-num" style="text-align:right">${dinheiro(tot('parceiros') + tot('viagens'))}</td><td class="fn-num" style="text-align:right">${dinheiro(tot('imposto'))}</td>
+        <td class="fn-num" style="text-align:right">${String(Math.round(tot('horas') * 10) / 10).replace('.', ',')} h${tot('horas') ? `<br><small class="apagado">${dinheiro(tot('receita') / tot('horas'))}/h</small>` : ''}</td>
         <td class="fn-num" style="text-align:right">${pct(tot('receita') ? tot('sem_socias') / tot('receita') * 100 : null)}<br><small>${dinheiro(tot('sem_socias'))}</small></td>
         <td class="fn-num" style="text-align:right">${pct(tot('receita') ? tot('com_socias') / tot('receita') * 100 : null)}<br><small>${dinheiro(tot('com_socias'))}</small></td><td></td></tr>
       </tbody></table></div>` : '<div class="vazio">Nenhuma turma ou mentoria com plano de faturamento.</div>'}
-    <p class="peq apagado mt">Verde = margem acima de ${cfg.margem_alvo}% · bege = abaixo · vermelho = prejuízo. "Ainda vai custar" = mentores parceiros de meses ainda não pagos e viagens de hoje em diante sem despesa lançada (estimadas). "Com as horas das sócias" desconta as horas das sócias como se fossem pagas (${cfg.socia_vezes} × a hora de referência).</p>`;
+    <div class="cartao mt"><h4 style="margin:0">Como ler</h4><ul class="peq" style="margin:6px 0 0 18px">
+      <li><b>Receita</b> = o total da proposta do programa (a venda fechada ligada à turma ou mentoria; sem ela, o valor do plano de faturamento; sem ele, a soma das parcelas). Quando as parcelas lançadas somam diferente, aparece embaixo.</li>
+      <li><b>Custos já lançados</b> = as despesas ligadas a esta turma ou mentoria que já estão no Financeiro (viagens, material, mentores já pagos). <b>Custos previstos</b> = o que ainda vai custar: mentores parceiros de meses ainda não pagos e viagens de hoje em diante sem despesa lançada (estimadas).</li>
+      <li><b>Imposto</b> = pelo histórico das notas: o que já tem nota emitida usa a alíquota de verdade daquele mês (a guia do Simples ÷ o faturado do mês); o que ainda não tem nota é <b>simulação</b>, pela ${(d.config.dre || {}).imposto === 'fixo' ? `alíquota fixa de ${pct(Number((d.config.dre || {}).imposto_pct || 15))}` : `alíquota efetiva dos últimos ${taxas ? taxas.meses : 12} meses (${pct(taxas ? taxas.media : d.aliquota.pct)})`}. Quando a nota sai e a guia é paga, a conta se refaz sozinha.</li>
+      <li><b>Horas do programa</b> = todas as aulas e sessões (mentores parceiros e sócias) e a receita por hora.</li>
+      <li><b>Margem</b> = receita − custos já lançados − custos previstos − imposto. Verde acima de ${cfg.margem_alvo}% · bege abaixo · vermelho = prejuízo. <b>Com as horas das sócias</b> desconta também as horas das sócias como se fossem pagas (${cfg.socia_vezes} × a hora de referência).</li></ul></div>`;
   el.querySelector('#mg-simular').addEventListener('click', () => simular(d, hora, cfg));
   el.addEventListener('click', (ev) => { const b = ev.target.closest('[data-ver]'); if (b) janelaConta(d, lista[Number(b.dataset.ver)], cfg, recarregar); });
 }
@@ -126,11 +181,12 @@ function janelaConta(d, x, cfg, recarregar) {
   for (const y of x.lancadas) porCat[y.categoria] = (porCat[y.categoria] || 0) + Number(y.valor || 0);
   const j = janela(`Margem · ${x.empresa} · ${x.plano.titulo}`, `
     <div class="tabela"><table><tbody>
-      ${linha('Receita', x.receita, `${x.linhas.length} linha${x.linhas.length === 1 ? '' : 's'} do plano`)}
-      ${Object.entries(porCat).map(([k, v]) => linha(`− ${esc(F.nomeCategoria(k))} (lançado)`, v)).join('')}
-      ${x.porParceiro.map((p) => linha(`− ${esc(p.nome)} (ainda não pago)`, p.valor, p.percentual ? '% do faturado' : `${p.vezes} aula${p.vezes === 1 ? '' : 's'} ou sessõ${p.vezes === 1 ? 'ão' : 'es'} · ${horasBR(p.minutos)}${p.semCadastro ? ' · sem cadastro financeiro: conta zero' : ''}`)).join('')}
+      ${linha('Receita (total da proposta)', x.receita, `${x.fonteReceita === 'proposta' ? `pela venda "${esc(x.venda.titulo || '')}"` : x.fonteReceita === 'plano' ? 'pelo valor do plano' : 'pela soma das parcelas'} · ${x.linhas.length} parcela${x.linhas.length === 1 ? '' : 's'} ou módulo${x.linhas.length === 1 ? '' : 's'} no plano somando ${dinheiro(x.parcelas)}`)}
+      ${Object.entries(porCat).map(([k, v]) => linha(`− ${esc(F.nomeCategoria(k))} (custo já lançado)`, v)).join('')}
+      ${x.porParceiro.map((p) => linha(`− ${esc(p.nome)} (custo previsto: ainda não pago)`, p.valor, p.percentual ? '% do faturado' : `${p.vezes} aula${p.vezes === 1 ? '' : 's'} ou sessõ${p.vezes === 1 ? 'ão' : 'es'} · ${horasBR(p.minutos)}${p.semCadastro ? ' · sem cadastro financeiro: conta zero' : ''}`)).join('')}
       ${x.listaViagens.length ? linha('− Viagens estimadas', x.viagens, 'detalhe abaixo') : ''}
-      ${linha(`− Imposto (${pct(d.aliquota.pct)})`, x.imposto)}
+      ${linha('− Imposto', x.imposto, `${x.impReal ? `real ${dinheiro(x.impReal)} (notas emitidas, ${dinheiro(x.baseReal)}, pela alíquota de cada mês)` : 'nenhuma nota emitida ainda'}${x.impSim ? ` · simulado ${dinheiro(x.impSim)} (${pct(x.pctSim)} sobre ${dinheiro(Math.max(0, x.receita - x.baseReal))})` : ''}`)}
+      ${x.horas ? `<tr><td>Horas do programa<br><small class="apagado">aulas e sessões de mentores parceiros e sócias</small></td><td class="fn-num" style="text-align:right">${String(x.horas).replace('.', ',')} h<br><small>receita ${dinheiro(x.receitaHora)}/h · custo ${dinheiro(x.custoHora)}/h</small></td></tr>` : ''}
       <tr class="fn-forte"><td>Margem</td><td class="fn-num" style="text-align:right">${dinheiro(x.sem_socias)} · ${pct(x.sem_socias_pct)}</td></tr>
       ${x.porSocia.map((s) => linha(`− Horas de ${esc(s.nome)}`, s.minutos / 60 * x.horaSocia, `${horasBR(s.minutos)} × ${dinheiro(x.horaSocia)}`)).join('')}
       <tr class="fn-forte"><td>Com as horas das sócias</td><td class="fn-num" style="text-align:right">${dinheiro(x.com_socias)} · ${pct(x.com_socias_pct)}</td></tr>

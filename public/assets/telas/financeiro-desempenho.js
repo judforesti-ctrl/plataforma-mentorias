@@ -8,11 +8,12 @@ import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
 import { dinheiro } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 import * as D from '../desempenho-regras.js';
+import * as R from '../relatorios-financeiros.js';
 import { planosRepetidos } from '../relatorios-financeiros.js';
 
 const CHAVE = 'mentorei.desempenho';
 const est = (() => {
-  const padrao = { ano: null, cnpj: 'todos', impostos: null, retiradas: true, anosClientes: 4, todosClientes: false, busca: '' };
+  const padrao = { ano: null, cnpj: 'todos', impostos: null, retiradas: true, anosClientes: 4, todosClientes: false, busca: '', fluxo: 'p6', fluxoPossiveis: null, fluxoAbertos: [] };
   // o jeito de contar o imposto não fica guardado no aparelho: vale o da empresa (a resposta da Vivi), e a escolha na tela só vale até sair
   try { return { ...padrao, ...JSON.parse(localStorage.getItem(CHAVE) || '{}'), busca: '', impostos: null }; } catch (_) { return padrao; }
 })();
@@ -21,7 +22,7 @@ const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // sem centavos nas tabelas largas (DRE e caixa), para caber na tela
 const reais = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }));
 const SECOES = [['ds-resumo', 'Resumo'], ['ds-mes', 'Mês a mês'], ['ds-historico', 'Histórico anual'], ['ds-clientes', 'Clientes ano a ano'], ['ds-programas', 'Programas ano a ano'],
-  ['ds-receita', 'Receita e inadimplência'], ['ds-dre', 'DRE gerencial'], ['ds-caixa', 'Fluxo de caixa']];
+  ['ds-dre', 'DRE gerencial'], ['ds-caixa', 'Fluxo de caixa']];
 const num = (v, f = dinheiro) => `<td class="fn-num" style="text-align:right">${v == null ? '<span class="apagado">—</span>' : f(v)}</td>`;
 const pctTxt = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${String(v).replace('.', ',')}%`);
 const pctCor = (v) => (v == null ? '' : v >= 0 ? 'color:var(--ok)' : 'color:var(--erro)');
@@ -40,14 +41,20 @@ async function lerTodas(t, sel, f = (q) => q) {
 
 export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
   el.innerHTML = '<p class="carregando">Somando todas as notas fiscais desde a primeira…</p>';
-  const [notas, movs, mentores, alocs, emps] = await Promise.all([
+  const [notas, movs, mentores, alocs, emps, opsR, propsR, todasDesp] = await Promise.all([
     lerTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor, cancelada_em').then((r) => (r.error ? lerTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor') : r)),
-    lerTodas('fin_movimentos', 'data, valor, acao', (q) => q.eq('situacao', 'conciliado').in('acao', ['retirada', 'entrada', 'reserva'])),
+    lerTodas('fin_movimentos', 'data, valor, acao, pessoa_id', (q) => q.eq('situacao', 'conciliado').in('acao', ['retirada', 'entrada', 'reserva'])),
     import('./financeiro-mentores.js').then((m) => m.previsaoMentores(d)).catch(() => null),
     // cliente atendido e programa de cada nota importada (script 98; sem ele, vale quem recebeu a nota)
     lerTodas('nota_alocacoes', 'nota_id, empresa_id, programa_nome, valor, conferir'),
     lerTodas('empresas', 'id, nome, razao_social'),
-  ]);
+    // vendas fechadas sem plano e propostas em aberto, para o fluxo de caixa por contrato
+    sb.from('oportunidades').select('id, empresa_id, titulo, valor, etapa, chance, fechamento_previsto, fechado_em, turma_id, programa_id').in('etapa', ['fechado', 'proposta', 'negociacao']),
+    sb.from('propostas').select('oportunidade_id, versao, conteudo->pagamento, conteudo->condicoes'),
+    // todas as despesas (o Financeiro lê só os últimos 24 meses): a DRE dos anos de antes usa o histórico da planilha
+    lerTodas('fin_despesas', '*'),
+  ]).then((r) => r);
+  const despesasDre = todasDesp && !todasDesp.error && todasDesp.data.length ? todasDesp.data : d.despesas;
   if (notas.error) { el.innerHTML = `<div class="aviso erro">${esc(explicarErro(notas.error))}</div>`; return; }
   const hoje = hojeISO();
   const anoAtual = Number(hoje.slice(0, 4));
@@ -61,12 +68,13 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
   est.impostos = est.impostosTela || dreCfg.imposto || 'guia';
   const parcelamento = { ...D.PARCELAMENTO_PADRAO, ...(dreCfg.parcelamento || {}) };
   const receita = D.situacaoDaReceita({ linhas: d.receber, hoje, cnpjDe: d.cnpjDe, ignorarPlanos: repetidos, prazoDe });
-  const retiradas = (movs.data || []).filter((m) => m.acao === 'retirada').map((m) => ({ data: m.data, valor: -Number(m.valor) }));
+  const retiradas = (movs.data || []).filter((m) => m.acao === 'retirada').map((m) => ({ data: m.data, valor: -Number(m.valor), pessoa_id: m.pessoa_id || null }));
+  const propostas = (propsR && propsR.data || []).map((p) => ({ oportunidade_id: p.oportunidade_id, versao: p.versao, conteudo: { pagamento: p.pagamento, condicoes: p.condicoes } }));
   const outrasEntradas = (movs.data || []).filter((m) => m.acao === 'entrada').map((m) => ({ data: m.data, valor: Number(m.valor) }));
   const reserva = (movs.data || []).filter((m) => m.acao === 'reserva').map((m) => ({ data: m.data, valor: -Number(m.valor) }));
   const anos = [...new Set(nf.itens.map((x) => Number(x.data.slice(0, 4))))].concat(anoAtual).filter((a, i, l) => l.indexOf(a) === i).sort();
   if (!est.ano || !anos.includes(Number(est.ano))) est.ano = anoAtual;
-  const primeiroMesDespesas = d.despesas.reduce((m, x) => (x.data && (!m || x.data < m) ? x.data : m), null)?.slice(0, 7) || null;
+  const primeiroMesDespesas = despesasDre.reduce((m, x) => (x.data && (!m || x.data < m) ? x.data : m), null)?.slice(0, 7) || null;
   const dobro = D.despesasEmDobro(d.despesas);
   const metaDe = (m) => { const x = d.meses.find((y) => y.mes === m); return x && x.meta != null ? Number(x.meta) : null; };
   const nomeEmp = (id) => (id ? (empresas.get(id) || d.empresa(id)).nome : 'Sem cliente');
@@ -87,7 +95,6 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
     const hAnt = hist.find((h) => h.ano === ano - 1);
     const metas = am.map((x) => x.meta).filter((v) => v != null);
     const proj = D.projecaoDoAno({ itens: nf.itens, receita, ano, hoje, cnpj, metas: cnpj === 'todos' ? metas : [] });
-    const inad = D.inadimplencia({ receita, itens: nf.itens, hoje, cnpj });
     const so = (l) => (cnpj === 'todos' ? l : l.filter((x) => x.cnpj === cnpj));
     const recMes = D.recebidoPorMes(receita.recebido, cnpj);
     const recebidoAno = D.soma([...recMes].filter(([m]) => m.startsWith(`${ano}-`)), ([, v]) => v);
@@ -112,10 +119,9 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
           <div class="cartao numero"><b>${metaAno ? `${String(D.pct(hAno.total, metaAno)).replace('.', ',')}%` : '—'}</b><span>${metaAno ? `da meta de ${ano} (${dinheiro(metaAno)})` : `sem meta cadastrada para ${ano}${cnpj !== 'todos' ? ' (a meta é dos dois CNPJs)' : ''}`}</span></div>
           <div class="cartao numero"><b>${dinheiro(proj.contratado)}</b><span>${proj.fechado ? `fechamento de ${ano}` : `projeção de fechamento de ${ano} pelo contratado${proj.ritmo ? ` · pelo ritmo do ano: ${dinheiro(proj.ritmo)}` : ''}${metaAno ? ` · ${String(proj.pctMeta).replace('.', ',')}% da meta` : ''}`}</span></div>
           <div class="cartao numero"><b>${dinheiro(recebidoAno)}</b><span>recebido em ${ano} (pela data do recebimento)</span></div>
-          <div class="cartao numero"><b>${dinheiro(tot(receita.aReceber))}</b><span>faturado a receber · ${dinheiro(inad.vencido)} vencido</span></div>
-          <div class="cartao numero"><b>${dinheiro(tot(receita.aFaturar))}</b><span>realizado a faturar (aconteceu e falta a nota)</span></div>
-          <div class="cartao numero"><b>${dinheiro(tot(receita.contratado))}</b><span>contratado a realizar (módulos e parcelas à frente)</span></div>
+          <div class="cartao numero"><b>${dinheiro(tot(receita.contratado))}</b><span>contratado a realizar (módulos e parcelas à frente) · <a href="#" data-ir="ds-caixa">ver por cliente no fluxo de caixa</a></span></div>
         </div>
+        <p class="peq apagado mt">As notas emitidas esperando pagamento (contas a receber) ficam só em <a href="#/financeiro/receber">A receber</a>.</p>
         <p class="peq apagado mt">Faturamento = <b>nota fiscal emitida</b>, pela data da nota: até ${dataBR(nf.corte)}, as notas importadas da Contabilizei (desde a primeira, em ${dataBR(nf.itens[0] ? nf.itens[0].data : nf.corte)}); depois, as notas marcadas como emitidas no Financeiro (dos dois CNPJs). Permuta e plano sem nota fiscal não contam.</p>
       </section>
 
@@ -166,25 +172,6 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
         <p class="peq apagado">O programa de cada nota: o escolhido na emissão da nota (ou no plano da turma ou mentoria); nas notas antigas, o que a descrição da nota diz. Para mudar, use <a href="#/financeiro/notas">Notas fiscais</a> → Alocar.</p>
       </section>
 
-      <section id="ds-receita" class="cartao mt"><h3>Receita: contratada, a faturar, a receber e recebida</h3>
-        <div class="grade g4 mt">
-          <div class="cartao numero"><b>${dinheiro(tot(receita.contratado))}</b><span>contratado a realizar · ${so(receita.contratado).length} módulo(s) ou parcela(s) à frente</span></div>
-          <div class="cartao numero"><b>${dinheiro(tot(receita.aFaturar))}</b><span>realizado a faturar · ${so(receita.aFaturar).length} sem nota</span></div>
-          <div class="cartao numero"><b>${dinheiro(inad.aReceber)}</b><span>faturado a receber · ${dinheiro(inad.aReceber - inad.vencido)} a vencer</span></div>
-          <div class="cartao numero"><b style="${inad.vencido ? 'color:var(--erro)' : ''}">${inad.pctAReceber == null ? '0%' : `${String(inad.pctAReceber).replace('.', ',')}%`}</b><span>inadimplência: ${dinheiro(inad.vencido)} vencido do que está a receber${inad.pct12 != null ? ` · ${String(inad.pct12).replace('.', ',')}% do faturado em 12 meses` : ''}</span></div></div>
-        <div class="grade g2 mt">
-          <div><h4>Vencido e não recebido, por tempo de atraso</h4><div class="tabela mt"><table><tbody>
-            ${D.FAIXAS_ATRASO.map(([de, ate, nome]) => { const xs = so(receita.vencido).filter((x) => x.atraso >= de && x.atraso <= ate); return `<tr><td>${nome}</td><td class="fn-num" style="text-align:right">${xs.length}</td>${num(D.soma(xs, (x) => x.valor))}</tr>`; }).join('')}
-          </tbody></table></div>
-            ${inad.clientes.length ? `<div class="lista mt">${inad.clientes.map((c) => `<div class="item" style="grid-template-columns:1fr auto"><span class="nome">${linkEmp(c.empresa_id)}<br><span class="info">${c.qtd} nota(s) · até ${c.maior} dia(s) de atraso</span></span><b style="color:var(--erro)">${dinheiro(c.valor)}</b></div>`).join('')}</div>
-              <p class="peq mt"><a href="#/financeiro/receber">Ver em A receber</a></p>` : '<p class="peq apagado mt">Nada vencido. 🎉</p>'}</div>
-          <div><h4>Aconteceu e falta emitir a nota</h4>
-            ${so(receita.aFaturar).length ? `<div class="lista mt">${so(receita.aFaturar).sort((a, b) => b.dias - a.dias).slice(0, 12).map((x) => `<div class="item" style="grid-template-columns:1fr auto"><span class="nome">${linkEmp(x.empresa_id)}<br><span class="info">${esc(x.descricao)} · ${dataBR(x.data)} (há ${x.dias} dia${x.dias === 1 ? '' : 's'})</span></span><b>${dinheiro(x.valor)}</b></div>`).join('')}</div>
-              <p class="peq mt"><a href="#/financeiro/emitir">Emitir as notas</a></p>` : '<p class="peq apagado mt">Tudo o que aconteceu já tem nota. 🎉</p>'}
-            <h4 class="mt">Contratado a realizar, por mês</h4>${contratadoPorMes(so(receita.contratado))}</div>
-        </div>
-      </section>
-
       <section id="ds-dre" class="cartao mt"></section>
       <section id="ds-caixa" class="cartao mt"></section>
       <details class="cartao mt"><summary><b>Como cada número é calculado</b></summary><ul class="peq" style="margin:8px 0 0 18px">
@@ -194,15 +181,15 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
         <li><b>Contratado a realizar</b>: módulos e parcelas dos planos com data à frente. <b>Realizado a faturar</b>: já aconteceu e falta a nota. <b>Faturado a receber</b>: nota emitida e não recebida (vencida = passou do vencimento). <b>Recebido</b>: pela data em que entrou.</li>
         <li><b>Inadimplência</b>: o vencido ÷ tudo o que está a receber (e ÷ o faturado dos últimos 12 meses).</li>
         <li><b>Projeção de fechamento</b>: faturado até hoje + o que aconteceu e falta a nota + o contratado até 31/12. "Pelo ritmo" = faturado ÷ dias que passaram × dias do ano.</li>
-        <li><b>DRE gerencial</b>: receita = notas do mês; impostos por competência (o Simples pago em novembro é do faturamento de outubro; mês sem nota não tem imposto; o que ainda não foi pago, pela alíquota real; a guia fixa de parcelamento e as taxas ficam numa linha própria; guia que não cabe em nenhum mês fica "para conferir"); mentores no mês dos serviços (a descrição do pagamento diz o mês; sem ela, o mês anterior ao pagamento); custos diretos = viagem, impressão, material e o que está ligado a turma, mentoria ou cliente; despesas da empresa = o resto.${socia ? ' Pró-labore pelos valores de Ajustes, como no Fechamento.' : ''}</li>
-        <li><b>Fluxo de caixa realizado</b>: entra o recebido (pela data do recebimento) e outras entradas do extrato; sai o que foi pago (pela data de pagamento), as retiradas das sócias e o que foi para a reserva. <b>Projetado</b>: começa no saldo do último extrato de cada conta; entra o que está a receber (no vencimento) e o contratado (data + prazo do plano); sai o que está lançado e não pago, as contas fixas, os mentores, o imposto, a média dos outros custos e, se marcado, a média das retiradas.</li>
+        <li><b>DRE gerencial</b>: receita = notas do mês; Simples e INSS separados; margem = líquido ÷ faturamento; impostos por competência (o Simples pago em novembro é do faturamento de outubro; mês sem nota não tem imposto; o que ainda não foi pago, pela alíquota real; a guia fixa de parcelamento e as taxas ficam numa linha própria; guia que não cabe em nenhum mês fica "para conferir"); mentores no mês dos serviços (a descrição do pagamento diz o mês; sem ela, o mês anterior ao pagamento); custos diretos = viagem, impressão, material e o que está ligado a turma, mentoria ou cliente; despesas da empresa = o resto.${socia ? ' Pró-labore pelos valores de Ajustes, como no Fechamento.' : ''}</li>
+        <li><b>Fluxo de caixa</b>: na frente, só o contratado e vendido, por cliente e contrato, no mês em que o dinheiro deve entrar (nota emitida: o vencimento; sem nota: a data + o prazo do plano; o que já passou entra no mês atual); venda fechada sem plano entra pela proposta; possíveis receitas = propostas em aberto × chance, fora do saldo. Saídas: custos fixos, contas lançadas, mentores (o que fizeram no mês anterior), imposto sobre o faturamento do mês anterior, a média dos outros custos e, se marcado, das retiradas. Nos últimos 12 meses: o que entrou e saiu de verdade.</li>
         ${repetidos.size ? '<li>Plano de faturamento lançado duas vezes conta uma vez só (o mais antigo).</li>' : ''}</ul></details>`;
 
     el.querySelector('#ds-ano').addEventListener('change', (ev) => { est.ano = Number(ev.target.value); guardar(); desenhar(); });
     el.querySelector('#ds-cnpj').addEventListener('change', (ev) => { est.cnpj = ev.target.value; guardar(); desenhar(); });
     el.querySelector('#ds-anos-cli').addEventListener('change', (ev) => { est.anosClientes = Number(ev.target.value); guardar(); desenharClientes(); });
     el.querySelector('#ds-busca').addEventListener('input', (ev) => { est.busca = ev.target.value; desenharClientes(); });
-    el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { const alvo = el.querySelector(`#${b.dataset.ir}`); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', (ev) => { ev.preventDefault(); const alvo = el.querySelector(`#${b.dataset.ir}`); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
     el.querySelectorAll('[data-ano]').forEach((b) => b.addEventListener('click', () => { est.ano = Number(b.dataset.ano); guardar(); desenhar(); }));
     el.querySelector('#ds-excel').addEventListener('click', () => baixarExcel());
 
@@ -239,28 +226,40 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
     el.querySelector('#ds-busca-prog').addEventListener('input', desenharProgramas);
     desenharProgramas();
     desenharDre(ano);
-    desenharCaixa(ano);
+    desenharCaixa();
   };
 
   // ---------- DRE ----------
   const desenharDre = (ano) => {
     const box = el.querySelector('#ds-dre');
     const pmTodos = D.porMes(nf.itens, 'todos');
-    const r = D.dre({ ano, hoje, fat: (m) => pmTodos.get(m) || 0, despesas: d.despesas, proLabore: socia ? proLabore : 0, pctImposto: d.aliquota.pct,
-      parceirosPrevistos: mentores ? (m) => mentores.totalDoMes(m) : null, retiradas, impostos: est.impostos, primeiroMesDespesas, parcelamento });
+    const cfgCustos = F.custos(d.config);
+    const distribuicao = socia ? { caixaPct: cfgCustos.caixa_pct, retiradas,
+      socias: d.socias.map((x) => ({ id: x.id, nome: x.nome, pct: Number(cfgCustos.participacao[F.primeiroNome(x.nome)] || 0), proLabore: Number(cfgCustos.pro_labore[F.primeiroNome(x.nome)] || 0) }))
+        .filter((x) => x.pct || x.proLabore).sort((a, b) => b.pct - a.pct) } : null;
+    const r = D.dre({ ano, hoje, fat: (m) => pmTodos.get(m) || 0, despesas: despesasDre, proLabore: socia ? proLabore : 0, pctImposto: d.aliquota.pct,
+      parceirosPrevistos: mentores ? (m) => mentores.totalDoMes(m) : null, retiradas, impostos: est.impostos, primeiroMesDespesas, parcelamento,
+      pctFixo: Number(dreCfg.imposto_pct || 15), distribuicao, proLaboreDesde: cfgCustos.pro_labore_desde || null });
     const temParc = r.meses.some((l) => l.parcelamento), temConf = r.meses.some((l) => l.confirmar);
     const escolhaVivi = dreCfg.imposto ? ` (a escolha da Vivi${dreCfg.imposto_em ? ` em ${dataBR(String(dreCfg.imposto_em).slice(0, 10))}` : ''})` : '';
     const semDados = r.meses.every((l) => l.semDespesas);
     const linha = (rotulo, k, { forte = false, menos = false, pctK = null, ajuda = '', marca = null } = {}) => `<tr${forte ? ' class="fn-forte"' : ''}><td style="min-width:210px">${rotulo}${ajuda ? `<br><small class="apagado">${ajuda}</small>` : ''}</td>
       ${r.meses.map((l) => `<td class="fn-num" style="text-align:right;white-space:nowrap;${l[k] < 0 ? 'color:var(--erro)' : ''}">${l.semDespesas && k !== 'receita' ? '<span class="apagado">—</span>' : `${menos && l[k] ? '−' : ''}${reais(menos ? Math.abs(l[k]) : l[k])}${marca && l.estimado[marca] ? '<sup title="estimado">*</sup>' : ''}${pctK && l[pctK] != null ? `<br><small class="apagado">${String(l[pctK]).replace('.', ',')}%</small>` : ''}`}</td>`).join('')}
       <td class="fn-num" style="text-align:right;white-space:nowrap;${r.acumulado[k] < 0 ? 'color:var(--erro)' : ''}"><b>${menos && r.acumulado[k] ? '−' : ''}${reais(menos ? Math.abs(r.acumulado[k]) : r.acumulado[k])}</b>${pctK && r.acumulado[pctK] != null ? `<br><small class="apagado">${String(r.acumulado[pctK]).replace('.', ',')}%</small>` : ''}</td></tr>`;
+    for (const l of [...r.meses, r.acumulado]) l.operacionalPct = l.receita ? D.pct(l.operacional, l.receita) : null;
+    const linhaPct = (rotulo, k) => `<tr class="fn-forte"><td style="min-width:210px">${rotulo}</td>${r.meses.map((l) => `<td class="fn-num" style="text-align:right;${(l[k] || 0) < 0 ? 'color:var(--erro)' : ''}">${l.semDespesas || l[k] == null ? '<span class="apagado">—</span>' : `${String(l[k]).replace('.', ',')}%`}</td>`).join('')}
+      <td class="fn-num" style="text-align:right"><b>${r.acumulado[k] == null ? '—' : `${String(r.acumulado[k]).replace('.', ',')}%`}</b></td></tr>`;
+    const linhaDist = (rotulo, f, { forte = false, menos = false } = {}) => `<tr${forte ? ' class="fn-forte"' : ''}><td style="min-width:210px;padding-left:18px">${rotulo}</td>${r.meses.map((l) => { const v = l.dist ? f(l.dist) : null; return `<td class="fn-num" style="text-align:right;white-space:nowrap;${(v || 0) < 0 ? 'color:var(--erro)' : ''}">${v == null ? '<span class="apagado">—</span>' : `${menos && v ? '−' : ''}${reais(menos ? Math.abs(v) : v)}`}</td>`; }).join('')}
+      <td class="fn-num" style="text-align:right;white-space:nowrap"><b>${r.acumulado.dist ? `${menos && f(r.acumulado.dist) ? '−' : ''}${reais(Math.abs(f(r.acumulado.dist)))}` : '—'}</b></td></tr>`;
     box.innerHTML = `<div class="linha"><h3 style="flex:1">DRE gerencial de ${ano}: mensal e acumulada</h3>
         <label class="peq linha" style="gap:6px;align-items:center">Impostos <select id="ds-imp" data-busca="nao" style="width:auto">
           <option value="guia"${est.impostos === 'guia' ? ' selected' : ''}>por competência: a guia paga do mês${dreCfg.imposto === 'guia' ? escolhaVivi : ''}</option>
-          <option value="aliquota"${est.impostos === 'aliquota' ? ' selected' : ''}>por competência: faturado × alíquota${dreCfg.imposto === 'aliquota' ? escolhaVivi : ''}</option>
+          <option value="aliquota"${est.impostos === 'aliquota' ? ' selected' : ''}>por competência: faturado × alíquota efetiva${dreCfg.imposto === 'aliquota' ? escolhaVivi : ''}</option>
+          <option value="fixo"${est.impostos === 'fixo' ? ' selected' : ''}>por competência: ${String(Number(dreCfg.imposto_pct || 15)).replace('.', ',')}% do faturado (como na distribuição de outubro)${dreCfg.imposto === 'fixo' ? escolhaVivi : ''}</option>
           <option value="caixa"${est.impostos === 'caixa' ? ' selected' : ''}>no mês em que foram pagos (caixa)</option></select></label></div>
       <p class="peq apagado mt">${est.impostos === 'guia' ? 'Por competência: o imposto de cada mês é a guia do Simples daquele faturamento (paga no mês seguinte). Mês sem nota emitida não tem imposto.'
         : est.impostos === 'aliquota' ? `Por competência: o imposto de cada mês é o faturado do mês × a alíquota efetiva do Simples (${String((r.efetiva || {}).pct || 0).replace('.', ',')}%, das guias de ${(r.efetiva || {}).meses || 0} meses). Mês sem nota emitida não tem imposto.`
+        : est.impostos === 'fixo' ? `Por competência: o Simples de cada mês é ${String(Number(dreCfg.imposto_pct || 15)).replace('.', ',')}% do faturado (como na planilha de distribuição de outubro/2026). Mês sem nota emitida não tem imposto.`
           : 'Caixa: cada guia no mês em que foi paga (por isso um mês sem nota pode ter imposto).'}
         ${!dreCfg.imposto ? ' Qual dos dois jeitos de competência usar é uma das <a href="#/financeiro/conferir">perguntas para a Vivi</a>.' : ''}</p>
       ${temConf && est.impostos !== 'caixa' ? `<div class="aviso mt"><b>${r.paraConferir.length === 1 ? '1 guia de imposto' : `${r.paraConferir.length} guias de imposto`} com o mês para conferir</b> (${dinheiro(D.soma(r.paraConferir, (x) => x.valor))}): o mês anterior ao pagamento não teve nota, ou já tinha outra guia. Ficam na linha "Guias de imposto para conferir", no mês em que foram pagas, até a Vivi dizer de que mês são em <a href="#/financeiro/conferir">Conferir</a>.</div>` : ''}
@@ -269,103 +268,163 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
         <details class="mt"><summary>Ver quais</summary><ul class="peq" style="margin:6px 0 0 18px">${dobro.map(([a, b]) => `<li>${esc(a.descricao)} (${dataBR(a.data)}) e ${esc(b.descricao)} (${dataBR(b.data)}): ${dinheiro(a.valor)}</li>`).join('')}</ul></details></div>` : ''}
       <div class="tabela mt"><table><thead><tr><th></th>${r.meses.map((l) => `<th style="text-align:right">${maiuscula(F.nomeMes(l.mes, true))}${l.parcial ? '*' : ''}</th>`).join('')}<th style="text-align:right">Acumulado</th></tr></thead><tbody>
         ${linha('Receita bruta (notas emitidas)', 'receita', { forte: true })}
-        ${linha('(−) Impostos sobre o faturamento', 'impostos', { menos: true, marca: 'impostos', ajuda: 'Simples e INSS' })}
+        ${linha('(−) Simples Nacional', 'impostos', { menos: true, marca: 'impostos', pctK: 'impostosPct' })}
+        ${r.meses.some((l) => l.inss) || r.acumulado.inss ? linha('(−) INSS do pró-labore', 'inss', { menos: true }) : ''}
         ${linha('= Receita líquida', 'liquida', { forte: true })}
         ${linha('(−) Mentores parceiros', 'parceiros', { menos: true, marca: 'parceiros' })}
         ${linha('(−) Custos diretos dos programas', 'diretos', { menos: true, ajuda: 'viagem, impressão, material e o que é de turma ou cliente' })}
-        ${linha('= Margem de contribuição', 'margem', { forte: true, pctK: 'margemPct' })}
+        ${linha('= Sobra depois dos custos dos programas', 'margem', { forte: true })}
         ${linha('(−) Despesas da empresa', 'empresa', { menos: true, ajuda: 'equipe, contabilidade, marketing, banco…' })}
         ${temParc && est.impostos !== 'caixa' ? linha('(−) Parcelamento de impostos antigos e taxas', 'parcelamento', { menos: true, ajuda: `pelo mês do pagamento${parcelamento.ligado !== false && !(dreCfg.parcelamento && dreCfg.parcelamento.resposta_em) ? ' · a guia fixa de R$ 534,93 ainda falta a Vivi confirmar' : ''}` }) : ''}
         ${temConf && est.impostos !== 'caixa' ? linha('(−) Guias de imposto para conferir', 'confirmar', { menos: true, ajuda: 'mês a confirmar · pelo mês do pagamento' }) : ''}
-        ${linha(socia ? '= Resultado operacional' : '= Resultado operacional (antes do pró-labore e da distribuição)', 'operacional', { forte: true })}
-        ${socia ? `${linha('(−) Pró-labore das sócias', 'proLabore', { menos: true, ajuda: `${reais(proLabore)} por mês (Ajustes)` })}
-          ${linha('= Resultado do mês (para o caixa e a distribuição)', 'resultado', { forte: true, pctK: 'resultadoPct' })}
-          <tr><td colspan="${r.meses.length + 2}" class="apagado peq" style="padding-top:14px">Para conferir (fora do resultado):</td></tr>
-          ${linha('Despesas pessoais das sócias', 'socias', { ajuda: 'saem da parte de cada uma' })}
-          ${linha('Retiradas das sócias (extrato)', 'retiradas', { ajuda: 'o que saiu do banco' })}` : ''}
+        ${socia ? `${linha('= Resultado operacional', 'operacional', { forte: true })}
+          ${linha('(−) Pró-labore das sócias', 'proLabore', { menos: true, ajuda: `${reais(proLabore)} por mês (Ajustes)` })}
+          ${linha('= Líquido Mentorei', 'resultado', { forte: true })}
+          ${linhaPct('Margem (líquido ÷ faturamento)', 'resultadoPct')}
+          ${distribuicao && distribuicao.socias.length ? `
+          <tr><td colspan="${r.meses.length + 2}" style="padding-top:16px"><b>Distribuição</b> <small class="apagado">· como a planilha de distribuição: ${String(cfgCustos.caixa_pct).replace('.', ',')}% do líquido fica no caixa, o resto vai pela participação de cada sócia (Ajustes)</small></td></tr>
+          ${linhaDist(`(−) Caixa da empresa (${String(cfgCustos.caixa_pct).replace('.', ',')}%)`, (x) => x.caixa, { menos: true })}
+          ${linhaDist('= Total a distribuir', (x) => x.distribuir, { forte: true })}
+          ${distribuicao.socias.map((sc, i) => linhaDist(`${esc(sc.nome.split(' ')[0])} (${String(sc.pct).replace('.', ',')}%)`, (x) => x.partes[i].parte)).join('')}
+          <tr><td colspan="${r.meses.length + 2}" class="peq" style="padding-top:12px"><b>Total a receber por sócia</b> <small class="apagado">· a parte + o pró-labore${r.meses.some((l) => l.dist && l.dist.partes.some((x) => x.pessoais)) ? ' − as despesas pessoais' : ''}</small></td></tr>
+          ${distribuicao.socias.map((sc, i) => linhaDist(esc(sc.nome.split(' ')[0]), (x) => x.partes[i].total, { forte: true })).join('')}
+          <tr><td colspan="${r.meses.length + 2}" class="peq" style="padding-top:12px"><b>Retiradas já feitas</b> <small class="apagado">· do extrato; a retirada feita até o dia 20 conta para o mês anterior</small></td></tr>
+          ${distribuicao.socias.map((sc, i) => linhaDist(esc(sc.nome.split(' ')[0]), (x) => x.partes[i].retirado)).join('')}
+          <tr><td colspan="${r.meses.length + 2}" class="peq" style="padding-top:12px"><b>Falta receber</b></td></tr>
+          ${distribuicao.socias.map((sc, i) => linhaDist(esc(sc.nome.split(' ')[0]), (x) => x.partes[i].falta, { forte: true })).join('')}` : ''}` : `${linha('= Resultado operacional (antes do pró-labore e da distribuição)', 'operacional', { forte: true })}
+          ${linhaPct('Margem (resultado ÷ faturamento)', 'operacionalPct')}`}
       </tbody></table></div>
       <p class="peq apagado">* estimado: ${est.impostos === 'aliquota' ? 'imposto pela alíquota efetiva' : `imposto ainda não pago (pela alíquota real de ${String(d.aliquota.pct).replace('.', ',')}%)`} ou mentores do mês ainda não pagos (pelas aulas e sessões). Mês com * no título: até hoje.</p>`;
     box.querySelector('#ds-imp').addEventListener('change', (ev) => { est.impostos = est.impostosTela = ev.target.value; desenharDre(ano); });
     box._dre = r;
   };
 
-  // ---------- fluxo de caixa ----------
-  const movimentosProjetados = () => {
+  // ---------- fluxo de caixa (18/12/2026, pedido da Viviane) ----------
+  // Meses na horizontal (6 meses, 12 meses, 5 anos por ano ou os últimos 12 meses realizados) e, na vertical, cada cliente com os
+  // seus contratos: quando o dinheiro de cada contrato entra. Só o contratado/vendido (o "a receber" não é separado: a
+  // inadimplência é zero, então a nota emitida entra no vencimento e o resto na data + prazo do plano). Possíveis receitas
+  // (propostas em aberto × chance) aparecem à parte e não entram no saldo.
+  const PERIODOS_FLUXO = [['p6', 'Próximos 6 meses'], ['p12', 'Próximos 12 meses'], ['p60', 'Próximos 5 anos (por ano)'], ['r12', 'Últimos 12 meses (o que entrou e saiu)']];
+  const fluxoDados = () => {
     const mesAtual = hoje.slice(0, 7);
-    const fimMes = D.somarMeses(mesAtual, 5);
-    const depois = (dia) => (dia < hoje ? hoje : dia);
-    const movs2 = [];
-    const emp = (l) => nomeEmp(l.empresa_id);
-    for (const x of receita.aReceber) movs2.push({ dia: depois(x.vencimento), valor: x.valor, tipo: 'receber', rotulo: `${emp(x)} · ${x.descricao}${x.atraso ? ' (vencida)' : ''}` });
-    for (const x of [...receita.aFaturar, ...receita.contratado]) {
-      const dia = D.somarDias(x.data, Number((d.plano(x.plano_id) || {}).prazo_dias ?? 30));
-      if (D.mesDe(dia) <= fimMes) movs2.push({ dia: depois(dia), valor: x.valor, tipo: 'contratado', rotulo: `${emp(x)} · ${x.descricao}` });
-    }
-    for (const x of d.despesas) if (!x.pago_em && x.data && x.data >= D.somarDias(hoje, -60) && D.mesDe(x.data) <= fimMes && x.categoria !== 'socia') movs2.push({ dia: depois(x.data), valor: -Number(x.valor), tipo: 'lancada', rotulo: x.descricao });
-    const meses = [0, 1, 2, 3, 4, 5].map((k) => D.somarMeses(mesAtual, k));
-    for (const m of meses.slice(1)) for (const f of d.fixas.filter((y) => y.ativo !== false)) {
-      if (d.despesas.some((x) => x.fixa_id === f.id && x.competencia && x.competencia.slice(0, 7) === m)) continue;
-      movs2.push({ dia: `${m}-${String(Math.min(28, f.dia || 10)).padStart(2, '0')}`, valor: -Number(f.valor), tipo: 'fixa', rotulo: f.descricao });
-    }
-    const pmTodos = D.porMes(nf.itens, 'todos');
-    for (const m of [D.somarMeses(mesAtual, -1), ...meses.slice(0, 5)]) {
-      const pagar = `${D.somarMeses(m, 1)}-05`;
-      if (mentores) {
-        const v = F.soma(mentores.parceiros, (p) => { const x = mentores.doMes(p.id, m); return x.pago ? 0 : x.total; });
-        if (v && (pagar >= hoje || m === D.somarMeses(mesAtual, -1))) movs2.push({ dia: depois(pagar), valor: -v, tipo: 'mentores', rotulo: `Mentores parceiros de ${F.nomeMes(m)}` });
+    const tipo = PERIODOS_FLUXO.some(([k]) => k === est.fluxo) ? est.fluxo : 'p6';
+    const realizado = tipo === 'r12', porAno = tipo === 'p60';
+    // 5 anos = o resto deste ano + os 4 anos seguintes, por ano
+    const nMeses = tipo === 'p12' ? 12 : porAno ? 48 + 13 - Number(mesAtual.slice(5, 7)) : 6;
+    const meses = realizado ? Array.from({ length: 12 }, (_, k) => D.somarMeses(mesAtual, k - 11)) : Array.from({ length: nMeses }, (_, k) => D.somarMeses(mesAtual, k));
+    const colunas = porAno ? [...new Set(meses.map((m) => m.slice(0, 4)))] : meses;
+    const colDe = (m) => (porAno ? m.slice(0, 4) : m);
+    const naCol = (cnpjItem) => est.cnpj === 'todos' || (cnpjItem || 'principal') === est.cnpj;
+    // vendas fechadas sem plano e possíveis receitas (a mesma conta da Previsão; o dinheiro entra uns 30 dias depois)
+    const extras = [];
+    if (!realizado) {
+      const pv = R.previsao({ hoje, meses: nMeses + 1, linhas: d.receber.filter((l) => !repetidos.has(l.plano_id)), planos: d.planos, cnpjDe: d.cnpjDe, oportunidades: (opsR && opsR.data) || [], propostas,
+        turmas: d.turmas, modulos: d.modulos, programas: d.programas, nomeEmpresa: (id) => (id ? nomeEmp(id) : '') });
+      for (const m of pv.meses) {
+        for (const it of m.estimado.itens) if (naCol(it.cnpj)) extras.push({ grupo: 'contratado', empresa_id: it.empresa_id, chave: `venda:${it.id}`, titulo: `${it.descricao} (venda fechada, ainda sem plano)`, dia: D.somarDias(it.data || `${m.mes}-15`, 30), valor: it.valor });
+        for (const it of m.negociacao.itens) if (naCol(it.cnpj)) extras.push({ grupo: 'possivel', empresa_id: it.empresa_id, chave: `prop:${it.id}`, titulo: it.descricao, dia: D.somarDias(it.data || `${m.mes}-15`, 30), valor: it.valor });
       }
-      const mesPaga = D.somarMeses(m, 1);
-      const jaLancado = d.despesas.some((x) => x.categoria === 'impostos' && D.mesDe(x.data) === mesPaga);
-      const base = (pmTodos.get(m) || 0) + D.soma([...receita.aFaturar, ...receita.contratado].filter((x) => D.mesDe(x.data) === m && !x.semNota), (x) => x.valor);
-      const dia = `${mesPaga}-20`;
-      if (!jaLancado && base && dia >= hoje) movs2.push({ dia, valor: -F.impostoSobre(base, d.aliquota.pct), tipo: 'imposto', rotulo: `Imposto sobre ${F.nomeMes(m)}` });
     }
-    const ultimos3 = [1, 2, 3].map((k) => D.somarMeses(mesAtual, -k));
-    const outrosMedia = D.arred(D.soma(d.despesas.filter((x) => ultimos3.includes(D.mesDe(x.data)) && !x.fixa_id && !['parceiros', 'impostos', 'socia'].includes(x.categoria)), (x) => x.valor) / 3);
-    const retMedia = D.arred(D.soma(retiradas.filter((x) => ultimos3.includes(D.mesDe(x.data))), (x) => x.valor) / 3);
-    for (const m of meses.slice(1)) {
-      if (outrosMedia) movs2.push({ dia: `${m}-15`, valor: -outrosMedia, tipo: 'outros', rotulo: 'Outros custos (média dos 3 últimos meses)' });
-      if (retMedia && est.retiradas) movs2.push({ dia: `${m}-10`, valor: -retMedia, tipo: 'retirada', rotulo: 'Retiradas das sócias (média dos 3 últimos meses)' });
+    const fx = D.fluxoContratos({ hoje, colunas, porAno, linhas: d.receber, planos: d.planos, ignorarPlanos: repetidos, extras, realizado, cnpjDe: d.cnpjDe, cnpj: est.cnpj, prazoDe });
+    // saídas
+    const said = { fixas: {}, lancadas: {}, mentores: {}, impostos: {}, outros: {}, retiradas: {}, reserva: {} };
+    const add = (k, m, v) => { const c = colDe(m); if (!colunas.includes(c) || !v) return; said[k][c] = D.arred((said[k][c] || 0) + v); };
+    if (realizado) {
+      for (const x of d.despesas) {
+        if (!x.pago_em) continue;
+        const m = D.mesDe(x.pago_em);
+        add(x.fixa_id ? 'fixas' : x.categoria === 'parceiros' ? 'mentores' : x.categoria === 'impostos' ? 'impostos' : 'outros', m, Number(x.valor));
+      }
+      for (const r of retiradas) add('retiradas', D.mesDe(r.data), r.valor);
+      for (const r of reserva) add('reserva', D.mesDe(r.data), r.valor);
+    } else {
+      // o Simples do faturamento (DAS) entra pela estimativa de imposto, não pela conta fixa
+      const ativas = d.fixas.filter((y) => y.ativo !== false && !F.ehImpostoVariavel(y));
+      const pmTodos = D.porMes(nf.itens, 'todos');
+      const fatEsperado = (m) => (m < mesAtual ? (pmTodos.get(m) || 0) : D.soma(d.receber.filter((l) => l.situacao !== 'cancelado' && l.data && D.mesDe(l.data) === m && !repetidos.has(l.plano_id)), (l) => Number(l.valor)));
+      const pctImp = est.impostos === 'fixo' ? Number(dreCfg.imposto_pct || 15) : d.aliquota.pct;
+      const ultimos3 = [1, 2, 3].map((k) => D.somarMeses(mesAtual, -k));
+      const outrosMedia = D.arred(D.soma(d.despesas.filter((x) => ultimos3.includes(D.mesDe(x.data)) && !x.fixa_id && !['parceiros', 'impostos', 'socia'].includes(x.categoria)), (x) => x.valor) / 3);
+      const retMedia = D.arred(D.soma(retiradas.filter((x) => ultimos3.includes(D.mesDe(x.data))), (x) => x.valor) / 3);
+      for (const m of meses) {
+        for (const f of ativas) {
+          const lanc = d.despesas.find((x) => x.fixa_id === f.id && (x.competencia ? x.competencia.slice(0, 7) : D.mesDe(x.data)) === m);
+          if (lanc && lanc.pago_em) continue;
+          add('fixas', m, Number(lanc ? lanc.valor : f.valor));
+        }
+        if (mentores) { const prev = D.somarMeses(m, -1); add('mentores', m, F.soma(mentores.parceiros, (pp) => { const x = mentores.doMes(pp.id, prev); return x.pago ? 0 : x.total; })); }
+        const jaPago = d.despesas.some((x) => x.categoria === 'impostos' && x.pago_em && D.mesDe(x.pago_em) === m && !D.ehParcelamentoPorValor(x, parcelamento) && !D.ehINSS(x));
+        if (!jaPago) add('impostos', m, D.arred(fatEsperado(D.somarMeses(m, -1)) * pctImp / 100));
+        if (m > mesAtual) add('outros', m, outrosMedia);
+        if (socia && est.retiradas && m > mesAtual) add('retiradas', m, retMedia);
+      }
+      for (const x of d.despesas) if (!x.pago_em && !x.fixa_id && x.data && x.data >= D.somarDias(hoje, -60) && x.categoria !== 'socia' && x.categoria !== 'impostos') add('lancadas', D.mesDe(x.data) < mesAtual ? mesAtual : D.mesDe(x.data), Number(x.valor));
+      said._retMedia = retMedia; said._outrosMedia = outrosMedia;
     }
-    return { movs: movs2, retMedia };
+    const ultimosExt = new Map();
+    for (const x of d.extratos || []) if (x.saldo_final != null && (!ultimosExt.has(x.conta) || x.periodo_ate > ultimosExt.get(x.conta).periodo_ate)) ultimosExt.set(x.conta, x);
+    const saldoIni = realizado ? 0 : F.soma([...ultimosExt.values()], (x) => x.saldo_final);
+    const tiposSaida = [['fixas', 'Contas fixas'], ['lancadas', 'Contas lançadas e não pagas'], ['mentores', 'Mentores parceiros'], ['impostos', realizado ? 'Impostos' : 'Impostos (estimados)'],
+      ['outros', realizado ? 'Outras contas pagas' : 'Outros custos (média dos 3 últimos meses)'], ['retiradas', 'Retiradas das sócias'], ['reserva', 'Para a reserva']];
+    let acum = saldoIni, acumP = saldoIni;
+    const porCol = colunas.map((c) => {
+      const entra = fx.totalContratado[c] || 0, possivel = fx.totalPossivel[c] || 0;
+      const sai = D.soma(tiposSaida, ([k]) => said[k][c] || 0);
+      acum = D.arred(acum + entra - sai); acumP = D.arred(acumP + entra + possivel - sai);
+      return { c, entra, possivel, sai, saldo: D.arred(entra - sai), acum, acumP };
+    });
+    return { tipo, realizado, porAno, colunas, fx, said, tiposSaida, porCol, saldoIni, contas: ultimosExt.size };
   };
-  const desenharCaixa = (ano) => {
+  const desenharCaixa = () => {
     const box = el.querySelector('#ds-caixa');
-    const real = D.fluxoRealizado({ ano, hoje, recebidos: receita.recebido, outrasEntradas, despesas: d.despesas, retiradas, reserva });
-    const ultimos = new Map();
-    for (const x of d.extratos || []) if (x.saldo_final != null && (!ultimos.has(x.conta) || x.periodo_ate > ultimos.get(x.conta).periodo_ate)) ultimos.set(x.conta, x);
-    const contas = [...ultimos.values()];
-    const saldo = F.soma(contas, (x) => x.saldo_final);
-    const { movs: mp, retMedia } = movimentosProjetados();
-    const proj = D.fluxoProjetado({ hoje, saldo, movimentos: mp, meses: 6 });
-    const inicio = d.config.inicio || '2026-11';
-    const tabelaReal = (ls, velhos = false) => (!ls.length ? '<p class="peq apagado mt">Nenhum mês ainda.</p>' : (() => {
-      let acum = 0;
-      return `<div class="tabela mt"><table><thead><tr><th>Mês</th><th style="text-align:right">Recebido</th><th style="text-align:right">Outras entradas</th><th style="text-align:right">Contas pagas</th><th style="text-align:right">Retiradas das sócias</th><th style="text-align:right">Para a reserva</th><th style="text-align:right">Saldo do mês</th>${velhos ? '' : '<th style="text-align:right">Acumulado</th>'}</tr></thead><tbody>
-        ${ls.map((l) => { acum = D.arred(acum + l.saldo); return `<tr${velhos ? ' class="apagado"' : ''}><td>${maiuscula(F.nomeMes(l.mes, true))}${l.parcial ? ' (até hoje)' : ''}</td>
-          <td class="fn-num" style="text-align:right;color:var(--ok)">${reais(l.recebido)}</td><td class="fn-num" style="text-align:right">${l.outras ? reais(l.outras) : '—'}</td><td class="fn-num" style="text-align:right;color:var(--erro)">${reais(l.pago + l.pessoais)}</td>
-          <td class="fn-num" style="text-align:right">${l.retiradas ? reais(l.retiradas) : '—'}</td><td class="fn-num" style="text-align:right">${l.reserva ? reais(l.reserva) : '—'}</td>
-          <td class="fn-num" style="text-align:right;${l.saldo < 0 ? 'color:var(--erro)' : ''}">${reais(l.saldo)}</td>${velhos ? '' : `<td class="fn-num" style="text-align:right;${acum < 0 ? 'color:var(--erro)' : ''}">${reais(acum)}</td>`}</tr>`; }).join('')}
-      </tbody></table></div>`; })());
-    const tipos = [['receber', 'Notas a receber'], ['contratado', 'Módulos e parcelas sem nota'], ['lancada', 'Contas lançadas'], ['fixa', 'Contas fixas'], ['mentores', 'Mentores parceiros'],
-      ['imposto', 'Imposto (estimado)'], ['outros', 'Outros custos (média)'], ['retirada', 'Retiradas das sócias (média)']];
-    box.innerHTML = `<h3>Fluxo de caixa</h3>
-      <h4 class="mt">Realizado em ${ano}</h4>
-      ${tabelaReal(real.meses.filter((l) => l.mes >= inicio))}
-      ${real.meses.some((l) => l.mes < inicio) ? `<details class="mt"><summary class="peq">Os meses antes de ${F.nomeMes(inicio)} (incompletos: recebimentos e retiradas ficavam só na planilha da Cintia)</summary>${tabelaReal(real.meses.filter((l) => l.mes < inicio), true)}</details>` : ''}
-      <p class="peq apagado">Recebido = pela data em que o dinheiro entrou. Retiradas das sócias entram pelos extratos conferidos.</p>
-      <div class="linha mt"><h4 style="flex:1">Projetado: os próximos 6 meses</h4>
-        ${retMedia ? `<label class="check peq"><input type="checkbox" id="ds-ret"${est.retiradas ? ' checked' : ''}><span>Contar as retiradas das sócias (${dinheiro(retMedia)}/mês)</span></label>` : ''}</div>
-      <p class="peq apagado">Começa em ${contas.length ? `<b>${dinheiro(saldo)}</b>, o saldo do último extrato de cada conta` : '<b>R$ 0</b>: ainda não há extrato importado'}. O fundo de reserva fica de fora.</p>
-      <div class="tabela mt"><table><thead><tr><th></th>${proj.meses.map((x) => `<th style="text-align:right">${maiuscula(F.nomeMes(x.mes, true))}</th>`).join('')}</tr></thead><tbody>
-        <tr><td style="min-width:210px">Saldo no começo</td>${proj.meses.map((x) => num(x.inicio, reais)).join('')}</tr>
-        ${tipos.filter(([k]) => proj.meses.some((x) => x.porTipo[k])).map(([k, t]) => `<tr><td>${k === 'receber' || k === 'contratado' ? '+ ' : '− '}${t}</td>${proj.meses.map((x) => `<td class="fn-num" style="text-align:right;color:${(x.porTipo[k] || 0) < 0 ? 'var(--erro)' : 'var(--ok)'}">${x.porTipo[k] ? reais(Math.abs(x.porTipo[k])) : '—'}</td>`).join('')}</tr>`).join('')}
-        <tr class="fn-forte"><td>Saldo no fim</td>${proj.meses.map((x) => `<td class="fn-num" style="text-align:right;${x.saldo < 0 ? 'color:var(--erro)' : ''}">${reais(x.saldo)}</td>`).join('')}</tr>
+    const f = fluxoDados();
+    // mostrar as possíveis receitas: a escolha nesta tela > a resposta da Vivi (Conferir) > não
+    const possiveis = est.fluxoPossiveis ?? !!(d.config.fluxo && d.config.fluxo.possiveis);
+    const nomeCol = (c) => (f.porAno ? (c === hoje.slice(0, 4) ? `${c}*` : c) : `${maiuscula(F.nomeMes(c, true))}${c === hoje.slice(0, 7) ? '*' : ''}`);
+    const abertos = new Set(est.fluxoAbertos || []);
+    // valores sem "R$" e sem centavos, para os 12 meses caberem na tela (o título diz que é em reais)
+    const n0 = (v) => Math.round(Number(v || 0)).toLocaleString('pt-BR');
+    const cel = (v, cor = '') => `<td class="fn-num" style="text-align:right;white-space:nowrap;${cor}">${v ? n0(v) : '<span class="apagado">—</span>'}</td>`;
+    const totalLinha = (obj) => D.soma(f.colunas, (c) => obj[c] || 0);
+    const grupoHtml = (lista, chaveGrupo) => lista.map((cl) => {
+      const k = `${chaveGrupo}:${cl.empresa_id || ''}`;
+      const aberto = abertos.has(k);
+      return `<tr class="ds-fx-cli" data-abrir="${esc(k)}" style="cursor:pointer"><td><span aria-hidden="true">${aberto ? '▾' : '▸'}</span> <b>${esc(cl.empresa_id ? nomeEmp(cl.empresa_id) : 'Sem cliente')}</b> <small class="apagado">${cl.contratos.length} contrato${cl.contratos.length === 1 ? '' : 's'}</small></td>${f.colunas.map((c) => cel(cl.porCol[c])).join('')}${cel(cl.total)}</tr>
+        ${aberto ? cl.contratos.map((ct) => `<tr class="apagado-fundo"><td style="padding-left:30px"><small>${esc(ct.titulo)} · ${ct.modo === 'possivel' || ct.modo === 'vendido' ? 'estimado' : `${ct.n} ${ct.modo === 'modulo' ? (ct.n === 1 ? 'módulo' : 'módulos') : (ct.n === 1 ? 'parcela' : 'parcelas')}`}</small></td>${f.colunas.map((c) => cel(ct.porCol[c])).join('')}${cel(ct.total)}</tr>`).join('') : ''}`;
+    }).join('');
+    const sub = (t) => `<tr><td colspan="${f.colunas.length + 2}" style="padding-top:14px"><b>${t}</b></td></tr>`;
+    box.innerHTML = `<div class="linha" style="flex-wrap:wrap;gap:8px"><h3 style="flex:1">Fluxo de caixa por cliente e contrato <small class="apagado">(em reais)</small></h3>
+        <select id="ds-fx-per" aria-label="Período" data-busca="nao" style="width:auto">${PERIODOS_FLUXO.map(([k, t]) => `<option value="${k}"${k === f.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="linha mt" style="gap:16px;flex-wrap:wrap">
+        ${f.realizado ? '' : `<label class="check peq"><input type="checkbox" id="ds-fx-pos"${possiveis ? ' checked' : ''}><span>Mostrar as possíveis receitas (propostas em aberto × chance)</span></label>`}
+        ${socia && !f.realizado ? `<label class="check peq"><input type="checkbox" id="ds-ret"${est.retiradas ? ' checked' : ''}><span>Contar as retiradas das sócias${f.said._retMedia ? ` (${dinheiro(f.said._retMedia)}/mês, a média dos 3 últimos meses)` : ''}</span></label>` : ''}
+        <button class="btn peq" type="button" id="ds-fx-todos">${abertos.size ? 'Fechar todos os clientes' : 'Abrir todos os clientes'}</button></div>
+      <p class="peq apagado mt">${f.realizado ? 'O que entrou de cada cliente (pela data do recebimento) e o que saiu (pela data de pagamento).'
+        : `Só o contratado e vendido: cada parcela ou módulo entra no mês em que o dinheiro deve entrar (nota emitida: o vencimento; sem nota: a data + o prazo do plano; o que já passou conta no mês atual). Começa em ${f.contas ? `<b>${dinheiro(f.saldoIni)}</b>, o saldo do último extrato de cada conta` : '<b>R$ 0</b> (sem extrato importado)'}; o fundo de reserva fica de fora.`}
+        ${est.cnpj !== 'todos' ? ` Só o CNPJ ${nomeCnpj(est.cnpj)}.` : ''} Clique no cliente para ver cada contrato.</p>
+      <div class="tabela mt ds-compacta ds-fluxo"><table><thead><tr><th style="min-width:170px"></th>${f.colunas.map((c) => `<th style="text-align:right">${nomeCol(c)}</th>`).join('')}<th style="text-align:right">Total</th></tr></thead><tbody>
+        ${f.realizado ? '' : `<tr><td>Saldo no começo</td>${f.porCol.map((x, i) => cel(i ? f.porCol[i - 1].acum : f.saldoIni)).join('')}<td></td></tr>`}
+        ${sub(f.realizado ? 'Entrou (por cliente)' : 'Entradas: contratado e vendido')}
+        ${grupoHtml(f.fx.contratado, 'c') || `<tr><td colspan="${f.colunas.length + 2}" class="apagado">Nada no período.</td></tr>`}
+        <tr class="fn-forte"><td>= Total das entradas</td>${f.colunas.map((c) => cel(f.fx.totalContratado[c], 'color:var(--ok)')).join('')}${cel(totalLinha(f.fx.totalContratado), 'color:var(--ok)')}</tr>
+        ${!f.realizado && possiveis ? `${sub('Possíveis receitas (propostas em aberto × chance) · não entram no saldo')}${grupoHtml(f.fx.possivel, 'p') || `<tr><td colspan="${f.colunas.length + 2}" class="apagado">Nenhuma proposta em aberto com valor.</td></tr>`}
+          <tr class="fn-forte"><td>= Total das possíveis</td>${f.colunas.map((c) => cel(f.fx.totalPossivel[c])).join('')}${cel(totalLinha(f.fx.totalPossivel))}</tr>` : ''}
+        ${sub('Saídas')}
+        ${f.tiposSaida.filter(([k]) => f.colunas.some((c) => f.said[k][c])).map(([k, t]) => `<tr><td>${t}</td>${f.colunas.map((c) => cel(f.said[k][c], 'color:var(--erro)')).join('')}${cel(totalLinha(f.said[k]), 'color:var(--erro)')}</tr>`).join('')}
+        <tr class="fn-forte"><td>= Total das saídas</td>${f.porCol.map((x) => cel(x.sai, 'color:var(--erro)')).join('')}${cel(D.soma(f.porCol, (x) => x.sai), 'color:var(--erro)')}</tr>
+        <tr class="fn-forte"><td>Saldo do ${f.porAno ? 'ano' : 'mês'}</td>${f.porCol.map((x) => `<td class="fn-num" style="text-align:right;${x.saldo < 0 ? 'color:var(--erro)' : ''}">${n0(x.saldo)}</td>`).join('')}${cel(D.soma(f.porCol, (x) => x.saldo))}</tr>
+        <tr class="fn-forte"><td>${f.realizado ? 'Acumulado no período' : 'Saldo no fim'}</td>${f.porCol.map((x) => `<td class="fn-num" style="text-align:right;${x.acum < 0 ? 'color:var(--erro)' : ''}">${n0(x.acum)}</td>`).join('')}<td></td></tr>
+        ${!f.realizado && possiveis && f.fx.possivel.length ? `<tr><td>Saldo no fim, se as possíveis fecharem</td>${f.porCol.map((x) => `<td class="fn-num" style="text-align:right">${n0(x.acumP)}</td>`).join('')}<td></td></tr>` : ''}
       </tbody></table></div>
-      <p class="peq mt">Menor saldo: <b style="${proj.menor.saldo < 0 ? 'color:var(--erro)' : ''}">${dinheiro(proj.menor.saldo)}</b> no fim de ${F.nomeMes(proj.menor.mes)} · em 6 meses: <b>${dinheiro(proj.final)}</b>. O que venceu e não entrou (ou não foi pago) conta no mês atual.</p>`;
-    const cb = box.querySelector('#ds-ret');
-    if (cb) cb.addEventListener('change', () => { est.retiradas = cb.checked; guardar(); desenharCaixa(ano); });
-    box._real = real; box._proj = proj;
+      <p class="peq apagado">${f.porAno ? `* ${hoje.slice(0, 4)} a partir deste mês. ` : '* este mês. '}${f.realizado ? '' : `Impostos: ${est.impostos === 'fixo' ? `${String(Number(dreCfg.imposto_pct || 15)).replace('.', ',')}% do faturado` : `a alíquota real (${String(d.aliquota.pct).replace('.', ',')}%)`} sobre o faturamento do mês anterior, pagos no mês. Mentores: o que fizeram no mês anterior. Custos fixos: os cadastrados em Ajustes, até alguém desligar.`}</p>`;
+    box.querySelector('#ds-fx-per').addEventListener('change', (ev) => { est.fluxo = ev.target.value; guardar(); desenharCaixa(); });
+    box.querySelector('#ds-fx-pos')?.addEventListener('change', (ev) => { est.fluxoPossiveis = ev.target.checked; guardar(); desenharCaixa(); });
+    box.querySelector('#ds-ret')?.addEventListener('change', (ev) => { est.retiradas = ev.target.checked; guardar(); desenharCaixa(); });
+    box.querySelector('#ds-fx-todos').addEventListener('click', () => {
+      est.fluxoAbertos = abertos.size ? [] : [...f.fx.contratado.map((x) => `c:${x.empresa_id || ''}`), ...f.fx.possivel.map((x) => `p:${x.empresa_id || ''}`)]; guardar(); desenharCaixa(); });
+    box.querySelectorAll('[data-abrir]').forEach((tr) => tr.addEventListener('click', () => {
+      const k = tr.dataset.abrir; const l = new Set(est.fluxoAbertos || []); if (l.has(k)) l.delete(k); else l.add(k); est.fluxoAbertos = [...l]; guardar(); desenharCaixa(); }));
+    box._fluxo = f;
   };
 
   // ---------- Excel ----------
@@ -385,22 +444,37 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
     const anosCli = hist.map((h) => h.ano);
     aba('Clientes por ano', [['Cliente (nome fantasia)', 'Razão social', ...anosCli, 'Total'], ...D.clientesPorAno(nf.itens, { cnpj, anos: anosCli }).map((c) => [nomeEmp(c.empresa_id), razaoEmp(c.empresa_id), ...anosCli.map((a) => c.porAno[a] || 0), c.total])]);
     aba('Programas por ano', [['Programa', ...anosCli, 'Total', 'Clientes'], ...D.programasPorAno(nf.itens, { cnpj, anos: anosCli }).map((c) => [c.chave, ...anosCli.map((a) => c.porAno[a] || 0), c.total, c.clientes.size])]);
-    const so = (l) => (cnpj === 'todos' ? l : l.filter((x) => x.cnpj === cnpj));
-    aba('Receita', [['Situação', 'Cliente', 'Descrição', 'Data', 'Vencimento', 'Dias de atraso', 'Valor'],
-      ...so(receita.contratado).map((x) => ['Contratado a realizar', nomeEmp(x.empresa_id), x.descricao, x.data, '', '', x.valor]),
-      ...so(receita.aFaturar).map((x) => ['Realizado a faturar', nomeEmp(x.empresa_id), x.descricao, x.data, '', '', x.valor]),
-      ...so(receita.aReceber).map((x) => [x.atraso ? 'Vencido' : 'A vencer', nomeEmp(x.empresa_id), x.descricao, x.emissao || x.data, x.vencimento, x.atraso || 0, x.valor])]);
     const dreBox = el.querySelector('#ds-dre')._dre;
     if (dreBox) {
-      const ks = [['Receita bruta (notas emitidas)', 'receita'], ['Impostos', 'impostos'], ['Receita líquida', 'liquida'], ['Mentores parceiros', 'parceiros'], ['Custos diretos dos programas', 'diretos'],
-        ['Margem de contribuição', 'margem'], ['Despesas da empresa', 'empresa'], ['Parcelamento de impostos antigos e taxas', 'parcelamento'], ['Guias de imposto para conferir', 'confirmar'], ['Resultado operacional', 'operacional'], ...(socia ? [['Pró-labore das sócias', 'proLabore'], ['Resultado do mês', 'resultado'], ['Despesas pessoais das sócias', 'socias'], ['Retiradas das sócias', 'retiradas']] : [])];
-      aba(`DRE ${ano}`, [['', ...dreBox.meses.map((l) => maiuscula(F.nomeMes(l.mes, true))), 'Acumulado'], ...ks.map(([t, k]) => [t, ...dreBox.meses.map((l) => l[k]), dreBox.acumulado[k]])]);
+      const ks = [['Receita bruta (notas emitidas)', 'receita'], ['Simples Nacional', 'impostos'], ['INSS do pró-labore', 'inss'], ['Receita líquida', 'liquida'], ['Mentores parceiros', 'parceiros'], ['Custos diretos dos programas', 'diretos'],
+        ['Sobra depois dos custos dos programas', 'margem'], ['Despesas da empresa', 'empresa'], ['Parcelamento de impostos antigos e taxas', 'parcelamento'], ['Guias de imposto para conferir', 'confirmar'], ['Resultado operacional', 'operacional'],
+        ...(socia ? [['Pró-labore das sócias', 'proLabore'], ['Líquido Mentorei', 'resultado'], ['Margem (%)', 'resultadoPct']] : [['Margem (%)', 'operacionalPct']])];
+      const linhasDre = ks.map(([t, k]) => [t, ...dreBox.meses.map((l) => l[k]), dreBox.acumulado[k]]);
+      if (dreBox.acumulado.dist) {
+        const dd = (t, f) => [t, ...dreBox.meses.map((l) => (l.dist ? f(l.dist) : null)), f(dreBox.acumulado.dist)];
+        linhasDre.push([], dd('Caixa da empresa', (x) => x.caixa), dd('Total a distribuir', (x) => x.distribuir));
+        dreBox.acumulado.dist.partes.forEach((sc, i) => linhasDre.push(dd(`Parte de ${sc.nome.split(' ')[0]} (${sc.pct}%)`, (x) => x.partes[i].parte)));
+        dreBox.acumulado.dist.partes.forEach((sc, i) => linhasDre.push(dd(`Total a receber: ${sc.nome.split(' ')[0]}`, (x) => x.partes[i].total)));
+        dreBox.acumulado.dist.partes.forEach((sc, i) => linhasDre.push(dd(`Retiradas já feitas: ${sc.nome.split(' ')[0]}`, (x) => x.partes[i].retirado)));
+        dreBox.acumulado.dist.partes.forEach((sc, i) => linhasDre.push(dd(`Falta receber: ${sc.nome.split(' ')[0]}`, (x) => x.partes[i].falta)));
+      }
+      aba(`DRE ${ano}`, [['', ...dreBox.meses.map((l) => maiuscula(F.nomeMes(l.mes, true))), 'Acumulado'], ...linhasDre]);
     }
-    const cx = el.querySelector('#ds-caixa');
-    if (cx._real) aba(`Caixa realizado ${ano}`, [['Mês', 'Recebido', 'Outras entradas', 'Contas pagas', 'Retiradas das sócias', 'Para a reserva', 'Saldo do mês', 'Acumulado'],
-      ...cx._real.meses.map((l) => [maiuscula(F.nomeMes(l.mes)), l.recebido, l.outras, D.arred(l.pago + l.pessoais), l.retiradas, l.reserva, l.saldo, l.acumulado])]);
-    if (cx._proj) aba('Caixa projetado', [['Mês', 'Saldo no começo', 'Entra', 'Sai', 'Saldo no fim'], ...cx._proj.meses.map((x) => [maiuscula(F.nomeMes(x.mes)), x.inicio, x.entra, x.sai, x.saldo]),
-      [], ['Data', 'O quê', 'Valor'], ...cx._proj.meses.flatMap((x) => x.itens).sort((a, b) => a.dia.localeCompare(b.dia)).map((m) => [m.dia, m.rotulo, m.valor])]);
+    const fl = el.querySelector('#ds-caixa')._fluxo;
+    if (fl) {
+      const col = fl.colunas;
+      const linhas = [['Fluxo de caixa', ...col.map((c) => (fl.porAno ? c : maiuscula(F.nomeMes(c, true)))), 'Total']];
+      const ln = (t, o) => [t, ...col.map((c) => o[c] || 0), D.soma(col, (c) => o[c] || 0)];
+      if (!fl.realizado) linhas.push(['Saldo no começo', ...fl.porCol.map((x, i) => (i ? fl.porCol[i - 1].acum : fl.saldoIni)), '']);
+      linhas.push([fl.realizado ? 'Entrou' : 'Entradas: contratado e vendido']);
+      for (const cl of fl.fx.contratado) { linhas.push(ln(cl.empresa_id ? nomeEmp(cl.empresa_id) : 'Sem cliente', cl.porCol)); for (const ct of cl.contratos) linhas.push(ln(`   ${ct.titulo}`, ct.porCol)); }
+      linhas.push(ln('Total das entradas', fl.fx.totalContratado));
+      if (!fl.realizado && fl.fx.possivel.length) { linhas.push(['Possíveis receitas (não entram no saldo)']); for (const cl of fl.fx.possivel) { linhas.push(ln(cl.empresa_id ? nomeEmp(cl.empresa_id) : 'Sem cliente', cl.porCol)); for (const ct of cl.contratos) linhas.push(ln(`   ${ct.titulo}`, ct.porCol)); } }
+      linhas.push(['Saídas']);
+      for (const [k, t] of fl.tiposSaida) if (col.some((c) => fl.said[k][c])) linhas.push(ln(t, fl.said[k]));
+      linhas.push(['Total das saídas', ...fl.porCol.map((x) => x.sai)], ['Saldo', ...fl.porCol.map((x) => x.saldo)], [fl.realizado ? 'Acumulado' : 'Saldo no fim', ...fl.porCol.map((x) => x.acum)]);
+      aba('Fluxo de caixa', linhas);
+    }
     XLSX.writeFile(wb, `Desempenho financeiro Mentorei ${hoje}.xlsx`);
   };
 

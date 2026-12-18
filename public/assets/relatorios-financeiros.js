@@ -82,7 +82,7 @@ export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'princ
     if (cnpj === 'outro') vale = true;                                 // o CNPJ novo nunca está nas notas importadas
     else if (nota) { vale = true; usadas.add(nota); }                  // a linha fica no lugar da nota
     else vale = num ? true : l.data > corte;
-    if (vale) itens.push({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor), cnpj, origem: 'plataforma', ref: l.id, programa: programaDe(l) || null });
+    if (vale) itens.push({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor), cnpj, origem: 'plataforma', ref: l.id, nf: num, plano: l.plano_id || null, programa: programaDe(l) || null });
   }
   for (const n of notas) {
     if (!n.emissao || !n.empresa_id || usadas.has(n) || n.cancelada_em) continue;
@@ -358,4 +358,75 @@ export function previsao({ hoje, meses = 12, linhas = [], planos = [], cnpjDe = 
     return { ...x, feito: arred(x.feito), recebimento: arred(x.recebimento), previsto: arred(x.contratado.total + x.estimado.total) };
   });
   return { meses: meses2, semPlano, total: soma(meses2, (x) => x.previsto), ultimo };
+}
+
+// ---------- ticket médio (18/12/2026, pedido da Juliana: "a fórmula está errada; o comum é dividir o valor faturado pela quantidade
+// de vendas") ----------
+// VENDA = um contrato: o plano de faturamento da turma ou mentoria (todas as parcelas e módulos dele). Nas notas antigas, sem plano:
+// o mesmo cliente atendido + o mesmo programa, com notas a menos de 6 meses uma da outra (passou disso, é uma venda nova).
+// Uma venda entra no período quando começa nele (a primeira nota ou parcela) e conta com o valor INTEIRO do contrato, inclusive as
+// parcelas que ainda vão vir. Assim o ticket é "quanto vale, em média, cada venda que fizemos".
+export function vendasDe(itens) {
+  const grupos = new Map();
+  for (const x of itens) {
+    const k = x.plano ? `p:${x.plano}` : `n:${x.empresa_id}|${x.programa || ''}`;
+    (grupos.get(k) || grupos.set(k, []).get(k)).push(x);
+  }
+  const vendas = [];
+  for (const [k, xs] of grupos) {
+    const ord = xs.slice().sort((a, b) => a.data.localeCompare(b.data));
+    let atual = null;
+    for (const x of ord) {
+      if (!atual || (!k.startsWith('p:') && diasEntre(atual.ultima, x.data) > 180)) {
+        atual = { chave: `${k}#${vendas.length}`, empresa_id: x.empresa_id, programa: x.programa || null, plano: x.plano || null, inicio: x.data, ultima: x.data, valor: 0, itens: 0, cnpj: x.cnpj };
+        vendas.push(atual);
+      }
+      atual.valor += x.valor; atual.itens += 1; atual.ultima = x.data;
+    }
+  }
+  return vendas.map((v) => ({ ...v, valor: arred(v.valor) }));
+}
+// tipo de serviço pelo programa
+export function tipoDeServico(programa) {
+  const t = semAcento(programa || '');
+  if (!t || t === 'programa nao informado') return 'Sem programa';
+  if (/mentoria individual/.test(t)) return 'Mentoria individual';
+  if (/palestra|live|workshop/.test(t)) return 'Palestras e workshops';
+  if (/consultoria|planejamento estrategico|tutoria/.test(t)) return 'Consultoria e projetos';
+  if (/reembolso/.test(t)) return 'Reembolso de despesas';
+  return 'Trilhas, programas e treinamentos';
+}
+export const ehPessoaFisica = (e) => !!e && (soNumeros(e.cnpj).length === 11 || /pessoa f[ií]sica/i.test(e.segmento || ''));
+// Os jeitos de medir o ticket médio no período. emp(id) → cadastro da empresa; horas = total de horas de aula e sessão no período
+// (encontrosPorCliente); vendas = vendasDe(todos os itens). Notas do CNPJ escolhido: filtro.cnpj.
+export function ticketMedio({ itens, vendas, filtro, emp = () => null, horasDoCliente = () => 0 }) {
+  const no = (d) => d >= filtro.de && d <= filtro.ate;
+  const doCnpj = (x) => !filtro.cnpj || filtro.cnpj === 'todos' || x.cnpj === filtro.cnpj;
+  // reembolso de despesas não é venda
+  const vs = vendas.filter((v) => no(v.inicio) && doCnpj(v) && tipoDeServico(v.programa) !== 'Reembolso de despesas');
+  const fat = filtrar(itens, filtro);
+  const totalFat = soma(fat, (x) => x.valor);
+  const porVenda = vs.length ? arred(soma(vs, (v) => v.valor) / vs.length) : 0;
+  const clientes = porCliente(itens, filtro);
+  const pj = clientes.filter((c) => !ehPessoaFisica(emp(c.empresa_id))), pf = clientes.filter((c) => ehPessoaFisica(emp(c.empresa_id)));
+  const media = (l) => (l.length ? arred(soma(l, (c) => c.faturado) / l.length) : 0);
+  const horas = clientes.reduce((a, c) => a + Number(horasDoCliente(c.empresa_id) || 0), 0);
+  const fatComHoras = soma(clientes.filter((c) => horasDoCliente(c.empresa_id) > 0), (c) => c.faturado);
+  const notas = new Set(fat.map((x) => (x.origem === 'nota' ? `n:${x.ref}` : x.nf ? `n${x.cnpj === 'outro' ? 'o' : ''}:${x.nf}` : `l:${x.ref}`))).size;
+  const agrupar2 = (chave) => {
+    const m = new Map();
+    for (const v of vs) { const g = chave(v); const x = m.get(g) || { grupo: g, vendas: 0, valor: 0, clientes: new Set() }; x.vendas += 1; x.valor += v.valor; x.clientes.add(v.empresa_id); m.set(g, x); }
+    return [...m.values()].map((x) => ({ grupo: x.grupo, vendas: x.vendas, valor: arred(x.valor), clientes: x.clientes.size, ticket: arred(x.valor / x.vendas) })).sort((a, b) => b.valor - a.valor);
+  };
+  const porClienteVenda = new Map();
+  for (const v of vs) { const x = porClienteVenda.get(v.empresa_id) || { empresa_id: v.empresa_id, vendas: 0, valor: 0, programas: new Set() }; x.vendas += 1; x.valor += v.valor; if (v.programa) x.programas.add(v.programa); porClienteVenda.set(v.empresa_id, x); }
+  return {
+    vendas: vs, nVendas: vs.length, valorVendas: arred(soma(vs, (v) => v.valor)), porVenda,
+    porEmpresa: media(pj), nEmpresas: pj.length, porPessoaFisica: media(pf), nPessoasFisicas: pf.length,
+    porHora: horas ? arred(fatComHoras / horas) : 0, horas: Math.round(horas * 10) / 10,
+    porNota: notas ? arred(totalFat / notas) : 0, notas,
+    porTipo: agrupar2((v) => tipoDeServico(v.programa)),
+    porSistema: agrupar2((v) => sistemaDe(emp(v.empresa_id))),
+    porCliente: [...porClienteVenda.values()].map((x) => ({ empresa_id: x.empresa_id, vendas: x.vendas, valor: arred(x.valor), ticket: arred(x.valor / x.vendas), programas: [...x.programas] })).sort((a, b) => b.valor - a.valor),
+  };
 }

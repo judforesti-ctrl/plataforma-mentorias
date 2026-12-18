@@ -38,7 +38,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
   const despAno = d.despesas.filter((x) => x.data >= `${ano}-01-01` && x.data <= hoje && x.categoria !== 'socia');
   const custosAno = F.soma(despAno, (x) => x.valor);
   const variaveisAno = F.soma(despAno.filter((x) => !x.fixa_id && x.categoria !== 'impostos'), (x) => x.valor);
-  const fixo = F.soma(d.fixas.filter((f) => f.ativo !== false), (f) => f.valor);
+  const fixo = F.soma(d.fixas.filter(F.ehCustoFixo), (f) => f.valor);
   const pctVariavel = faturadoAno ? variaveisAno / faturadoAno * 100 : 0;
   const equilibrio = F.pontoDeEquilibrio({ fixo, pctImposto: d.aliquota.pct, pctVariavel });
   // outros custos variáveis (viagem, impressão, material…): média dos 3 últimos meses fechados
@@ -102,7 +102,6 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
         <div class="cartao numero"><b>${reais(equilibrio)}</b><span>ponto de equilíbrio: faturamento do mês que paga o fixo, o imposto e os custos variáveis (${pct(pctVariavel)} do faturado)</span></div>
         <div class="cartao numero"><b>${cobre == null ? '—' : `${cobre.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses`}</b><span>de custo fixo cobertos pela reserva</span></div>
         <div class="cartao numero"><b>${prazoMedio == null ? '—' : `${prazoMedio} dias`}</b><span>${prazoMedio == null ? 'prazo médio de recebimento (aparece quando houver notas recebidas pela plataforma)' : 'prazo médio entre a nota e o dinheiro na conta'}</span></div>
-        <div class="cartao numero"><b>${reais(emitidoAberto)}</b><span>em notas emitidas esperando pagamento${atrasado ? ` · <b style="font-size:13px;color:var(--erro)">${dinheiro(atrasado)} atrasado (${pct(atrasado / emitidoAberto * 100)})</b>` : ''}</span></div>
         <div class="cartao numero" id="pn-concentracao"></div>
         <div class="cartao numero" id="pn-ticket"></div>
       </div>
