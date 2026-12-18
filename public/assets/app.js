@@ -128,6 +128,8 @@ const GRUPOS = [
     { nome: 'Painel', icone: 'layout-dashboard', rota: '#/painel', pode: ehAdmin },
     { nome: 'Mentores', icone: 'graduation-cap', rota: '#/mentores', pode: ehAdmin },
     { nome: 'Planejamento 2027', icone: 'compass', rota: '/planejamento.html', pode: noPlanejamento },
+    // Estudo de novos investimentos (pedido da Juliana, 18/12/2026): simular curso, formação, contratação… com os números do Financeiro
+    { nome: 'Estudo de investimentos', icone: 'calculator', rota: '#/investimentos', pode: ehAdmin },
     { nome: 'Aulas ao vivo', icone: 'radio', rota: '#/aulas-ao-vivo', pode: ehAdmin },
     { nome: 'Avaliações', icone: 'star', rota: '#/avaliacoes', pode: ehAdmin },
   ] },
@@ -191,6 +193,7 @@ const ROTAS = {
   comercial: () => import('./telas/comercial.js'),
   conversas: () => import('./telas/conversas.js'),
   financeiro: () => import('./telas/financeiro.js'),
+  investimentos: () => import('./telas/investimentos.js'),
   clientes: () => import('./telas/clientes.js'),
   checklist: () => import('./telas/checklist.js'),
   aprovacoes: () => import('./telas/aprovacoes.js'),

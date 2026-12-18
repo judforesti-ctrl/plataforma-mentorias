@@ -471,11 +471,15 @@ async function formularioDoPedido(ctx, el, id) {
 async function formulario(ctx, el, a) {
   if (!ctx.ehAdmin) { el.innerHTML = '<div class="aviso erro">Só a administração (sócias e coordenação) sobe pedidos de aprovação.</div>'; return; }
   const novo = !a;
-  const x = a || { tipo: 'votacao', anexos: [], pessoas: [] };
+  // rascunho vindo de outra tela (Estudo de investimentos → "Levar para aprovação", 18/12/2026): título, texto, custo, área e o link
+  let rascunho = null;
+  if (novo) { try { rascunho = JSON.parse(sessionStorage.getItem('mentorei.aprovacaoRascunho') || 'null'); sessionStorage.removeItem('mentorei.aprovacaoRascunho'); } catch (_) { rascunho = null; } }
+  const x = a || { tipo: 'votacao', anexos: [], pessoas: [], ...(rascunho ? { titulo: rascunho.titulo, descricao: rascunho.descricao, custo: rascunho.custo, area: rascunho.area,
+    anexos: Array.isArray(rascunho.anexos) ? rascunho.anexos : [] } : {}) };
   el.innerHTML = `
     <div class="cab"><div><p class="peq"><a href="${novo ? '#/aprovacoes' : `#/aprovacoes/${x.id}`}">‹ ${novo ? 'Aprovações' : 'Voltar ao pedido'}</a></p>
       <h1>${novo ? 'Novo pedido de aprovação' : x.situacao === 'informada' ? 'Corrigir e avisar de novo' : `Nova versão do pedido (versão ${x.versao + 1})`}</h1>
-      <p class="sub">${novo ? 'Escreva como se a pessoa fosse ler no celular: o que é, por que e quanto custa.' : 'As respostas da versão atual ficam guardadas no histórico e todas as pessoas marcadas respondem de novo.'}</p></div></div>
+      <p class="sub">${novo && rascunho ? 'Já preenchi com o estudo do investimento: confira o texto, marque quem aprova e envie.' : novo ? 'Escreva como se a pessoa fosse ler no celular: o que é, por que e quanto custa.' : 'As respostas da versão atual ficam guardadas no histórico e todas as pessoas marcadas respondem de novo.'}</p></div></div>
     <div id="apv-form"><p class="carregando">Carregando a equipe…</p></div>`;
   const equipe = await lerEquipe(ctx);
   const marcados = new Set(novo ? equipe.filter((p) => p.grupo === 'socias' && p.id !== ctx.perfil.id).map((p) => p.id) : x.pessoas.map((p) => p.perfil_id));
@@ -577,6 +581,10 @@ async function formulario(ctx, el, a) {
       const r = await sb.from('aprovacoes').insert({ ...dados, tipo, criado_por: ctx.perfil.id }).select('id').single();
       if (r.error) { avisar(faltaScript(r.error) ? 'Falta rodar o script 97-aprovacoes.sql no Supabase.' : explicarErro(r.error), true); desfazer(); return; }
       id = r.data.id;
+      // o estudo de investimento que virou este pedido passa para "Na aprovação" e guarda o pedido (script 104)
+      if (rascunho && rascunho.origem && rascunho.origem.tipo === 'investimento' && rascunho.origem.id) {
+        await sb.from('investimentos_estudos').update({ aprovacao_id: id, situacao: 'aprovacao' }).eq('id', rascunho.origem.id).then(() => {}, () => {});
+      }
       const p = await sb.from('aprovacao_pessoas').insert(pessoas.map((pid) => ({ aprovacao_id: id, perfil_id: pid })));
       if (p.error) { avisar(`O pedido foi criado, mas não consegui marcar as pessoas: ${explicarErro(p.error)}`, true); location.hash = `#/aprovacoes/${id}`; return; }
     } else {

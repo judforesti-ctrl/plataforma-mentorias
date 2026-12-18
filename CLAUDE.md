@@ -2178,6 +2178,50 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Supabase e Brevo de mentira; t.py, t2.py, t3.py e t4.py telas no Chrome sem janela com web/teste/supabase-falso.js, que imita
   as funções do script 103 em JavaScript; sync.sh copia public/ trocando o base.js).
 
+- ESTUDO DE NOVOS INVESTIMENTOS (2026-12-18, script 104; pedido da Juliana: "dentro da gestão, uma aba de estudo de novos
+  investimentos conectada com todas as informações do financeiro, para simular o impacto de um curso, uma formação ou uma contratação
+  nova nos nossos custos ao longo dos meses ou anos; da maneira mais inteligente, verificando exatamente todos os números, e de muito
+  fácil usabilidade"). Gestão › "Estudo de investimentos" (`#/investimentos`, só administração; ícone calculator no menu.js).
+  `telas/investimentos.js` + contas puras em `public/assets/investimentos-regras.js` (testadas no Node com os dados reais de 18/12:
+  /home/claude/teste-invest, fora do git: regras.mjs, inv.mjs; telas no Chrome sem janela com web/assets/teste/supabase-falso.js e
+  db.json, t.py/t3.py/t4.py; sync.sh copia public/ trocando o createClient do base.js). Tabela `investimentos_estudos` (titulo, tipo,
+  situacao estudo|aprovacao|aprovado|descartado, area, dados jsonb {porque, horizonte 12|24|36|60, inicio 'AAAA-MM', horas, base
+  (só o que a pessoa mudou), itens}, aprovacao_id, criado/atualizado por (gatilho de carimbo); RLS eh_admin()). Sem o 104 a tela avisa.
+  BASE (tudo do Financeiro; `financeiro.js` passou a exportar `carregar`): faturamento = notas emitidas (`D.faturamentoNF`, como o
+  Desempenho); "ritmo de hoje" = faturado nos últimos 12 meses até hoje × o PESO de cada mês (média da parte do ano que cai em cada mês
+  nos 3 últimos anos completos; em dezembro o ano atual já conta) e nunca menos que o contratado do mês (`R.previsao`: planos + vendas
+  fechadas sem plano); "crescendo X% ao ano" (o 1º ano já cresce); "só o contratado". Imposto da base = alíquota efetiva das guias de 12
+  meses (`D.aliquotaEfetiva`; se a DRE estiver no jeito 'fixo', o % dela). Custo de entrega % = (mentores parceiros + custos diretos) ÷
+  faturado da DRE dos 12 meses fechados (`D.dre` com os mesmos parâmetros do Desempenho). Despesas da empresa = média dos 6 meses
+  fechados da DRE (empresa + parcelamento + INSS), nunca menos que as contas fixas (`F.ehCustoFixo`). Ticket médio = o de Relatórios
+  (`R.ticketMedio` por venda, 12 meses). Reserva = `F.saldoReserva` (fundo de reserva; a conta corrente NÃO entra: já tem destino).
+  Imposto sobre VENDA NOVA = alíquota NOMINAL da faixa do Simples Anexo III (CNAE 8599-6/04, sem fator R) pelo faturamento de 12 meses
+  da FSK (`I.ANEXO_III`, `faixaDoSimples`): cada real a mais paga a nominal (16% na faixa 4), não a média (~13,5%); mostra quanto falta
+  para a faixa seguinte (21%). Cada estudo pode mudar qualquer número da base ("Mudar algum número da base", `dados.base`).
+  ITENS (`valorDoItem`): custo = clt (salário + 13º 1/12 + férias 1/12×4/3 + FGTS 8% sobre os três + reserva da multa 40% do FGTS
+  opcional + VR + VT acima de 6% do salário + saúde + outros; SEM INSS patronal: no Anexo III a CPP está no DAS; `custoClt`, conferido:
+  4.500 + VR 600 + VT 300 = R$ 6.607), pj, mensal (com gasto de entrada à parte), anual (anos), unico (parcelas, centavos na última);
+  retorno = receita (por mês, rampa até o valor cheio, comissão %, paga o imposto da venda nova e o custo de entrega, ambos mudáveis no
+  item), venda (uma vez ou parcelada) e economia (entra inteira). Reajuste % ao ano no aniversário do início (padrão 5,3% em CLT e PJ =
+  IPCA esperado para 2027 no Focus de 07/12/2026). Modelos: CLT, PJ, curso ou formação, ferramenta, marketing, novo produto, compra,
+  em branco e "uma função do Planejamento 2027" (PESSOAS do conteúdo + salários de finpremissas/pessoas, `itemDaFuncao`).
+  SIMULAÇÃO (`simular`, por competência): sobra = faturamento − imposto − entrega − despesas da empresa (= resultado operacional);
+  efeito = retorno líquido − custo. Só para as SÓCIAS (como a DRE: a Cintia vê até a sobra): − pró-labore = líquido; mês positivo:
+  10% vai para a reserva e 90% para a distribuição (participação de Ajustes); mês negativo: a reserva cobre. Colchão = 3 meses (mudável)
+  das contas fixas de hoje + as recorrentes do investimento. VEREDITO: sócias pela reserva (acaba = vermelho "Não cabe como está";
+  abaixo do colchão em meses novos = amarelo "Cabe, mas aperta"; senão "Cabe com folga"); Cintia pela sobra. `melhorInicio` testa
+  começar 1 a 6 meses depois e sugere com botão (jan e fev são fracos). Resumo: custo por mês (1º ano) e de uma vez, 1º ano, período,
+  payback e o pior momento, venda nova para empatar por mês e no período + quantas vendas pelo ticket, sobra média sem × com, ponto de
+  equilíbrio, horas das sócias liberadas × hora da sócia (não entra no caixa), e (sócias) a diferença média por mês de cada uma e o
+  menor valor da reserva. Gráficos: reserva (sócias) ou sobra (Cintia) sem × com + colchão tracejado, e o acumulado do investimento
+  (azul #2a78d6 × laranja #eb6834, validados; dica com a linha que segue o mouse ou as setas). Mês a mês por ano, "De onde vem cada
+  número" (memória de cálculo com a DRE dos 12 meses) e Excel (mês a mês, resumo, itens). Lista: filtro, "Ver juntos" (vários estudos
+  somados, `#/investimentos/juntos/<id>,<id>`, com a base sem as mudanças de cada um). "Levar para aprovação": salva o rascunho em
+  sessionStorage 'mentorei.aprovacaoRascunho' {titulo, descricao, custo, area, anexos [link do estudo], origem {tipo:'investimento', id}}
+  e abre `#/aprovacoes/nova` já preenchido (aprovacoes.js); ao criar, o estudo ganha aprovacao_id e situação "Na aprovação"; pedido
+  aprovado → o estudo vira "Aprovado" ao abrir a lista. O texto do pedido NÃO leva pró-labore nem a parte de cada sócia (o pedido pode
+  ir para a Cintia ou um mentor). Duplicar (para comparar versões) e apagar.
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

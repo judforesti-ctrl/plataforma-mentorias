@@ -28,7 +28,7 @@ const textoAliquota = (d) => (d.aliquota.estimada ? `${pctBR(d.aliquota.pct)} (e
   : `${pctBR(d.aliquota.pct)} (o que foi pago de imposto nos últimos 3 meses ÷ o faturado)`);
 
 // ---------- dados ----------
-async function carregar() {
+export async function carregar() {
   const pedir = (t, sel = '*', f = (q) => q) => f(sb.from(t).select(sel));
   // empresas passam de 1.000 (prospecção): o Supabase devolve no máximo 1.000 por pedido, então lê em páginas
   const pedirTodas = async (t, sel) => { const out = []; for (let de = 0; de < 50000; de += 1000) { const r = await sb.from(t).select(sel).order('id').range(de, de + 999); if (r.error) return r; out.push(...(r.data || [])); if ((r.data || []).length < 1000) break; } return { data: out, error: null }; };
