@@ -1167,7 +1167,9 @@ button.fn-barra:hover, button.fn-barra:focus-visible { background: var(--faixa);
 .ds-fx-cli:hover td { background: var(--faixa); }
 
 /* ---------- Comercial › Painel do consultor (telas/comercial.js, 18/12/2026) ---------- */
-.cm-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.cm-numeros { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.cm-numeros + :not(.cm-numeros) { margin-top: 18px; }
+.cm-numeros > .cartao { margin-top: 0; }
 @media (max-width: 1000px) { .cm-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .cm-numeros { grid-template-columns: minmax(0, 1fr); } }
 .cm-num { display: grid; gap: 2px; text-decoration: none; color: inherit; align-content: start; }
@@ -1288,3 +1290,17 @@ button.fn-barra:hover, button.fn-barra:focus-visible { background: var(--faixa);
   .cv-voltar { display: inline-flex; }
   .cv-msg { max-width: 88%; }
 }
+
+/* Painéis arrumados por cada pessoa (paineis.js, script 102): lista de retornos/propostas no painel do consultor e a janela "Arrumar meu painel" */
+.cm-linha-lista { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+.cm-linha-lista > span:first-child { min-width: 0; }
+.cm-linha-lista > span:last-child { flex: none; white-space: nowrap; }
+.pn-lista h4 { font-size: 15px; margin: 0 0 2px; }
+.pn-item { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--linha); }
+.pn-item.pn-oculto .pn-check b { color: var(--apagado); }
+.pn-check { flex: 1; display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-width: 0; }
+.pn-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--petroleo); flex: none; }
+.pn-check span { display: grid; gap: 1px; min-width: 0; }
+.pn-botoes { display: flex; gap: 6px; flex: none; }
+.pn-botoes .btn[disabled] { opacity: .35; }
+@media (max-width: 560px) { .pn-item { flex-wrap: wrap; } .pn-botoes { margin-left: 28px; } }

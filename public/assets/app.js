@@ -136,19 +136,21 @@ const GRUPOS = [
     { nome: 'Importar planilha', icone: 'file-up', rota: '#/importar', pode: ehAdmin },
     { nome: 'Meu perfil', icone: 'circle-user', rota: '#/perfil', pode: !mentorado && !aluno && !rh },
   ] },
-  { id: 'negocio', nome: 'Negócio', icone: 'briefcase', itens: [
-    { nome: 'Relatórios', icone: 'bar-chart-3', rota: '#/relatorios', pode: ehAdmin },
-    { nome: 'Vendas', icone: 'trending-up', rota: '#/vendas', pode: ehAdmin },
-    { nome: 'Cadastro dos clientes', icone: 'contact', rota: '#/clientes', pode: ehAdmin },
-    { nome: 'Financeiro', icone: 'wallet', rota: '#/financeiro', pode: ehAdmin },
-    { nome: 'Equipe', icone: 'users-round', rota: '#/equipe', pode: ehAdmin },
-  ] },
   // Comercial (pedido da Juliana, 18/12/2026: "onde colocar para não poluir o módulo de vendas, mas conectado com todo o restante"):
-  // o dia a dia de quem vende. Painel do consultor (a casa de quem vende) e Conversas (WhatsApp, Instagram e Messenger, script 101).
-  // Negócio › Vendas continua igual (a gestão comercial). Por enquanto só a administração (sócias e Cintia), como Vendas.
+  // o dia a dia de quem vende. Painel do consultor (a casa de quem vende), Conversas (WhatsApp, Instagram e Messenger, script 101)
+  // e Vendas, que saiu de Negócio no mesmo dia ("já que temos uma aba Comercial, vamos colocar Vendas embaixo dela"; as telas de
+  // Vendas não mudaram). Por enquanto só a administração (sócias e Cintia).
   { id: 'comercial', nome: 'Comercial', icone: 'headset', itens: [
     { nome: 'Painel do consultor', icone: 'gauge', rota: '#/comercial', pode: ehAdmin },
     { nome: 'Conversas', icone: 'messages-square', rota: '#/conversas', pode: ehAdmin },
+    { nome: 'Vendas', icone: 'trending-up', rota: '#/vendas', pode: ehAdmin },
+  ] },
+  // Negócio: o resto da gestão do negócio (relatórios, cadastro dos clientes, financeiro, equipe).
+  { id: 'negocio', nome: 'Negócio', icone: 'briefcase', itens: [
+    { nome: 'Relatórios', icone: 'bar-chart-3', rota: '#/relatorios', pode: ehAdmin },
+    { nome: 'Cadastro dos clientes', icone: 'contact', rota: '#/clientes', pode: ehAdmin },
+    { nome: 'Financeiro', icone: 'wallet', rota: '#/financeiro', pode: ehAdmin },
+    { nome: 'Equipe', icone: 'users-round', rota: '#/equipe', pode: ehAdmin },
   ] },
   ...(rh ? [] : [GRUPO_RH]),
 ];

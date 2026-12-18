@@ -1,9 +1,10 @@
-// Painel da administração: visão geral, empresas e programas, novo programa, novo mentorado e página do programa.
+// Painel da administração: visão geral (arrumada por cada pessoa, script 102), empresas e programas, novo programa, novo mentorado e página do programa.
 import { normalizarMeet } from './meet.js';
 import { pendencias } from './pendencias.js';
 import { juntarTarefas, atrasada as tarefaAtrasada } from '../tarefas.js';
 import { sb, esc, dataBR, dataHoraBR, avisar, explicarErro, localParaISO, hojeISO } from '../base.js';
 import { empresasDoPainel } from '../empresas-ativas.js';
+import { lerArranjo, salvarArranjo, janelaArrumar, visiveis, mostra } from '../paineis.js';
 
 const FREQ = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal' };
 const STATUS_PROG = { planejado: ['Planejado', 'neutro'], em_andamento: ['Em andamento', ''], concluido: ['Concluído', 'neutro'], pausado: ['Pausado', 'alerta'] };
@@ -60,42 +61,82 @@ function numeros(sessoes) {
   return { total: sessoes.length, feitas, faltas, semRegistro, atrasadas, presenca };
 }
 
-async function visaoGeral(ctx, el) {
-  const d = await carregarTudo();
+// Gestão › Painel, arrumado por cada pessoa (pedido da Juliana, 18/12/2026, script 102): "✎ Arrumar meu painel" escolhe quais
+// números e blocos aparecem e em que ordem. O jeito padrão é o painel de sempre. Regras e janela em ../paineis.js.
+export const CATALOGO_SOCIAS = {
+  listas: [
+    { id: 'numeros', nome: 'Números do alto', dica: 'Os cartões com os números da operação (seguem o filtro de empresa e programa).' },
+    { id: 'blocos', nome: 'Blocos do painel', dica: 'De cima para baixo, na ordem desta lista.' },
+  ],
+  blocos: [
+    { id: 'n-mentorados', lista: 'numeros', nome: 'Mentorados ativos' },
+    { id: 'n-sessoes', lista: 'numeros', nome: 'Sessões feitas' },
+    { id: 'n-presenca', lista: 'numeros', nome: 'Presença nas sessões' },
+    { id: 'n-mentores', lista: 'numeros', nome: 'Mentores ativos' },
+    { id: 'n-empresas', lista: 'numeros', nome: 'Empresas com programa ou turma acontecendo' },
+    { id: 'n-turmas', lista: 'numeros', nome: 'Turmas em andamento' },
+    { id: 'n-modulos', lista: 'numeros', nome: 'Módulos abertos' },
+    { id: 'n-agenda-mentores', lista: 'numeros', nome: 'Mentores com agenda à frente' },
+    { id: 'agenda', lista: 'blocos', nome: 'Avisos da agenda', desc: 'Pré-bloqueios, conflitos e o que precisa de atenção na agenda.' },
+    { id: 'vendas', lista: 'blocos', nome: 'Vendas', desc: 'O resumo do comercial: contatos do dia e pipeline.' },
+    { id: 'google', lista: 'blocos', nome: 'Google Agenda', desc: 'A conta Google conectada aos convites.' },
+    { id: 'backup', lista: 'blocos', nome: 'Cópias de segurança', desc: 'Quando foi a última cópia e o botão para baixar.' },
+    { id: 'pendencias', lista: 'blocos', nome: 'Para hoje e pendências', desc: 'Sessões de hoje, registros e tarefas atrasadas, documentos novos.' },
+    { id: 'checklist', lista: 'blocos', nome: 'Checklist da equipe', desc: 'As atividades de cada pessoa da equipe.' },
+    { id: 'grupo', lista: 'blocos', nome: 'Mentoria em grupo', desc: 'Números das trilhas e o resumo das turmas.' },
+    { id: 'mentores', lista: 'blocos', nome: 'Mentores', desc: 'Atalho para cada mentor e as fotos de perfil.' },
+    { id: 'empresas', lista: 'blocos', nome: 'Empresas e programas', desc: 'As empresas com mentoria ou turma acontecendo.' },
+  ],
+};
+
+// os números em linhas de até 4, equilibradas: 6 = 3 + 3, 7 = 4 + 3, 8 = 4 + 4
+const linhasDeQuatro = (ids) => (ids.length <= 4 ? [ids] : [ids.slice(0, Math.ceil(ids.length / 2)), ids.slice(Math.ceil(ids.length / 2))]);
+
+async function visaoGeral(ctx, alvo) {
+  // tudo dentro de uma caixa nova: ao salvar o jeito do painel, a tela é desenhada de novo sem repetir os cliques
+  const el = document.createElement('div');
+  alvo.replaceChildren(el);
+  el.innerHTML = '<p class="carregando">Carregando o painel…</p>';
+  const [d, arranjo] = await Promise.all([carregarTudo(), lerArranjo(sb, 'socias', ctx.perfil.id, CATALOGO_SOCIAS)]);
+  const ver = (id) => mostra(arranjo, id);
+  const blocos = visiveis(arranjo, 'blocos');
+  const comNumeros = visiveis(arranjo, 'numeros');
+  const usaFiltro = comNumeros.length || ver('grupo') || ver('empresas');
   // O filtro do alto lista só as empresas que já tiveram programa ou turma (as da prospecção não têm nada para mostrar aqui).
   const comAlgo = new Set([...d.programas.map((p) => p.empresa_id), ...d.turmas.map((t) => t.empresa_id)]);
+  const HTML = {
+    agenda: '<div id="agenda-avisos" class="mt"></div>',
+    vendas: '<div id="vendas" class="mt"></div>',
+    google: '<div class="cartao mt" id="google"><p class="peq apagado">Verificando a Google Agenda…</p></div>',
+    backup: '<div class="cartao mt" id="backup"><p class="peq apagado">Verificando as cópias de segurança…</p></div>',
+    pendencias: '<h2 class="mt2">Para hoje e pendências</h2><div id="pendencias" class="mt"><p class="carregando">Carregando…</p></div>',
+    checklist: '<h2 class="mt2">Checklist da equipe</h2><div id="checklist" class="mt"><p class="carregando">Carregando…</p></div>',
+    grupo: '<h2 class="mt2">Mentoria em grupo</h2><div id="lms" class="mt"></div><div id="grupo" class="mt"><p class="carregando">Carregando…</p></div>',
+    mentores: `<h2 class="mt2">Mentores</h2>
+      <div class="chips mt">${d.mentores.map((x) => `<a class="btn peq" href="#/pessoa/${x.id}">${esc(x.nome)}</a>`).join('') || '<span class="apagado">Nenhum mentor ativo.</span>'}
+        <a class="btn peq escuro" href="#/equipe">+ Convidar mentor</a></div>
+      <p class="peq apagado mt">Clique no nome para editar foto, contato, trajetória, sala do Meet e texto de apresentação.</p>
+      <div id="fotos" class="mt"></div>`,
+    empresas: `<h2 class="mt2">Empresas e programas</h2>
+      <p class="peq apagado" id="empresas-nota"></p>
+      <div class="linha mt"><button class="btn peq" id="nova-empresa">+ Nova empresa</button><a class="btn peq" href="#/vendas/clientes">Ver todas as empresas</a></div>
+      <div id="empresas" class="mt"></div>
+      <div id="terminados" class="mt"></div>`,
+  };
   el.innerHTML = `
     <div class="cab"><div><h1>Painel</h1><p class="sub">Visão de toda a operação de mentorias.</p></div>
-      <div class="acoes"><a class="btn" href="#/painel/novo-programa">+ Novo programa</a><a class="btn escuro" href="#/painel/novo-mentorado">+ Novo mentorado</a></div></div>
-    <div class="linha" style="margin-bottom:14px">
+      <div class="acoes"><button class="btn" type="button" id="pn-arrumar" title="Escolher o que aparece no seu painel e a ordem">✎ Arrumar meu painel</button>
+        <a class="btn" href="#/painel/novo-programa">+ Novo programa</a><a class="btn escuro" href="#/painel/novo-mentorado">+ Novo mentorado</a></div></div>
+    ${usaFiltro ? `<div class="linha" style="margin-bottom:14px">
       <select id="f-empresa" style="width:auto"><option value="">Todas as empresas</option>${d.empresas.filter((e) => comAlgo.has(e.id)).map((e) => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select>
       <select id="f-programa" style="width:auto"><option value="">Todos os programas</option>${d.programas.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select>
-    </div>
+    </div>` : ''}
     <div id="numeros"></div>
-    <div id="agenda-avisos"></div>
-    <div id="vendas" class="mt"></div>
-    <div class="cartao mt" id="google"><p class="peq apagado">Verificando a Google Agenda…</p></div>
-    <div class="cartao mt" id="backup"><p class="peq apagado">Verificando as cópias de segurança…</p></div>
-    <h2 class="mt2">Para hoje e pendências</h2>
-    <div id="pendencias" class="mt"><p class="carregando">Carregando…</p></div>
-    <h2 class="mt2">Checklist da equipe</h2>
-    <div id="checklist" class="mt"><p class="carregando">Carregando…</p></div>
-    <h2 class="mt2">Mentoria em grupo</h2>
-    <div id="lms" class="mt"></div>
-    <div id="grupo" class="mt"><p class="carregando">Carregando…</p></div>
-    <h2 class="mt2">Mentores</h2>
-    <div class="chips mt">${d.mentores.map((x) => `<a class="btn peq" href="#/pessoa/${x.id}">${esc(x.nome)}</a>`).join('') || '<span class="apagado">Nenhum mentor ativo.</span>'}
-      <a class="btn peq escuro" href="#/equipe">+ Convidar mentor</a></div>
-    <p class="peq apagado mt">Clique no nome para editar foto, contato, trajetória, sala do Meet e texto de apresentação.</p>
-    <div id="fotos" class="mt"></div>
-    <h2 class="mt2">Empresas e programas</h2>
-    <p class="peq apagado" id="empresas-nota"></p>
-    <div class="linha mt"><button class="btn peq" id="nova-empresa">+ Nova empresa</button><a class="btn peq" href="#/vendas/clientes">Ver todas as empresas</a></div>
-    <div id="empresas" class="mt"></div>
-    <div id="terminados" class="mt"></div>`;
+    ${blocos.map((id) => (HTML[id] ? `<div class="pn-bloco" data-bloco="${id}">${HTML[id]}</div>` : '')).join('')}
+    ${!comNumeros.length && !blocos.length ? '<div class="vazio mt">O seu painel está vazio. Clique em "Arrumar meu painel" para escolher o que aparece aqui.</div>' : ''}`;
 
   const desenhar = () => {
-    const fe = el.querySelector('#f-empresa').value, fp = el.querySelector('#f-programa').value;
+    const fe = el.querySelector('#f-empresa')?.value || '', fp = el.querySelector('#f-programa')?.value || '';
     const progs = d.programas.filter((p) => (!fe || p.empresa_id === fe) && (!fp || p.id === fp));
     const progIds = new Set(progs.map((p) => p.id));
     const ments = d.mentorados.filter((m) => progIds.has(m.programa_id));
@@ -117,31 +158,44 @@ async function visaoGeral(ctx, el) {
     const mentoresAtivos = new Set();
     sessFiltro.forEach((s) => { if (s.situacao === 'agendada' && s.data_hora && new Date(s.data_hora).getTime() >= agoraMs) [s.mentor_id, ...(s.outros_mentores || [])].forEach((id) => id && mentoresAtivos.add(id)); });
     modulos.forEach((m) => { if (!(m.data_hora && new Date(m.data_hora).getTime() < limite)) (m.mentores || []).forEach((x) => x.mentor_id && mentoresAtivos.add(x.mentor_id)); });
-    el.querySelector('#numeros').innerHTML = `<div class="grade g4">
-      <div class="cartao numero"><b>${ments.filter((m) => m.status === 'ativo').length}</b><span>mentorados ativos</span></div>
-      <div class="cartao numero"><b>${n.feitas}<small style="font-size:14px;color:var(--apagado)"> de ${n.total}</small></b><span>sessões feitas</span></div>
-      <div class="cartao numero"><b>${n.presenca == null ? '—' : `${n.presenca}%`}</b><span>presença (${n.faltas} faltas)</span></div>
-      <div class="cartao numero"><b>${d.mentores.length}</b><span>mentores ativos</span></div></div>
-    <div class="grade g4 mt">
-      <div class="cartao numero"><b>${contagem.ativas}<small style="font-size:14px;color:var(--apagado)"> de ${contagem.comHistorico}</small></b><span>empresas com programa ou turma acontecendo</span></div>
-      <div class="cartao numero"><b>${g.emAndamento}<small style="font-size:14px;color:var(--apagado)"> de ${g.turmas}</small></b><span>turmas em andamento</span></div>
-      <div class="cartao numero"><b>${g.abertos}<small style="font-size:14px;color:var(--apagado)"> de ${g.modulos}</small></b><span>módulos abertos${g.semPercepcoes ? ` (${g.semPercepcoes} sem percepções)` : ''}</span></div>
-      <div class="cartao numero"><b>${mentoresAtivos.size}<small style="font-size:14px;color:var(--apagado)"> de ${d.mentores.length}</small></b><span>mentores com agenda à frente</span></div></div>
-      ${n.semRegistro || n.atrasadas ? `<div class="aviso mt">${n.semRegistro ? `<b>${n.semRegistro}</b> sessão(ões) já passaram há mais de 48 horas sem registro. ` : ''}${n.atrasadas ? `<b>${n.atrasadas}</b> tarefa(s) atrasada(s).` : ''}</div>` : ''}`;
-    numerosTrilhas(el.querySelector('#lms'), fe || null);
-    desenharEmpresas(el, d, painelEmp, { filtrado: !!(fe || fp) });
+    const de = (v) => `<small style="font-size:14px;color:var(--apagado)"> de ${v}</small>`;
+    const CARTOES = {
+      'n-mentorados': `<div class="cartao numero"><b>${ments.filter((m) => m.status === 'ativo').length}</b><span>mentorados ativos</span></div>`,
+      'n-sessoes': `<div class="cartao numero"><b>${n.feitas}${de(n.total)}</b><span>sessões feitas</span></div>`,
+      'n-presenca': `<div class="cartao numero"><b>${n.presenca == null ? '—' : `${n.presenca}%`}</b><span>presença (${n.faltas} faltas)</span></div>`,
+      'n-mentores': `<div class="cartao numero"><b>${d.mentores.length}</b><span>mentores ativos</span></div>`,
+      'n-empresas': `<div class="cartao numero"><b>${contagem.ativas}${de(contagem.comHistorico)}</b><span>empresas com programa ou turma acontecendo</span></div>`,
+      'n-turmas': `<div class="cartao numero"><b>${g.emAndamento}${de(g.turmas)}</b><span>turmas em andamento</span></div>`,
+      'n-modulos': `<div class="cartao numero"><b>${g.abertos}${de(g.modulos)}</b><span>módulos abertos${g.semPercepcoes ? ` (${g.semPercepcoes} sem percepções)` : ''}</span></div>`,
+      'n-agenda-mentores': `<div class="cartao numero"><b>${mentoresAtivos.size}${de(d.mentores.length)}</b><span>mentores com agenda à frente</span></div>`,
+    };
+    const lista = comNumeros.filter((id) => CARTOES[id]);
+    el.querySelector('#numeros').innerHTML = lista.length ? `${linhasDeQuatro(lista).map((linha, i) => `<div class="grade g4${i ? ' mt' : ''}">${linha.map((id) => CARTOES[id]).join('')}</div>`).join('')}
+      ${n.semRegistro || n.atrasadas ? `<div class="aviso mt">${n.semRegistro ? `<b>${n.semRegistro}</b> sessão(ões) já passaram há mais de 48 horas sem registro. ` : ''}${n.atrasadas ? `<b>${n.atrasadas}</b> tarefa(s) atrasada(s).` : ''}</div>` : ''}` : '';
+    if (ver('grupo')) numerosTrilhas(el.querySelector('#lms'), fe || null);
+    if (ver('empresas')) desenharEmpresas(el, d, painelEmp, { filtrado: !!(fe || fp) });
   };
-  el.querySelectorAll('select').forEach((s) => s.addEventListener('input', desenhar));
+  el.querySelectorAll('#f-empresa, #f-programa').forEach((s) => s.addEventListener('input', desenhar));
   desenhar();
-  pendencias(el.querySelector('#pendencias'), { mostrarMentor: true });
-  import('./turmas.js').then(({ resumoGrupo }) => resumoGrupo(el.querySelector('#grupo')));
-  import('./agenda.js').then(({ avisosAgenda }) => avisosAgenda(ctx, el.querySelector('#agenda-avisos')));
-  import('./checklist.js').then(({ cartaoChecklistEquipe }) => cartaoChecklistEquipe(ctx, el.querySelector('#checklist')));
-  cartaoGoogle(el.querySelector('#google'));
-  import('./backup.js').then(({ cartaoBackup }) => cartaoBackup(ctx, el.querySelector('#backup')));
-  import('./vendas.js').then(({ cartaoVendas }) => cartaoVendas(ctx, el.querySelector('#vendas')));
-  import('./foto-lembrete.js').then(({ cartaoFotos }) => cartaoFotos(ctx, el.querySelector('#fotos')));
+  if (ver('pendencias')) pendencias(el.querySelector('#pendencias'), { mostrarMentor: true });
+  if (ver('grupo')) import('./turmas.js').then(({ resumoGrupo }) => resumoGrupo(el.querySelector('#grupo')));
+  if (ver('agenda')) import('./agenda.js').then(({ avisosAgenda }) => avisosAgenda(ctx, el.querySelector('#agenda-avisos')));
+  if (ver('checklist')) import('./checklist.js').then(({ cartaoChecklistEquipe }) => cartaoChecklistEquipe(ctx, el.querySelector('#checklist')));
+  if (ver('google')) cartaoGoogle(el.querySelector('#google'));
+  if (ver('backup')) import('./backup.js').then(({ cartaoBackup }) => cartaoBackup(ctx, el.querySelector('#backup')));
+  if (ver('vendas')) import('./vendas.js').then(({ cartaoVendas }) => cartaoVendas(ctx, el.querySelector('#vendas')));
+  if (ver('mentores')) import('./foto-lembrete.js').then(({ cartaoFotos }) => cartaoFotos(ctx, el.querySelector('#fotos')));
   el.addEventListener('click', async (ev) => {
+    if (ev.target.closest('#pn-arrumar')) {
+      const { janela } = await import('./agenda-dados.js');
+      janelaArrumar({ janela, esc, avisar, titulo: 'Arrumar o meu painel', catalogo: CATALOGO_SOCIAS, arranjo,
+        aoSalvar: async (novo) => {
+          const noBanco = await salvarArranjo(sb, 'socias', ctx.perfil.id, novo);
+          avisar(noBanco ? 'Pronto! O seu painel ficou do seu jeito (em qualquer computador ou celular).' : 'Pronto! O seu painel ficou do seu jeito neste navegador.');
+          visaoGeral(ctx, alvo);
+        } });
+      return;
+    }
     const tr = ev.target.closest('[data-ir]'); if (tr) { location.hash = tr.dataset.ir; return; }
     const rh = ev.target.closest('[data-rh]');
     if (rh) { const { janelaRh } = await import('./rh-acesso.js'); janelaRh(ctx, d.empresas.find((x) => x.id === rh.dataset.rh)); return; }

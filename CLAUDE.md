@@ -2111,6 +2111,28 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   conversa de anúncio "clique para o WhatsApp" grátis por 7 dias. GRUPOS de WhatsApp: a API só cria grupos pequenos (até 8 pessoas) e não
   lê os grupos que já existem: ficou de fora. Testes (fora do git): /home/claude/teste-conversas (regras.mjs; servidor.mjs com Supabase,
   Meta e pasta de mentira; tela.py no Chrome sem janela com web/teste/supabase-falso.js e seed.js).
+  VENDAS DENTRO DE COMERCIAL (18/12, pedido dela: "já que temos uma aba Comercial, vamos colocar Vendas embaixo dela"): o menu ficou
+  Comercial = Painel do consultor, Conversas, Vendas (as telas e rotas de Vendas não mudaram) e Negócio = Relatórios, Cadastro dos
+  clientes, Financeiro, Equipe. Comercial vem antes de Negócio. O caminho "Grupo › Página" sai sozinho do GRUPOS de app.js.
+  PAINÉIS ARRUMADOS POR CADA PESSOA (18/12, script 102 rodado pelo conector no mesmo dia; pedido dela: "o painel tem que ser
+  customizável; cada pessoa escolhe as coisas que coloca no seu painel, tanto no painel de vendas quanto no das sócias"). Botão
+  "✎ Arrumar meu painel" no Painel do consultor (`#/comercial`) e em Gestão › Painel (`#/painel`, telas/admin.js): janela com cada
+  número e bloco (caixinha para mostrar, setas ↑ ↓ para a ordem e, no consultor, "→ Coluna estreita"/"← Coluna larga"), "Voltar ao
+  jeito padrão" (o padrão é o painel de antes) e "Salvar o meu painel" (não deixa salvar tudo desmarcado). Peças em
+  `public/assets/paineis.js` (montarArranjo, visiveis, mostra, mover, trocarLista, marcar: puras, testadas no Node; lerArranjo,
+  salvarArranjo, janelaArrumar). CATÁLOGO = { listas, blocos } (`CATALOGO_CONSULTOR` em comercial.js: listas numeros, larga, estreita;
+  `CATALOGO_SOCIAS` em admin.js: listas numeros, blocos); ARRANJO = { listas: { <lista>: [{ id, ver }] } } em `paineis_pessoa`
+  (perfil_id + painel 'consultor'|'socias', arranjo jsonb; RLS: cada um só o seu) e, sem a tabela, em localStorage
+  "mentorei.painel.<painel>.<perfil>". Bloco novo no catálogo entra sozinho no fim da lista dele com o `ver` padrão (por isso bloco
+  NOVO e opcional nasce com `ver: false`); id que saiu do catálogo é ignorado. Consultor: números conversas, retornos, em aberto, meta
+  (padrão) + fechado no mês, propostas esperando resposta, quentes (desligados); blocos Responder agora, Sua lista do dia, Hoje na
+  agenda, Funil, Quentes, Atalhos (padrão) + Retornos para fazer (lista com nomes), Propostas esperando resposta (as mais paradas
+  primeiro, dias sem conversa pela ultima_interacao_em) e Fechados no mês (desligados). Números em uma linha até 5 e duas linhas
+  equilibradas acima disso (`linhasDeNumeros`, CSS `--n`). Sócias: os 8 números (linhas de até 4, equilibradas: `linhasDeQuatro`) e os
+  blocos Avisos da agenda, Vendas, Google Agenda, Cópias de segurança, Para hoje e pendências, Checklist da equipe, Mentoria em grupo,
+  Mentores, Empresas e programas; bloco escondido nem carrega; o filtro de empresa e programa só aparece com números, Mentoria em grupo
+  ou Empresas na tela; o painel é desenhado numa caixa nova a cada vez (os cliques não se repetem). O arranjo é de quem ENTROU, não
+  da pessoa escolhida em "Lista de". Testes (fora do git): /home/claude/teste-paineis (regras.mjs; t.py no Chrome sem janela).
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
@@ -2380,6 +2402,8 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
+- PAINÉIS (18/12/2026): script 102 rodado. Próximo passo possível: blocos de outras áreas no painel das sócias (ex.: Financeiro do mês,
+  Conversas esperando) e o login do consultor de vendas (papel próprio com Comercial, sem Financeiro), quando ela contratar.
 - CONVERSAS (18/12/2026): script 101 rodado. Para receber mensagens falta: chip novo sem WhatsApp instalado, conta de empresa da Meta
   verificada, app da Meta com WhatsApp e Messenger, WHATSAPP_TOKEN + META_APP_SECRET + WHATSAPP_CONTA_ID na Netlify, webhook colado
   no app e "Ligar os avisos" + "Procurar páginas" em Comercial › Conversas › Canais (passo a passo na tela). Instagram precisa ser
