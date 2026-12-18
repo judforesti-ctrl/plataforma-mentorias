@@ -5,6 +5,7 @@ import { sb, esc, avatar, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, loc
 import { janela, api, primeiroNome, faltaScript } from './agenda-dados.js';
 import { opcoesModelos, escolherModelo, modelosDoCanal, janelaRoteiro, PUBLICOS, CANAIS, ROTEIROS_PADRAO, salvarModelo } from './vendas-roteiros.js';
 import { botaoBuscarRh, linkEmpresaLinkedin } from '../buscar-rh.js';
+import { lerRepasses, seloRepasse, faixaOportunidade, ligarBlocoRepasses, janelaPassar } from '../repasses.js';
 
 // "A prospectar" = lista de prospecção, ainda sem conversa (fica na aba Prospecção, fora das colunas e das contas do pipeline).
 // "Contato novo" (script 70): quem pediu os 20 minutos pelo formulário do site (/api/contato-site) cai aqui.
@@ -146,7 +147,7 @@ async function juntarNotas(empresas) {
   }
 }
 export async function carregar() {
-  const [emp, con, ops, eq, prog, turm, s23] = await Promise.all([
+  const [emp, con, ops, eq, prog, turm, s23, repasses] = await Promise.all([
     lerTudo(() => sb.from('empresas').select('*').order('nome')),
     lerTudo(() => sb.from('contatos').select('*').order('nome')),
     lerTudo(() => sb.from('oportunidades').select(SEL_OP).order('criado_em', { ascending: false })),
@@ -154,6 +155,7 @@ export async function carregar() {
     sb.from('programas').select('id, empresa_id, status'),
     sb.from('turmas').select('id, empresa_id, status'),
     sb.from('empresas').select('sistema').limit(1),
+    lerRepasses(),   // clientes passados para outra pessoa do time (script 103; sem ele, lista vazia)
   ]);
   if (con.error && faltaScript(con.error)) return { falta: true };
   // conversas registradas direto na empresa, sem oportunidade (histórico de reuniões da planilha da equipe, 27/11/2026,
@@ -173,7 +175,7 @@ export async function carregar() {
     }
   }
   return { falta: false, falta23: !!(s23.error && faltaScript(s23.error)), empresas: emp.data || [], contatos: con.data || [], oportunidades: ops.data || [], equipe: eq.data || [],
-    programas: prog.data || [], turmas: turm.data || [], conversas };
+    programas: prog.data || [], turmas: turm.data || [], conversas, repasses };
 }
 const AVISO_SCRIPT = `<div class="aviso erro">Para o pipeline de vendas funcionar, falta rodar o script <b>19-vendas.sql</b> no Supabase (SQL Editor → New query → colar → Run).</div>`;
 
@@ -229,7 +231,7 @@ function abaPipeline(ctx, el, d, recarregar) {
     const t = norm(est.texto);
     const lista = d.oportunidades.filter((o) => {
       if (o.etapa === 'prospectar') return false;
-      if (est.responsavel && o.responsavel_id !== est.responsavel) return false;
+      if (est.responsavel && o.responsavel_id !== est.responsavel && o.repasse_para !== est.responsavel) return false;
       if (est.servico && o.servico !== est.servico) return false;
       if (est.soAbertas && !aberta(o) && diasDesde(o.fechado_em || o.perdido_em || o.atualizado_em) > 60) return false;
       if (t) {
@@ -253,6 +255,7 @@ function abaPipeline(ctx, el, d, recarregar) {
     <div class="kb-meta"><span class="kb-valor">${dinheiro(o.valor)}</span>${seloTemp(o)}</div>
     <div class="kb-meta peq apagado">${o.responsavel ? `${avatar(o.responsavel)} ${esc(primeiroNome(o.responsavel.nome))}` : '<span class="selo erro">sem responsável</span>'}
       ${aberta(o) ? (o.proximo_contato_em ? `<span class="${atrasado(o) ? 'kb-atraso' : ''}">${atrasado(o) ? '⚠ ' : '📅 '}${dataBR(o.proximo_contato_em)}</span>` : '<span class="kb-atraso">sem próximo contato</span>') : `<span>${dataBR(o.fechado_em || o.perdido_em)}</span>`}</div>
+    ${o.repasse_para ? `<div class="kb-meta">${seloRepasse(o, ctx.perfil.id, (pid) => (dd.equipe.find((p) => p.id === pid) || {}).nome || '')}</div>` : ''}
     <select class="kb-mover peq" data-mover="${o.id}" aria-label="Mover de etapa">${ETAPAS.map(([k, n]) => `<option value="${k}"${k === o.etapa ? ' selected' : ''}>${k === o.etapa ? n : `Mover para: ${n}`}</option>`).join('')}</select>
   </div>`;
   el.querySelector('#f-texto').addEventListener('input', (ev) => { est.texto = ev.target.value; desenhar(); });
@@ -483,16 +486,18 @@ async function paginaOportunidade(ctx, el, id) {
   el.innerHTML = `
     <div class="cab"><div><a class="peq" href="#/vendas">← Vendas</a><h1>${esc(o.titulo)}</h1>
       <p class="sub"><a href="#/vendas/empresa/${o.empresa_id}"><b>${esc(o.empresa ? o.empresa.nome : '')}</b></a> · ${SERVICOS[o.servico] || o.servico} · <b>${dinheiro(o.valor)}</b>
-        ${o.fechamento_previsto ? ` · previsão ${dataBR(o.fechamento_previsto)}` : ''}</p></div>
+        ${o.fechamento_previsto ? ` · previsão ${dataBR(o.fechamento_previsto)}` : ''} · ${o.responsavel ? `na carteira de <b>${esc(primeiroNome(o.responsavel.nome))}</b>` : '<span class="apagado">sem responsável</span>'}</p></div>
       <div class="acoes"><span class="selo ${o.etapa === 'fechado' ? '' : o.etapa === 'perdido' ? 'erro' : 'escuro'}">${NOME_ETAPA[o.etapa]} · ${chanceDe(o)}%</span>${seloTemp(o)}
         <button class="btn" type="button" id="editar">Editar</button></div></div>
+    ${faixaOportunidade(o, d.repasses || [], ctx.perfil.id, nomeDe)}
     ${o.etapa === 'perdido' ? `<div class="aviso erro" style="margin-bottom:14px">Perdida em ${dataBR(o.perdido_em)}${o.motivo_perda ? ` · ${esc(textoPerda(o))}` : `${o.motivo_perda_texto ? ` · ${esc(o.motivo_perda_texto)}` : ''} · <b>sem motivo registrado</b> <button class="btn peq" type="button" id="dar-motivo">Escolher o motivo</button>`}. <button class="btn peq" type="button" data-etapa="negociacao">Reabrir</button></div>` : ''}
     ${o.etapa === 'fechado' ? `<div class="aviso ok" style="margin-bottom:14px">Fechada em ${dataBR(o.fechado_em)}${o.turma_id ? ` · <a href="#/turma/${o.turma_id}">ver a turma</a>` : o.programa_id ? ` · <a href="#/painel/programa/${o.programa_id}">ver o programa</a>` : ` · <a href="#/importar-proposta/${o.id}">criar a turma pela proposta</a>`}.</div>` : ''}
     <div class="linha" style="margin-bottom:14px;gap:8px">
       <span class="peq apagado">Etapa:</span>${ETAPAS.map(([k, n]) => `<button class="btn peq${k === o.etapa ? ' pri' : ''}" type="button" data-etapa="${k}"${k === o.etapa ? ' disabled' : ''}>${n}</button>`).join('')}</div>
     <div class="linha" style="margin-bottom:18px;gap:8px">
       <button class="btn escuro" type="button" data-acao="email">✉ E-mail</button><button class="btn escuro" type="button" data-acao="whats">💬 WhatsApp</button>
-      <button class="btn escuro" type="button" data-acao="reuniao">📅 Agendar reunião</button><button class="btn" type="button" data-acao="roteiro">📋 Roteiro da ligação</button><button class="btn" type="button" data-acao="registrar">📝 Registrar ligação, reunião ou anotação</button></div>
+      <button class="btn escuro" type="button" data-acao="reuniao">📅 Agendar reunião</button><button class="btn" type="button" data-acao="roteiro">📋 Roteiro da ligação</button><button class="btn" type="button" data-acao="registrar">📝 Registrar ligação, reunião ou anotação</button>
+      ${aberta(o) && !o.repasse_para ? '<button class="btn" type="button" id="passar" title="Passar este cliente para outra pessoa do time. Ele entra na agenda dela na hora e sai da sua quando ela aceitar.">🔁 Passar para outra pessoa</button>' : ''}</div>
     ${ANTES_DA_PROPOSTA.includes(o.etapa) ? '<p class="peq apagado" style="margin:-8px 0 16px">O funil anda sozinho: ligação, e-mail ou WhatsApp → Primeiro contato · reunião agendada → Reunião marcada · reunião registrada como feita → Apresentação feita.</p>' : ''}
     <div class="grade g2" style="align-items:start">
       <div class="grade" style="gap:14px">
@@ -521,6 +526,8 @@ async function paginaOportunidade(ctx, el, id) {
     </div>`;
 
   el.querySelector('#editar').addEventListener('click', () => formOportunidade(ctx, d, { oportunidade: o }, recarregar));
+  el.querySelector('#passar')?.addEventListener('click', () => janelaPassar(ctx, { oportunidades: [o], d, aoTerminar: recarregar }));
+  el.querySelectorAll('.rp-faixa').forEach((f) => ligarBlocoRepasses(f, recarregar));
   el.querySelectorAll('[data-etapa]').forEach((b) => b.addEventListener('click', () => mudarEtapa(ctx, o, b.dataset.etapa, recarregar)));
   el.querySelector('#dar-motivo')?.addEventListener('click', async () => (await import('./vendas-conversao.js')).janelaCompletarMotivos(ctx, [o], recarregar));
   el.querySelector('#pc-salvar')?.addEventListener('click', async () => {

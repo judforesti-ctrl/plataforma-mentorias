@@ -13,6 +13,7 @@ import { montarDia, metasDe, PADRAO_METAS } from './vendas-dia.js';
 import { CANAIS, esperaTexto, cortar } from '../conversas-regras.js';
 import { vezesDaReuniao } from '../agenda-regras.js';
 import { lerArranjo, salvarArranjo, janelaArrumar, visiveis } from '../paineis.js';
+import { blocoRepasses, ligarBlocoRepasses } from '../repasses.js';
 
 const TZ = 'America/Sao_Paulo';
 const diaDe = (iso) => (iso ? new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ }) : '');
@@ -114,7 +115,7 @@ export async function render(ctx, el) {
       agenda.push({ hora: String(r.hora_inicio || '').slice(0, 5), titulo: r.titulo, sub: 'Reunião', link: r.meet_link ? `<a class="btn peq" href="${esc(r.meet_link)}" target="_blank" rel="noopener">Entrar no Meet</a>` : '<a class="btn peq" href="#/agenda">Ver na agenda</a>' });
     }
     for (const o of ops) {
-      if (!aberta(o) || diaDe(o.proximo_contato_em) !== hoje || !minha(o.proximo_contato_por || o.responsavel_id)) continue;
+      if (!aberta(o) || diaDe(o.proximo_contato_em) !== hoje || !(minha(o.proximo_contato_por || o.responsavel_id) || (pessoa && o.repasse_para === pessoa))) continue;
       agenda.push({ hora: horaBR(o.proximo_contato_em), titulo: `${nomeEmp(o)} · ${o.proximo_contato_obs || o.titulo}`, sub: 'Próximo passo do pipeline', link: `<a class="btn peq" href="#/vendas/oportunidade/${o.id}">Abrir</a>` });
     }
     agenda.sort((a, b) => a.hora.localeCompare(b.hora));
@@ -235,6 +236,8 @@ export async function render(ctx, el) {
           <button class="btn" type="button" id="cm-arrumar" title="Escolher o que aparece no seu painel e a ordem">✎ Arrumar meu painel</button>
           <button class="btn pri" type="button" id="cm-nova">+ Nova oportunidade</button></div></div>
 
+      ${blocoRepasses({ repasses: d.repasses || [], eu: ctx.perfil.id, ops, nomeDe: (id) => (d.equipe.find((p) => p.id === id) || {}).nome || '', compacto: true })}
+
       ${linhasDeNumeros(numeros).map((linha) => `<div class="cm-numeros" style="--n:${linha.length}">${linha.map((id) => NUMEROS[id]()).join('')}</div>`).join('')}
 
       ${larga.length || estreita.length ? `<div class="cm-colunas">
@@ -242,6 +245,8 @@ export async function render(ctx, el) {
         ${estreita.length ? `<div class="cm-lado">${estreita.map((id) => BLOCOS[id]()).join('')}</div>` : ''}
       </div>` : ''}`;
 
+    const blocoRp = el.querySelector('.rp-bloco');
+    if (blocoRp) ligarBlocoRepasses(blocoRp, () => render(ctx, el));
     el.querySelector('#cm-pessoa').addEventListener('change', (ev) => { est.pessoa = ev.target.value; desenhar(); });
     el.querySelector('#cm-nova').addEventListener('click', () => formOportunidade(ctx, d, {}, (o) => ctx.irPara(`#/vendas/oportunidade/${o.id}`)));
     el.querySelector('#cm-arrumar').addEventListener('click', () => janelaArrumar({

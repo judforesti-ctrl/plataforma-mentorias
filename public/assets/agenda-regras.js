@@ -375,12 +375,14 @@ export function montarEventos({ sessoes = [], modulos = [], bloqueios = [], rese
 
   // próximos contatos de venda (pipeline): lembrete de 30 minutos na agenda de quem vai fazer o contato
   for (const o of contatos) {
-    if (!o.proximo_contato_em || !o.proximo_contato_por || o.etapa === 'fechado' || o.etapa === 'perdido') continue;
+    if (!o.proximo_contato_em || !(o.proximo_contato_por || o.repasse_para) || o.etapa === 'fechado' || o.etapa === 'perdido') continue;
     const ini = Date.parse(o.proximo_contato_em), fim = ini + 30 * 60000;
     const h = horaDe(o.proximo_contato_em);
-    out.push({ id: `contato-${o.id}`, tipo: 'contato', origem: o, mentores: [o.proximo_contato_por], todos: false, dia: diaDe(o.proximo_contato_em),
+    // cliente passado para outra pessoa do time (script 103): entra também na agenda de quem vai receber, até ela aceitar
+    const mentoresC = [...new Set([o.proximo_contato_por, o.repasse_para].filter(Boolean))];
+    out.push({ id: `contato-${o.id}`, tipo: 'contato', origem: o, mentores: mentoresC, todos: false, dia: diaDe(o.proximo_contato_em),
       periodos: [periodoDaHora(h)], ini, fim, diaInteiro: false, titulo: `Contato · ${(o.empresa && o.empresa.nome) || o.empresa_nome || 'cliente'}`,
-      sub: `${o.titulo || ''}${o.proximo_contato_obs ? ` · ${o.proximo_contato_obs}` : ''}`, formato: '', link: `#/vendas/oportunidade/${o.id}`, horas: 0 });
+      sub: `${o.titulo || ''}${o.proximo_contato_obs ? ` · ${o.proximo_contato_obs}` : ''}${o.repasse_para ? ' · 🔁 esperando aceitar' : ''}`, formato: '', link: `#/vendas/oportunidade/${o.id}`, horas: 0 });
   }
 
   // agenda pessoal (Gmail, Outlook...) que cada um ligou: aparece com o nome e ocupa o horário (menos o que está marcado

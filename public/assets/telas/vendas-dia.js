@@ -11,6 +11,7 @@ import { janela, primeiroNome } from './agenda-dados.js';
 import { NOME_ETAPA, noFunil, dinheiro, norm, limparFone, lerTudo, janelaEmail, janelaWhats, linkWhats, situacaoAuto, carregar, gravarOportunidade, quandoConversa } from './vendas.js';
 import { janelaRoteiro } from './vendas-roteiros.js';
 import { botaoBuscarRh } from '../buscar-rh.js';
+import { blocoRepasses, ligarBlocoRepasses, seloRepasse, janelaPassar } from '../repasses.js';
 
 export const LISTA_INATIVOS = 'Clientes inativos';
 export const PADRAO_METAS = { inativos: 5, prospeccao: 10 };
@@ -35,8 +36,9 @@ export function montarDia({ oportunidades, empresas, situacao, interacoes, metas
   const contam = (o) => (porOp.get(o.id) || []).filter((i) => !NAO_CONTA.has(i.tipo));
   const feitoHoje = (o) => contam(o).filter((i) => diaDe(i.quando) === hoje);
   const tocadoDesde = (o, dia) => contam(o).some((i) => diaDe(i.quando) >= dia);
-  const minha = (o) => !pessoa || (o.proximo_contato_por || o.responsavel_id) === pessoa;
-  const daLista = (o) => !pessoa || !o.responsavel_id || o.responsavel_id === pessoa;
+  // cliente passado para a pessoa (script 103) entra na lista dela na hora e continua na de quem passou até ela aceitar
+  const minha = (o) => !pessoa || (o.proximo_contato_por || o.responsavel_id) === pessoa || o.repasse_para === pessoa;
+  const daLista = (o) => !pessoa || !o.responsavel_id || o.responsavel_id === pessoa || o.repasse_para === pessoa;
   const vence = (o) => o.proximo_contato_em && diaDe(o.proximo_contato_em) <= hoje;
   const futuro = (o) => o.proximo_contato_em && diaDe(o.proximo_contato_em) > hoje;
   const sit = (o) => situacao.get(o.empresa_id) || 'nunca';
@@ -152,6 +154,7 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
       <div class="vd-semana mt">${[[sem.contatos, 'empresas contatadas na semana'], [sem.conversas, 'conversas'], [sem.reunioes, 'reuniões marcadas'], [sem.propostas, 'propostas'], [sem.fechadas.length, `vendas fechadas${sem.fechadas.length ? ` · ${dinheiro(sem.fechadas.reduce((a, o) => a + Number(o.valor || 0), 0))}` : ''}`]]
         .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join('')}</div>
     </div>
+    ${blocoRepasses({ repasses: d.repasses || [], eu: ctx.perfil.id, ops: d.oportunidades, nomeDe: nomeP })}
     ${secao('pipeline', '1. Retornos do pipeline', 'Clientes em conversa com o próximo contato marcado para hoje ou atrasado.', dia.pipeline.vencidos, dia.pipeline.feitos,
       dia.pipeline.vencidos.length ? '' : 'Nenhum retorno marcado para hoje.')}
     ${dia.pipeline.semPasso.length ? `<div class="cartao vd-secao"><div class="linha"><h3 style="flex:1">Sem próximo passo marcado <span class="selo alerta">${dia.pipeline.semPasso.length}</span></h3></div>
@@ -198,7 +201,8 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
     return `<div class="vd-item${feito ? ' feito' : ''}" data-op="${o.id}">
       <div class="vd-cab"><a href="#/vendas/oportunidade/${o.id}"><b>${esc(e.nome || 'Empresa')}</b></a> ${selo}
         <span class="peq apagado">${esc([e.sistema, [e.cidade, e.uf].filter(Boolean).join('/')].filter(Boolean).join(' · '))}</span>
-        ${!est.pessoa && (o.proximo_contato_por || o.responsavel_id) ? `<span class="peq apagado">· ${esc(primeiroNome(nomeP(o.proximo_contato_por || o.responsavel_id)))}</span>` : ''}</div>
+        ${!est.pessoa && (o.proximo_contato_por || o.responsavel_id) ? `<span class="peq apagado">· ${esc(primeiroNome(nomeP(o.proximo_contato_por || o.responsavel_id)))}</span>` : ''}
+        ${seloRepasse(o, ctx.perfil.id, nomeP)}</div>
       ${contexto}
       ${fone || e.email || pessoas ? `<div class="peq mt">${[fone, e.email ? `✉ ${esc(e.email)}` : '', pessoas ? `👤 ${pessoas}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
       ${ult ? `<div class="peq apagado mt">Último registro (${dataBR(ult.quando)}): ${esc(String(ult.texto || '').replace(/\s+/g, ' ').slice(0, 160))}</div>`
@@ -211,7 +215,8 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
         <button class="btn peq" type="button" data-acao="email" data-op="${o.id}">✉ E-mail</button>
         ${botaoBuscarRh(e)}
         <button class="btn peq" type="button" data-acao="proximo" data-op="${o.id}">📅 Próximo passo</button>
-        ${feito ? '' : `<button class="btn peq" type="button" data-acao="adiar" data-op="${o.id}">⏭ Adiar</button>`}</div></div>`;
+        ${feito ? '' : `<button class="btn peq" type="button" data-acao="adiar" data-op="${o.id}">⏭ Adiar</button>`}
+        ${o.repasse_para ? '' : `<button class="btn peq" type="button" data-acao="passar" data-op="${o.id}" title="Passar este cliente para outra pessoa do time">🔁 Passar</button>`}</div></div>`;
   }
 
   el.querySelector('#vd-pessoa').addEventListener('change', (ev) => { est.pessoa = ev.target.value; recarregar(); });
@@ -230,7 +235,10 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
     }
     if (b.dataset.acao === 'proximo') return janelaProximo(ctx, o, recarregar);
     if (b.dataset.acao === 'adiar') return janelaAdiar(ctx, o, recarregar);
+    if (b.dataset.acao === 'passar') return janelaPassar(ctx, { oportunidades: [o], d, aoTerminar: recarregar });
   });
+  const blocoRp = el.querySelector('.rp-bloco');
+  if (blocoRp) ligarBlocoRepasses(blocoRp, recarregar);
 }
 
 // ---------- próximo passo (atalhos de data) ----------

@@ -454,6 +454,18 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   `definir_responsavel_sistema` (só o que está em A prospectar). "📞 Liguei" registra a ligação (ou tentativa = anotação, não anda),
   cria o contato com quem falou e o próximo passo. E-mail aceita o e-mail geral da empresa ("Olá, {contato}!" vira "Olá!").
   Relatórios têm "Prospecção: funil por sistema". Proposta importada reaproveita a oportunidade aberta mais adiantada da empresa.
+  TELA EM GRUPOS (18/12/2026, pedido dela: "essa parte está muito poluída e meio confusa"; sem script novo): no alto, 4 cartões de
+  grupo (`GRUPOS` e `grupoDe` em `public/assets/prospeccao-regras.js`, testadas no Node com os dados reais: crédito 506, agro 261,
+  empresas 40, franqueadoras 332) + "Ver todos juntos". Grupo = sistema Franquias ou segmento de franquia → franqueadoras; sistema Agro
+  ou cooperativa com segmento agro → agro; sistema de crédito (Sicoob, Sicredi, Cresol, Unicred, Ailos, Credisis, Uniprime,
+  Independentes), segmento de crédito ou cooperativa sem segmento → crédito; o resto → empresas. Dentro do grupo, em linhas com
+  rótulo: QUEM (todas, nunca compraram, clientes inativos, clientes ativos: a situação da ficha, `situacaoDe`, não mais a "lista"),
+  ETAPA (a prospectar, em conversa, fechadas, perdidas, todas: o detalhe de cada etapa fica no Pipeline), SISTEMA (só crédito) e
+  as caixas do grupo (crédito: central, estado, porte; agro: estado, porte; empresas: segmento, estado; franqueadoras: porte,
+  estado; caixa com menos de 2 opções não aparece) + responsável + busca + "Limpar filtros". Grupo, quem e etapa ficam em
+  localStorage "mentorei.prospeccao". "Responsáveis por sistema" e "Importar notas fiscais" foram para "Mais opções". A lista
+  "Cadastro repetido" fica de fora (link no rodapé). `abrirLista('Clientes inativos')` (Meu dia, notas) abre todos os grupos só
+  com os inativos. Caixinhas em cada linha + "marcar todas" + barra presa embaixo "🔁 Passar para outra pessoa" (script 103).
 - Notas fiscais e CLIENTES INATIVOS (2026-10-12, script 32, `telas/notas-fiscais.js`): botão "Importar notas fiscais" em Vendas →
   Clientes e → Prospecção. Lê a planilha de controle das notas (aba "Notas fiscais": Número NF, Data emissão, Cliente, CNPJ/CPF,
   valores e impostos, endereço, Código município, Cidade, UF, CEP, Telefone, E-mail; arquivo pronto em
@@ -2133,6 +2145,33 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Mentores, Empresas e programas; bloco escondido nem carrega; o filtro de empresa e programa só aparece com números, Mentoria em grupo
   ou Empresas na tela; o painel é desenhado numa caixa nova a cada vez (os cliques não se repetem). O arranjo é de quem ENTROU, não
   da pessoa escolhida em "Lista de". Testes (fora do git): /home/claude/teste-paineis (regras.mjs; t.py no Chrome sem janela).
+  PASSAR CLIENTE PARA OUTRA PESSOA DO TIME (18/12/2026, script 103 rodado pelo conector no mesmo dia e testado no banco num bloco
+  desfeito no fim; pedido dela: "quero poder assinalar um contato comercial meu para outra pessoa do time; aí entra direto na agenda
+  da outra pessoa também e só sai da minha quando a outra pessoa aceita o cliente na carteira; quero isso para todos do time").
+  BANCO: tabela `repasses` (lote = o mesmo pedido, oportunidade_id, empresa_id, de_id = responsável na hora, para_id, pedido_por,
+  recado, situacao pendente|aceito|recusado|cancelado, resposta, respondido_em/por, avisado_em = e-mail, visto_em = quem pediu viu a
+  resposta; um pendente por oportunidade; RLS: admin só LÊ) e `oportunidades.repasse_para` (quem vai receber, enquanto pendente).
+  Tudo muda só pelas funções (security definer, conferem eh_admin): `pedir_repasse(oportunidades[], para, recado, cliente_inteiro)`
+  (para = perfil ativo da administração, `pode_receber_clientes`; nunca para si mesma; cliente inteiro = as outras abertas do mesmo
+  cliente com o mesmo responsável vão junto; já com a pessoa ou já pendente fica de fora), `responder_repasse(ids, aceitar,
+  resposta)` (SÓ quem recebe: aceitou = responsável vira ela, proximo_contato_por vira ela se era de quem passou ou vazio, as
+  conversas abertas do WhatsApp/Instagram do cliente que eram de quem passou vão junto; não aceitou = continua com quem estava),
+  `cancelar_repasse(ids)` (quem pediu ou quem tinha) e `repasse_visto(ids)`. Cada passo vira interação "sistema" no histórico.
+  ENQUANTO PENDENTE aparece para as DUAS pessoas: Meu dia (montarDia: minha/daLista aceitam repasse_para), Painel do consultor
+  ("Hoje na agenda"), agenda da plataforma (montarEventos: o contato de venda vai para proximo_contato_por + repasse_para; nada vai
+  para o Google), filtro de responsável do Pipeline e da Prospecção. TELAS (`public/assets/repasses.js`): `janelaPassar` (para quem,
+  com quantos clientes em conversa cada uma tem, recado, "passar o cliente inteiro", "avisar por e-mail"), botão "🔁 Passar para
+  outra pessoa" na oportunidade (o alto mostra "na carteira de X"), "🔁 Passar" em cada item do Meu dia e caixinhas na Prospecção;
+  `blocoRepasses` no Meu dia (passados para você com "✓ Aceitar na minha carteira"/"Aceitar todos"/"Não aceitar" com motivo,
+  respostas com "Entendi", "Esperando aceitar" com "Desistir") e, só os passados para você, no alto do Painel do consultor (fora do
+  "Arrumar meu painel": aparece sempre que houver); faixa na oportunidade; selos "🔁 passado para você"/"🔁 esperando X aceitar"
+  nas listas e no cartão do Pipeline; número no item Vendas do menu (pendentes para quem entrou; evento 'mentorei:repasses').
+  E-MAIL: `/api/repasse` acao 'avisar' {lote} (só quem pediu; um e-mail por pedido para quem recebe, com os clientes, o recado e o
+  botão para o Meu dia; marca avisado_em). Quem pode receber hoje: as 4 da administração; o consultor de vendas entra quando tiver
+  login (mudar `pode_receber_clientes` e `podeReceber` em repasses.js se ele tiver papel próprio).
+  Testes (fora do git): /home/claude/teste-prosp (regras.mjs e agenda.mjs no Node com dados.json do banco; fn.mjs a função com
+  Supabase e Brevo de mentira; t.py, t2.py, t3.py e t4.py telas no Chrome sem janela com web/teste/supabase-falso.js, que imita
+  as funções do script 103 em JavaScript; sync.sh copia public/ trocando o base.js).
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é

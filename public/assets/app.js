@@ -303,6 +303,17 @@ async function contarConversas() {
 window.addEventListener('mentorei:conversas', contarConversas);
 setInterval(contarConversas, 60000);
 contarConversas();
+// Clientes passados para quem está usando e ainda não aceitos (script 103): número no item Vendas (Meu dia mostra os pedidos)
+async function contarRepasses() {
+  if (!ehAdmin || verComo) return;
+  try {
+    const { count, error } = await sb.from('repasses').select('id', { count: 'exact', head: true }).eq('situacao', 'pendente').eq('para_id', perfil.id);
+    if (!error) menu.contador('#/vendas', count || 0);
+  } catch (_) { /* sem o script 103 */ }
+}
+window.addEventListener('mentorei:repasses', contarRepasses);
+setInterval(contarRepasses, 300000);
+contarRepasses();
 ctx.inicio = inicio;
 // a tela recebe uma cópia do ctx: assinar o contrato precisa limpar o pendente do original
 ctx.contratoAssinado = () => { ctx.contratoPendente = null; };

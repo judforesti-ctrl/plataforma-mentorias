@@ -42,8 +42,9 @@ export async function carregarAgenda(ctx) {
   if (!ctx.ehAdmin) qs = qs.or(`mentor_id.eq.${eu},outros_mentores.cs.{${eu}}`);
   // reuniões (script 18): sem a tabela, a agenda segue sem elas
   const lerReunioes = async () => { const r = await sb.from('agenda_reunioes').select('*'); return r.error ? null : (r.data || []); };
-  // próximos contatos de venda (script 19; só a administração enxerga)
-  const lerContatos = async () => { if (!ctx.ehAdmin) return []; const r = await sb.from('oportunidades').select('id, titulo, etapa, proximo_contato_em, proximo_contato_por, proximo_contato_obs, empresa:empresas(nome)').not('proximo_contato_em', 'is', null); return r.error ? [] : (r.data || []); };
+  // próximos contatos de venda (script 19; só a administração enxerga). Com '*' vem também repasse_para (script 103): o cliente passado
+  // para outra pessoa aparece na agenda das duas até ela aceitar.
+  const lerContatos = async () => { if (!ctx.ehAdmin) return []; const r = await sb.from('oportunidades').select('*, empresa:empresas(nome)').not('proximo_contato_em', 'is', null); return r.error ? [] : (r.data || []); };
   // agenda pessoal de cada um (script 24; o mentor recebe só a dele): sem a tabela, segue sem ela
   const lerPessoais = async () => {
     const out = [];
