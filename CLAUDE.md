@@ -909,6 +909,27 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   `propostas/<oportunidade>/<proposta>/` → `janelaEnviar` (exportada de proposta.js). Turma só depois da aprovação.
   Teste local: launch.json "cintia-teste" (porta 8808) do site do Radar, scratchpad da sessão 368789c4 (Cintia com bloqueio e
   agenda pessoal no base-falso.js; `?quem=u-ju` para ver como a Juliana).
+- EXCLUIR TURMA COM MOTIVO (2026-12-18, script 100 rodado pelo conector no mesmo dia; pedido da Juliana: "a Cintia precisa poder
+  excluir uma turma se precisar; ela deve registrar o porquê e isso fica no sistema, assim como as sócias"). Antes NÃO havia como
+  excluir turma (só módulos). Botão vermelho "Excluir turma" no alto da página da turma, só administração (Cintia e sócias; RLS e a
+  função conferem `eh_admin()`). `telas/excluir-turma.js` (mesmo jeito da suspensão do programa): janela com o que a turma tem
+  (rpc `resumo_turma_para_excluir`: módulos feitos/futuros/sem data, mentores, alunos, presenças, envios, respostas de ferramentas,
+  avaliações, certificados, vendas, plano financeiro com recebido/faturado/em aberto, despesas), atalhos de motivo ("O cliente
+  cancelou o contrato", "Turma criada em dobro por engano", "Turma de teste"), MOTIVO OBRIGATÓRIO com 10+ letras e a caixa
+  "Confirmo"; rpc `excluir_turma(p_turma, p_motivo)` (security definer, tudo ou nada): grava `turmas_excluidas` (turma_id, nome,
+  empresa, motivo, excluida_em/por/por_nome, `resumo` e `retrato` = {turma, ligados: {"tabela.coluna": {ao_apagar
+  apagado|desligado, linhas}}}, lido das FKs do próprio banco que apontam para turmas, modulos, turma_alunos e modulo_arquivos:
+  tabela nova entra sozinha) + `historico` acao 'excluir_turma' e apaga a turma (o banco apaga módulos, mentores dos módulos,
+  arquivos (linhas), materiais, presenças, alunos da trilha, envios dos alunos, ferramentas e respostas, valores combinados dos
+  mentores; desliga avaliações, vendas, certificados, gravações, plano e despesas do Financeiro). FINANCEIRO: o plano NÃO é
+  apagado; ganha o registro nas observações e, com parcela `aberto` ou `faturado`, o recado vai para `fin_planos.conferir`
+  (Financeiro → Conferir) para a Vivi decidir; as linhas não mudam. Os ARQUIVOS da pasta (slides, fotos, envios) NÃO são apagados:
+  com o retrato dá para DEVOLVER a turma à mão (reinserir pelo retrato, na ordem turmas → modulos/turma_alunos → filhos, e religar
+  os "desligados"); a tela diz "peça à Juliana". Depois de excluir: limparCache + avisarGoogle (convites das aulas futuras saem).
+  Lista em `#/turmas/excluidas` (link "Ver as turmas excluídas (N)" embaixo da lista de Turmas, só aparece com 1+): quando, turma,
+  quem, motivo, o que tinha. `turmas_excluidas`: só leitura para admin; ninguém grava/muda/apaga pela tela. Testado no banco com
+  turma de mentira dentro de um bloco que desfaz tudo (mentor recusado, motivo curto recusado, exclusão completa com retrato e
+  recado no plano) e a tela no Chrome sem janela (/home/claude/teste-excluir, fora do git).
 
 - FINANCEIRO (2026-10-30, pedido da Juliana; proposta https://claude.ai/artifact/SboYmvuWZKXA5d62B1ntXM, 4 etapas). Fonte de hoje:
   planilha da Cintia "Controle de NF e recebimentos.xlsx" (Drive, id 1Mgz63GMTw4FAmaIsn-EYXrBxjdLQ7Wxb: Faturamento 2021–2026, Contas =

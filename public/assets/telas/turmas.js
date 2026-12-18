@@ -45,6 +45,7 @@ export async function gravarTurma(dados, id = null) {
 export async function render(ctx, el, [id, parte]) {
   if (ctx.rota === 'turma' && id) return paginaTurma(ctx, el, id);
   if (ctx.rota === 'modulo' && id) return paginaModulo(ctx, el, id, parte);
+  if (ctx.rota === 'turmas' && id === 'excluidas') return (await import('./excluir-turma.js')).paginaExcluidas(ctx, el);   // script 100
   return lista(ctx, el);
 }
 
@@ -98,7 +99,8 @@ async function lista(ctx, el) {
       <span class="linha" style="gap:4px"><button type="button" class="btn peq" data-vista="turmas">Por turma</button><button type="button" class="btn peq" data-vista="aulas">Por aula</button></span>
       <label class="check" id="t-futuras-caixa"><input type="checkbox" id="t-futuras" checked><span>Só as próximas aulas</span></label>
     </div>
-    <div id="t-res" class="mt"></div>`;
+    <div id="t-res" class="mt"></div>
+    ${ctx.ehAdmin ? '<p class="peq mt2" id="t-excluidas" hidden></p>' : ''}`;
 
   // busca por cliente, tema (título ou temática do módulo) ou mentor; vista por turma ou por aula
   const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
@@ -173,6 +175,13 @@ async function lista(ctx, el) {
   desenhar();
 
   if (!ctx.ehAdmin) return;
+  import('./excluir-turma.js').then(async ({ quantasExcluidas }) => {
+    const n = await quantasExcluidas();
+    const p = el.querySelector('#t-excluidas');
+    if (!n || !p) return;
+    p.innerHTML = `<a href="#/turmas/excluidas">Ver as turmas excluídas (${n})</a> <span class="apagado">· quem excluiu, quando e por quê</span>`;
+    p.hidden = false;
+  });
   import('./gravacoes-admin.js').then(({ cartaoGravacoes }) => cartaoGravacoes(el.querySelector('#gravacoes-admin')));
   el.querySelector('#nova').addEventListener('click', () => { const f = el.querySelector('#form-nova'); f.hidden = !f.hidden; });
   el.querySelector('#t-empresa').addEventListener('change', async (ev) => {
@@ -217,7 +226,7 @@ async function paginaTurma(ctx, el, id) {
 
   el.innerHTML = `
     <div class="cab"><div><p class="peq apagado"><a href="#/turmas">← Turmas</a></p><p class="apagado">${esc(t.empresa ? t.empresa.nome : '')}</p><h1>${esc(t.nome)}</h1></div>
-      <div class="acoes"><span class="salvo" id="indicador"></span></div></div>
+      <div class="acoes"><span class="salvo" id="indicador"></span>${adm ? '<button class="btn peq perigo" type="button" id="excluir-turma" title="Tirar a turma inteira da plataforma, com o motivo registrado">Excluir turma</button>' : ''}</div></div>
     <div class="grade g2" style="align-items:start">
       <div class="cartao" style="margin-top:0"><h3>A turma</h3>
         <div class="grade g2 mt" style="gap:10px">
@@ -332,6 +341,12 @@ async function paginaTurma(ctx, el, id) {
   el.querySelector('#link-sala')?.addEventListener('click', () => janelaLinkSala(ctx, t, mods));
   el.querySelector('#a-definir')?.addEventListener('click', () => janelaDatasADefinir(ctx, t, mods));
   el.querySelector('#excluir-mods')?.addEventListener('click', () => janelaExcluirModulos(ctx, t, mods));
+  // excluir a turma inteira, com motivo (pedido da Juliana, 18/12/2026: a Cintia e as sócias; script 100)
+  el.querySelector('#excluir-turma')?.addEventListener('click', async () => {
+    await salvador.agora();
+    const { abrirExcluirTurma } = await import('./excluir-turma.js');
+    abrirExcluirTurma(ctx, t);
+  });
   el.querySelector('#novo-mod').addEventListener('click', () => { const f = el.querySelector('#f-mod'); f.hidden = !f.hidden; });
   el.querySelector('#f-mod').addEventListener('submit', async (ev) => {
     ev.preventDefault();
