@@ -51,7 +51,7 @@ export function faixaDoSimples(rbt12) {
 // multa do FGTS (se um dia a pessoa sair sem justa causa) = 40% do FGTS depositado. Vale-transporte: a empresa paga o que passar de
 // 6% do salário (o resto é descontado da pessoa). inssPct = INSS da empresa por fora (0 no Anexo III; 20% + RAT em outros regimes).
 export const CLT = { fgts: 8, multaFgts: 40, vtDesconto: 6 };
-export function custoClt({ salario = 0, vr = 0, vt = 0, saude = 0, outros = 0, multa = true, inssPct = 0 } = {}) {
+export function custoClt({ salario = 0, beneficios = 0, vr = 0, vt = 0, saude = 0, outros = 0, multa = true, inssPct = 0 } = {}) {
   const s = num(salario);
   const decimo = s / 12;
   const ferias = (s / 12) * (4 / 3);
@@ -61,10 +61,10 @@ export function custoClt({ salario = 0, vr = 0, vt = 0, saude = 0, outros = 0, m
   const inss = base * num(inssPct) / 100;
   const vtEmpresa = Math.max(0, num(vt) - s * CLT.vtDesconto / 100);
   const encargos = decimo + ferias + fgts + multaFgts + inss;
-  const beneficios = num(vr) + vtEmpresa + num(saude) + num(outros);
-  const total = s + encargos + beneficios;
+  const beneficiosTotal = num(beneficios) + num(vr) + vtEmpresa + num(saude) + num(outros);
+  const total = s + encargos + beneficiosTotal;
   return { salario: arred(s), decimo: arred(decimo), ferias: arred(ferias), fgts: arred(fgts), multa: arred(multaFgts), inss: arred(inss),
-    vr: arred(vr), vt: arred(vtEmpresa), saude: arred(saude), outros: arred(outros), encargos: arred(encargos), beneficios: arred(beneficios),
+    vr: arred(vr), vt: arred(vtEmpresa), saude: arred(saude), outros: arred(num(outros) + num(beneficios)), encargos: arred(encargos), beneficios: arred(beneficiosTotal),
     total: arred(total), fator: s ? Math.round((total / s) * 1000) / 1000 : null };
 }
 
@@ -105,7 +105,7 @@ export function valorDoItem(it, mes, ctx = {}) {
   switch (it.tipo) {
     case 'clt': {
       if (!dentro) return zero;
-      const c = custoClt({ salario: reaj(it.salario), vr: reaj(it.vr), vt: reaj(it.vt), saude: reaj(it.saude), outros: reaj(it.outros), multa: it.multa !== false, inssPct: it.inss });
+      const c = custoClt({ salario: reaj(it.salario), beneficios: reaj(it.beneficios), vr: reaj(it.vr), vt: reaj(it.vt), saude: reaj(it.saude), outros: reaj(it.outros), multa: it.multa !== false, inssPct: it.inss });
       return { ...zero, custo: arred(c.total + (k === 0 ? num(it.entrada) : 0)), recorrente: c.total, clt: c };
     }
     // a entrada (computador, recrutamento, implantação) é custo de uma vez: não entra no custo por mês nem no colchão
@@ -154,7 +154,7 @@ export function resumoDoItem(it, dinheiro = (v) => `R$ ${arred(v).toFixed(2)}`) 
   const quando = `${it.inicio ? `a partir de ${mesTexto(it.inicio)}` : ''}${num(it.meses) > 0 ? `, por ${Math.round(num(it.meses))} meses` : ''}`;
   const reaj = num(it.reajuste) ? `, reajuste de ${String(num(it.reajuste)).replace('.', ',')}% ao ano` : '';
   switch (it.tipo) {
-    case 'clt': { const c = custoClt({ salario: it.salario, vr: it.vr, vt: it.vt, saude: it.saude, outros: it.outros, multa: it.multa !== false, inssPct: it.inss });
+    case 'clt': { const c = custoClt({ salario: it.salario, beneficios: it.beneficios, vr: it.vr, vt: it.vt, saude: it.saude, outros: it.outros, multa: it.multa !== false, inssPct: it.inss });
       return `${it.nome || 'Pessoa CLT'}: salário de ${dinheiro(it.salario)} = ${dinheiro(c.total)} por mês com encargos e benefícios${it.entrada ? ` + ${dinheiro(it.entrada)} na entrada` : ''} (${quando}${reaj})`; }
     case 'pj': case 'mensal': return `${it.nome || TIPOS_CUSTO[it.tipo].nome}: ${dinheiro(it.valor)} por mês${it.entrada ? ` + ${dinheiro(it.entrada)} no começo` : ''} (${quando}${reaj})`;
     case 'anual': return `${it.nome || 'Conta por ano'}: ${dinheiro(it.valor)} por ano (${it.inicio ? `a partir de ${mesTexto(it.inicio)}` : ''}${num(it.anos) > 0 ? `, por ${Math.round(num(it.anos))} anos` : ''})`;
@@ -203,7 +203,10 @@ export function projetarFaturamento({ meses, nivel = 0, pesos = Array(12).fill(1
 // base = { receita(mes) → número, pctImposto, pctEntrega, custoEmpresa (R$/mês), proLabore (R$/mês; 0 = sem a parte das sócias),
 //   caixaPct (10), socias [{ id, nome, pct }], reservaInicial, colchaoMeses (3), fixoHoje (contas fixas por mês), pctImpostoNovo }
 // Devolve { linhas: [...uma por mês], resumo }.
-export function simular({ itens = [], meses = [], base }) {
+// `desde` (opcional): o mês em que o investimento começa. A simulação pode começar antes (no mês que vem, para o fundo de reserva
+// chegar ao começo do investimento já com os meses de antes, que no começo do ano são fracos); os números do resumo (1º ano,
+// médias, quando se paga, a parte de cada sócia, os meses no vermelho) contam só daí em diante.
+export function simular({ itens = [], meses = [], base, desde = null }) {
   const ctx = { pctImpostoNovo: base.pctImpostoNovo, pctEntrega: base.pctEntrega };
   const custos = itens.filter(ehCusto), retornos = itens.filter(ehRetorno);
   const socias = (base.socias || []).filter((s) => num(s.pct) > 0);
@@ -241,12 +244,13 @@ export function simular({ itens = [], meses = [], base }) {
     }
     return linha;
   });
-  return { linhas, resumo: resumir(linhas, { itens, base, comSocias, socias }) };
+  return { linhas, resumo: resumir(linhas, { itens, base, comSocias, socias, desde }) };
 }
 
 // Os números que a tela mostra em cima: quanto custa, quanto volta, quando se paga, quanto a sobra cai, como fica a reserva e
 // a parte de cada sócia, e um veredito em palavras (verde, amarelo, vermelho).
-function resumir(linhas, { itens, base, comSocias, socias }) {
+function resumir(todas, { itens, base, comSocias, socias, desde = null }) {
+  const linhas = desde ? todas.filter((l) => l.mes >= desde) : todas;
   const n = linhas.length;
   const ano1 = linhas.slice(0, 12);
   const custoTotal = soma(linhas, (l) => l.custo), custoAno1 = soma(ano1, (l) => l.custo);
@@ -294,7 +298,7 @@ function resumir(linhas, { itens, base, comSocias, socias }) {
     const distSem = soma(linhas, (l) => l.distSem), distCom = soma(linhas, (l) => l.distCom);
     Object.assign(r, {
       reservaInicial: arred(base.reservaInicial), reservaFimSem: linhas.length ? linhas[n - 1].reservaSem : arred(base.reservaInicial), reservaFimCom: linhas.length ? linhas[n - 1].reservaCom : arred(base.reservaInicial),
-      menorReservaSem: mSem, menorReservaCom: mCom, abaixoColchaoSem: abaixo('reservaSem'), abaixoColchaoCom: abaixo('reservaCom'),
+      colchaoMeses: num(base.colchaoMeses), menorReservaSem: mSem, menorReservaCom: mCom, abaixoColchaoSem: abaixo('reservaSem'), abaixoColchaoCom: abaixo('reservaCom'),
       negativaSem: linhas.filter((l) => l.reservaSem < 0).map((l) => l.mes), negativaCom: linhas.filter((l) => l.reservaCom < 0).map((l) => l.mes),
       distSem, distCom, distMesSem: n ? arred(distSem / n) : 0, distMesCom: n ? arred(distCom / n) : 0,
       partes: socias.map((s, i) => {
@@ -315,13 +319,14 @@ export function veredito(r, comSocias) {
   if (comSocias) {
     const novosNeg = r.negativaCom.filter((m) => !r.negativaSem.includes(m));
     const novosAbaixo = r.abaixoColchaoCom.filter((m) => !r.abaixoColchaoSem.includes(m));
+    const colchao = `${r.colchaoMeses ?? 3} ${Number(r.colchaoMeses ?? 3) === 1 ? 'mês' : 'meses'} de contas fixas`;
     if (r.negativaCom.length) {
-      return { cor: 'ruim', titulo: 'Não cabe como está', texto: `Em ${lista(r.negativaCom)} a reserva acabaria${r.menorReservaCom.v < 0 ? ` (faltariam ${moeda(-r.menorReservaCom.v)} em ${mesTexto(r.menorReservaCom.mes)})` : ''}.${r.negativaSem.length ? ' Mesmo sem o investimento a reserva já não aguenta esses meses: a base precisa de atenção.' : ''}` };
+      return { cor: 'ruim', titulo: 'Não cabe como está', texto: `O fundo de reserva acabaria em ${lista(r.negativaCom)}${r.menorReservaCom.v < 0 ? ` (faltariam ${moeda(-r.menorReservaCom.v)} em ${mesTexto(r.menorReservaCom.mes)})` : ''}.${r.negativaSem.length ? ' Mesmo sem o investimento ele já não aguentaria esses meses: a base precisa de atenção.' : ''}` };
     }
     if (novosAbaixo.length) {
-      return { cor: 'alerta', titulo: 'Cabe, mas aperta', texto: `A reserva nunca acaba, mas fica abaixo do colchão (${moeda(r.menorReservaCom.v)} em ${mesTexto(r.menorReservaCom.mes)}) em ${lista(novosAbaixo)}.${r.abaixoColchaoSem.length ? ` Sem o investimento ela já fica abaixo em ${lista(r.abaixoColchaoSem)} (começo de ano é fraco).` : ''}` };
+      return { cor: 'alerta', titulo: 'Cabe, mas aperta', texto: `O fundo de reserva não acaba, mas fica abaixo do colchão de segurança (${colchao}) em ${lista(novosAbaixo)}, chegando a ${moeda(r.menorReservaCom.v)} em ${mesTexto(r.menorReservaCom.mes)}.${r.abaixoColchaoSem.length ? ` Sem o investimento ele já ficaria abaixo em ${lista(r.abaixoColchaoSem)} (começo de ano é fraco).` : ''}` };
     }
-    return { cor: 'ok', titulo: 'Cabe com folga', texto: `A reserva nunca fica abaixo do colchão${r.abaixoColchaoSem.length ? ' além dos meses em que ela já ficaria sem o investimento' : ''}. O menor valor é ${moeda(r.menorReservaCom.v)}, em ${mesTexto(r.menorReservaCom.mes)}.` };
+    return { cor: 'ok', titulo: 'Cabe com folga', texto: `O fundo de reserva não fica abaixo do colchão de segurança (${colchao})${r.abaixoColchaoSem.length ? ' além dos meses em que já ficaria sem o investimento' : ''}. O menor valor é ${moeda(r.menorReservaCom.v)}, em ${mesTexto(r.menorReservaCom.mes)}.` };
   }
   const novos = r.negativosCom.filter((m) => !r.negativosSem.includes(m));
   if (novos.length >= Math.max(1, Math.ceil(r.meses / 2))) return { cor: 'ruim', titulo: 'Pesa demais na sobra', texto: `Com o investimento, a sobra da Mentorei fecha no vermelho em ${lista(novos)}.` };
@@ -340,13 +345,16 @@ export function juntarMeses(ms) {
 
 // Melhor mês para começar: tenta começar 1 a `ate` meses depois (todos os itens andam juntos) e devolve o primeiro que tira o
 // veredito do vermelho ou do amarelo. null = mudar o começo não ajuda (ou já está bom).
-export function melhorInicio({ itens, meses, base, ate = 6 }) {
-  const atual = simular({ itens, meses, base }).resumo.veredito.cor;
+// `montar(itensMovidos)` (opcional) devolve { meses, base } da simulação com os itens mudados de mês: quando a simulação começa
+// no primeiro item, ela anda junto, e a sugestão tem de ser conferida do mesmo jeito que vai aparecer depois do clique.
+export function melhorInicio({ itens, meses, base, desde = null, ate = 6, montar = null }) {
+  const atual = simular({ itens, meses, base, desde }).resumo.veredito.cor;
   if (atual === 'ok' || atual === 'neutro') return null;
   const ordem = { ruim: 0, alerta: 1, ok: 2 };
   for (let k = 1; k <= ate; k++) {
     const mov = itens.map((it) => ({ ...it, inicio: it.inicio ? somarMeses(it.inicio, k) : it.inicio }));
-    const r = simular({ itens: mov, meses, base }).resumo;
+    const jan = montar ? montar(mov) : { meses, base, desde: desde ? somarMeses(desde, k) : null };
+    const r = simular({ itens: mov, meses: jan.meses, base: jan.base, desde: jan.desde }).resumo;
     if (ordem[r.veredito.cor] > ordem[atual]) return { meses: k, inicio: mov.find((x) => x.inicio) ? mov.map((x) => x.inicio).filter(Boolean).sort()[0] : null, cor: r.veredito.cor, titulo: r.veredito.titulo };
   }
   return null;
@@ -403,6 +411,9 @@ export function baseDoEstudo(b, ajustes = {}, { meses = [], contratado = new Map
   };
 }
 
+// A simulação começa no mês do primeiro custo ou retorno (sem itens: o mês que vem)
+export const inicioDosItens = (itens = [], padrao) => itens.map((it) => it.inicio).filter((m) => /^\d{4}-\d{2}$/.test(m || '')).sort()[0] || padrao;
+
 // Juntar vários estudos ("ver juntos"): os itens de todos, com o id prefixado para não colidir
 export const juntarEstudos = (estudos) => estudos.flatMap((e) => ((e.dados && e.dados.itens) || []).map((it) => ({ ...it, id: `${e.id}:${it.id}`, estudo: e.id })));
 
@@ -413,5 +424,5 @@ export function itemDaFuncao(f, { salarios = {}, mes0 = '2027-01', reajuste = 0 
   const clt = /^clt/.test(t);
   const valor = num(salarios[f.id]);
   const base = { id: `p-${f.id}`, nome: f.nome, inicio: somarMeses(mes0, Math.max(0, Math.round(num(f.inicio)))), reajuste, origem: `Planejamento 2027: ${f.tipo || ''}`.trim() };
-  return clt ? { ...base, tipo: 'clt', salario: valor, vr: 0, vt: 0, saude: 0, outros: 0, multa: true, entrada: 0 } : { ...base, tipo: 'pj', valor, entrada: 0 };
+  return clt ? { ...base, tipo: 'clt', salario: valor, beneficios: null, multa: true, entrada: null } : { ...base, tipo: 'pj', valor, entrada: null };
 }

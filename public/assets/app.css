@@ -1358,10 +1358,10 @@ button.fn-barra:hover, button.fn-barra:focus-visible { background: var(--faixa);
 .rp-faixa .linha { display: flex; }
 
 /* Estudo de novos investimentos (Gestão, 18/12/2026, telas/investimentos.js) */
-.iv-modelos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px; }
-.iv-modelo { display: grid; gap: 2px; text-align: left; padding: 14px 16px; border: 1px solid var(--linha); border-radius: 14px; background: var(--papel); font: inherit; color: inherit; cursor: pointer; box-shadow: var(--sombra); }
+.iv-modelos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(165px, 100%), 1fr)); gap: 10px; }
+.iv-modelo { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; text-align: left; padding: 14px 16px; border: 1px solid var(--linha); border-radius: 14px; background: var(--papel); font: inherit; color: inherit; cursor: pointer; box-shadow: var(--sombra); }
 .iv-modelo:hover, .iv-modelo:focus-visible { border-color: var(--bege-escuro); background: var(--faixa); }
-.iv-modelo b { font-family: var(--f-titulo); font-size: 14.5px; } .iv-modelo span:last-child { font-size: 12.5px; color: var(--apagado); }
+.iv-modelo b { font-family: var(--f-titulo); font-size: 14.5px; }
 .iv-modelo .iv-ic { font-size: 22px; line-height: 1.2; }
 input.iv-titulo { width: 100%; font-family: var(--f-titulo); font-size: 28px; font-weight: 800; letter-spacing: -.02em; border: 1px solid transparent; border-radius: 10px; background: transparent; padding: 2px 8px; margin-left: -8px; color: var(--texto); }
 input.iv-titulo:hover, input.iv-titulo:focus { border-color: var(--linha); background: var(--papel); outline: none; }
@@ -1372,8 +1372,18 @@ input.iv-titulo:hover, input.iv-titulo:focus { border-color: var(--linha); backg
 .iv-item { border: 1px solid var(--linha); border-left: 4px solid var(--bege-escuro); border-radius: 12px; padding: 12px 14px; margin-top: 12px; background: var(--papel); }
 .iv-item.ret { border-left-color: var(--ok); }
 .iv-item .iv-ic { font-size: 18px; }
+.iv-item .grade { align-items: start; }
 .iv-item details summary { cursor: pointer; }
-.iv-total { text-align: right; }
+.iv-total { margin: 8px 0 0; color: var(--texto); } .iv-total:empty { display: none; }
+.iv-item input.iv-nome { flex: 1; min-width: 0; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 4px 8px; border-radius: 8px; font-size: 15px; }
+.iv-item input.iv-nome:hover, .iv-item input.iv-nome:focus { border-color: var(--linha); background: var(--papel); }
+.iv-mais > summary { color: var(--apagado); }
+.iv-sec > summary, .iv-conta > summary { cursor: pointer; list-style: revert; }
+.iv-sec > summary h3 { display: inline; margin: 0; }
+.iv-sel-peq { width: auto !important; display: inline-block; padding: 2px 6px !important; font-size: 13px !important; border-radius: 8px; }
+.iv-link { border: 0; background: none; padding: 0; font: inherit; color: var(--petroleo); text-decoration: underline; cursor: pointer; }
+.iv-confia { line-height: 1.6; }
+.iv-ns4 { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .iv-vered { border-left: 5px solid var(--linha); }
 .iv-vered.ok { border-left-color: var(--ok); background: linear-gradient(var(--ok-claro), var(--papel) 70px); }
 .iv-vered.alerta { border-left-color: var(--bege-escuro); background: linear-gradient(var(--ocre-claro), var(--papel) 70px); }

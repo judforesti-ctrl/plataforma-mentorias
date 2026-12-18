@@ -2221,6 +2221,26 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   e abre `#/aprovacoes/nova` já preenchido (aprovacoes.js); ao criar, o estudo ganha aprovacao_id e situação "Na aprovação"; pedido
   aprovado → o estudo vira "Aprovado" ao abrir a lista. O texto do pedido NÃO leva pró-labore nem a parte de cada sócia (o pedido pode
   ir para a Cintia ou um mentor). Duplicar (para comparar versões) e apagar.
+  TELA SIMPLES (mesmo dia, pedido dela ao ver a 1ª versão: "o mais simples possível, mesmo que você tenha que deixar ocultada grande
+  parte dos cálculos, mas completo para trazer segurança na resposta"). NA FRENTE: lista = 6 modelos (CLT, PJ, curso, ferramenta,
+  marketing, outro) + função do Planejamento, e a tabela Estudo | Quanto custa | Como fica ("Falta o valor" sem nenhum valor);
+  descartados escondidos ("Mostrar os descartados"), "Somar dois ou mais estudos" (janela com caixinhas) e "De onde vêm os números"
+  (janela com os números de hoje + a memória). Estudo = cartão "Quanto custa" com o ESSENCIAL de cada custo (CLT: salário, BENEFÍCIOS
+  num campo só (`it.beneficios`; os estudos antigos com vr/vt/saude/outros continuam valendo e aparecem em "Mais opções"), começa em;
+  PJ/mensal/anual: valor e começa em; único: valor, vezes, mês) e "Mais opções" fechado (entrada, prazo, reajuste, multa do FGTS, a conta
+  de um mês da CLT, comissão, rampa, imposto e entrega da venda); embaixo de cada custo, uma linha ("Custo real para a Mentorei: R$ 6.607
+  por mês (1,5 vez o salário…)"). Fechados: "O que ele traz de volta" (abre sozinho se tiver retorno), "Por que fazer", "Ajustar a
+  previsão" (jeito do faturamento + trocar números da base). O que estava aberto continua aberto ao redesenhar (`data-abre`). Situação,
+  área, cópia, Excel e apagar no menu "Mais" do alto. RESPOSTA ao lado: veredito + texto, dica de começar depois com botão, 3 números
+  (por mês, de uma vez, no 1º ano), uma frase do "se paga" (ou quanto precisa vender por mês e quantas vendas pelo ticket), a parte de
+  cada sócia numa linha (ou "não muda: o custo sai do fundo de reserva") e "✓ Simulação de [1/2/3/5 anos] a partir de …, com os números
+  reais do Financeiro · Ver a conta completa". "Ver a conta completa" (fechado, desenhado só ao abrir): números completos, gráficos, mês a
+  mês e de onde vem cada número. JANELA DA SIMULAÇÃO (mudou neste dia): começa SEMPRE no mês que vem e vai até o fim do período contado do
+  1º custo ou retorno (`simularEstudo`: `desde` = `I.inicioDosItens`); o resumo (1º ano, médias, payback, partes, meses no vermelho,
+  menor reserva) conta só a partir de `desde` (`simular({ desde })`), mas o fundo de reserva chega ao começo do investimento com os meses
+  de antes (começar em março já desconta janeiro e fevereiro fracos). `melhorInicio({ montar })` confere a sugestão com a janela que vai
+  aparecer depois do clique (testado: a sugestão bate com o resultado). Textos do veredito falam "fundo de reserva" e "colchão de
+  segurança (3 meses de contas fixas)". Testes (fora do git): regras.mjs, inv3.mjs, t.py ju|cintia, t2.py, t3.py, t4.py, t5.py.
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
