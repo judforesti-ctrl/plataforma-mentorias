@@ -964,7 +964,7 @@ import { criarPosicionamento } from "./posicionamento.js";
             <td><select data-acao="nivel-membro" data-id="${esc(p.id)}" aria-label="Acesso de ${esc(p.nome)}">${NIVEIS.map(([v, r]) => `<option value="${v}"${v === n ? " selected" : ""}>${r}</option>`).join("")}</select></td></tr>`; }).join("")}
         </tbody></table></div></section>
       <div class="cartao bloco"><div class="h4">Alguém que ainda não está na plataforma?</div>
-        <p>Cadastre a pessoa em <a href="/app.html#/equipe">Negócio › Equipe</a> e mande o convite pela própria plataforma. Quando ela estiver cadastrada, aparece nesta lista para você liberar o acesso.</p></div>`;
+        <p>Cadastre a pessoa em <a href="/app.html#/equipe">Operações › Equipe</a> e mande o convite pela própria plataforma. Quando ela estiver cadastrada, aparece nesta lista para você liberar o acesso.</p></div>`;
   }
   async function mudarNivel(id, nivel) {
     const P = window.PLANEJAMENTO;

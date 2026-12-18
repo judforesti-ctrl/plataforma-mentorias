@@ -2126,6 +2126,11 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   VENDAS DENTRO DE COMERCIAL (18/12, pedido dela: "já que temos uma aba Comercial, vamos colocar Vendas embaixo dela"): o menu ficou
   Comercial = Painel do consultor, Conversas, Vendas (as telas e rotas de Vendas não mudaram) e Negócio = Relatórios, Cadastro dos
   clientes, Financeiro, Equipe. Comercial vem antes de Negócio. O caminho "Grupo › Página" sai sozinho do GRUPOS de app.js.
+  NEGÓCIO VIROU OPERAÇÕES (18/12, pedido dela, com print dos itens): o grupo `negocio` passou a se chamar "Operações" (id
+  `operacoes`) e recebeu de Gestão: Convites, Contrato dos mentores, Checklist, Aprovações, Emitir certificados e Importar
+  planilha (depois de Relatórios, Cadastro dos clientes, Financeiro, Equipe; permissões iguais, então o mentor vê Operações com
+  Checklist e, se marcado num pedido, Aprovações). "Meu perfil" saiu do fim de Gestão e é o PRIMEIRO item de Mentoria. Gestão
+  ficou: Painel, Mentores, Planejamento 2027, Aulas ao vivo, Avaliações. Menu agora: Mentoria, Gestão, Comercial, Operações, RH.
   PAINÉIS ARRUMADOS POR CADA PESSOA (18/12, script 102 rodado pelo conector no mesmo dia; pedido dela: "o painel tem que ser
   customizável; cada pessoa escolhe as coisas que coloca no seu painel, tanto no painel de vendas quanto no das sócias"). Botão
   "✎ Arrumar meu painel" no Painel do consultor (`#/comercial`) e em Gestão › Painel (`#/painel`, telas/admin.js): janela com cada

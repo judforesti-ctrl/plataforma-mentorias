@@ -99,7 +99,7 @@ if (aluno || mentorado) {
 // (Minha mentoria, Ferramentas, Meus dados), todos em Mentoria.
 // Grupo RH (pedido da Juliana, 08/12/2026: "assim como temos Mentoria, Gestão e Negócio, quero outro para o RH, com tudo que o RH
 // precisa"): painel da empresa, ROI dos treinamentos (Acordo de Resultados, números, pesquisas) e, só para a administração, os
-// acessos do RH de cada cliente. Para o RH do cliente ele vem primeiro; para a administração, depois de Negócio.
+// acessos do RH de cada cliente. Para o RH do cliente ele vem primeiro; para a administração, depois de Operações (ex-Negócio).
 const GRUPO_RH = { id: 'rh', nome: 'RH', icone: 'building-2', itens: [
   { nome: 'Painel da empresa', icone: 'layout-dashboard', rota: '#/rh', pode: rh || ehAdmin },
   { nome: 'ROI dos treinamentos', icone: 'target', rota: '#/roi', pode: rh || ehAdmin },
@@ -109,6 +109,8 @@ const GRUPO_RH = { id: 'rh', nome: 'RH', icone: 'building-2', itens: [
 const GRUPOS = [
   ...(rh ? [GRUPO_RH] : []),
   { id: 'mentoria', nome: aluno || mentorado || rh ? 'Minha área' : 'Mentoria', icone: 'compass', itens: [
+    // Meu perfil no alto de Mentoria (pedido da Juliana, 18/12/2026; antes ficava no fim de Gestão)
+    { nome: 'Meu perfil', icone: 'circle-user', rota: '#/perfil', pode: !mentorado && !aluno && !rh },
     { nome: 'Mentorados', icone: 'users', rota: '#/mentorados', pode: ehAdmin },
     { nome: 'Meus mentorados', icone: 'user-check', rota: '#/meus', pode: individual },
     { nome: ehAdmin ? 'Turmas' : 'Minhas turmas', icone: 'layers', rota: '#/turmas', pode: ehAdmin || grupo },
@@ -125,16 +127,9 @@ const GRUPOS = [
   { id: 'gestao', nome: 'Gestão', icone: 'sliders-horizontal', itens: [
     { nome: 'Painel', icone: 'layout-dashboard', rota: '#/painel', pode: ehAdmin },
     { nome: 'Mentores', icone: 'graduation-cap', rota: '#/mentores', pode: ehAdmin },
-    { nome: 'Convites', icone: 'mail', rota: '#/convites', pode: ehAdmin },
-    { nome: 'Contrato dos mentores', icone: 'file-signature', rota: '#/contrato', pode: ehAdmin },
-    { nome: 'Checklist', icone: 'list-checks', rota: '#/checklist', pode: ehAdmin || atende },
-    { nome: 'Aprovações', icone: 'vote', rota: '#/aprovacoes', pode: nasAprovacoes },
     { nome: 'Planejamento 2027', icone: 'compass', rota: '/planejamento.html', pode: noPlanejamento },
     { nome: 'Aulas ao vivo', icone: 'radio', rota: '#/aulas-ao-vivo', pode: ehAdmin },
     { nome: 'Avaliações', icone: 'star', rota: '#/avaliacoes', pode: ehAdmin },
-    { nome: 'Emitir certificados', icone: 'award', rota: '#/certificados', pode: ehAdmin },
-    { nome: 'Importar planilha', icone: 'file-up', rota: '#/importar', pode: ehAdmin },
-    { nome: 'Meu perfil', icone: 'circle-user', rota: '#/perfil', pode: !mentorado && !aluno && !rh },
   ] },
   // Comercial (pedido da Juliana, 18/12/2026: "onde colocar para não poluir o módulo de vendas, mas conectado com todo o restante"):
   // o dia a dia de quem vende. Painel do consultor (a casa de quem vende), Conversas (WhatsApp, Instagram e Messenger, script 101)
@@ -145,12 +140,20 @@ const GRUPOS = [
     { nome: 'Conversas', icone: 'messages-square', rota: '#/conversas', pode: ehAdmin },
     { nome: 'Vendas', icone: 'trending-up', rota: '#/vendas', pode: ehAdmin },
   ] },
-  // Negócio: o resto da gestão do negócio (relatórios, cadastro dos clientes, financeiro, equipe).
-  { id: 'negocio', nome: 'Negócio', icone: 'briefcase', itens: [
+  // Operações (era "Negócio"; pedido da Juliana, 18/12/2026): relatórios, cadastro dos clientes, financeiro, equipe e, vindos de
+  // Gestão no mesmo dia, convites, contrato dos mentores, checklist, aprovações, certificados e importar planilha.
+  // Checklist e Aprovações continuam aparecendo para o mentor (as mesmas permissões de antes).
+  { id: 'operacoes', nome: 'Operações', icone: 'briefcase', itens: [
     { nome: 'Relatórios', icone: 'bar-chart-3', rota: '#/relatorios', pode: ehAdmin },
     { nome: 'Cadastro dos clientes', icone: 'contact', rota: '#/clientes', pode: ehAdmin },
     { nome: 'Financeiro', icone: 'wallet', rota: '#/financeiro', pode: ehAdmin },
     { nome: 'Equipe', icone: 'users-round', rota: '#/equipe', pode: ehAdmin },
+    { nome: 'Convites', icone: 'mail', rota: '#/convites', pode: ehAdmin },
+    { nome: 'Contrato dos mentores', icone: 'file-signature', rota: '#/contrato', pode: ehAdmin },
+    { nome: 'Checklist', icone: 'list-checks', rota: '#/checklist', pode: ehAdmin || atende },
+    { nome: 'Aprovações', icone: 'vote', rota: '#/aprovacoes', pode: nasAprovacoes },
+    { nome: 'Emitir certificados', icone: 'award', rota: '#/certificados', pode: ehAdmin },
+    { nome: 'Importar planilha', icone: 'file-up', rota: '#/importar', pode: ehAdmin },
   ] },
   ...(rh ? [] : [GRUPO_RH]),
 ];
