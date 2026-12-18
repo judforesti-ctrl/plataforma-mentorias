@@ -1737,6 +1737,54 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   vermelho, "vale cobrar a Contabilizei"; em 16/12, 5 módulos da Unicred pedidos em 07/12).
   Testes (fora do git): /home/claude/teste-desemp (dados.json = export real; t.mjs regras; t.py tela no Chrome sem janela com
   seed-real.js e SheetJS do npm; t2.py as outras abas).
+- PEDIDOS DA VIVIANE NO FINANCEIRO, 2ª LEVA (2026-12-17/18, scripts 98 e 99 rodados pelo conector; 4 prints do WhatsApp dela
+  repassados pela Juliana: "faça tudo que a Vivi está pedindo no módulo financeiro"). (1) "NA EMISSÃO DA NF PRECISAMOS JÁ ALOCAR PARA
+  QUAL PROGRAMA A NF SE REFERE" (ex.: NF do Instituto Cresol que paga o Ativa Idade de 3 cooperativas; o relatório tem que mostrar a
+  cooperativa atendida, não quem pagou). Script 98: `fin_planos.programa_nome`, `fin_receber.programa_nome` (programa da linha quando
+  é diferente do plano), tabela `nota_alocacoes` (só admin: nota importada → cliente atendido + programa + valor; uma nota pode ser
+  dividida; origem 'descricao' (lida pela descrição) ou 'manual'; `conferir` = dúvida) e `notas_fiscais.cancelada_em/_motivo`.
+  Regras puras em `public/assets/programas-regras.js` (lista PROGRAMAS por expressões, `programaDaLinha`: linha > plano > sugestão pelo
+  nome da turma/programa; `repartir`, `conferirAlocacao`). CARGA (17/12): as 537 notas importadas lidas uma a uma pela descrição
+  (planilha Notas_Fiscais_Mentorei_2019_2026 da pasta Downloads dela, que também completou 57 descrições) → 520 alocações (12 com
+  pergunta, 59 com cliente diferente de quem pagou; as 17 notas que já têm linha no Financeiro ficam pelas linhas); os 32 planos
+  ganharam programa. Contas: `faturamentoNF` (desempenho-regras.js) e `baseFaturamento` (relatorios-financeiros.js) usam a alocação;
+  sem alocação, uma nota com várias linhas é dividida na proporção das linhas (antes ia inteira para o cliente da 1ª linha); nota
+  cancelada não conta. Totais por ano iguais aos de antes (conferido). TELAS: Emitir nota → "Nota emitida para as marcadas" e "Copiar o
+  texto" aceitam linhas de clientes diferentes quando QUEM RECEBE A NOTA é o mesmo (`d.tomadorDe`: pagador do plano ou o cliente); a
+  janela mostra "Como esta nota entra no relatório": cliente atendido e PROGRAMA (obrigatório) de cada linha (vai para o plano se o
+  plano não tinha; senão fica na linha). Plano (Montar/editar) com "Programa *"; janela da linha com Programa. Aba nova Financeiro →
+  NOTAS FISCAIS (`telas/financeiro-notas.js`, `#/financeiro/notas[/conferir|outro|semprograma|canceladas]`): todas as notas desde
+  2019 (importadas + as marcadas no Financeiro), quem recebeu, cliente atendido e programa de cada parte, filtros (ano, CNPJ, busca,
+  "Quem pagou não é o cliente", "Para conferir", "Sem programa", "Canceladas"); "Alocar" (importada: dividir entre clientes e
+  programas, soma tem que bater, "nota cancelada" com motivo; da plataforma: programa de cada linha) e "Está certo". Linha de plano
+  sem nota fiscal (permuta) não aparece. Desempenho ganhou "Programas ano a ano" e Relatórios o "10. Faturamento por programa".
+  (2) TABELA DO MÊS A MÊS (Desempenho): sem a coluna Recebido ("pode trazer interpretações distorcidas"), títulos como os dela
+  (Mês | 2026 | 2025 | Cresc. sobre 2025 | Cresc. sobre o mês anterior | Meta | % da meta | Acumulado 2026 | Acumulado 2025) e cabe sem
+  rolar para o lado (`.ds-compacta` em app.css; conferido de 900 a 1366 px). Excel igual. (3) RAZÃO SOCIAL E NOME FANTASIA: o nome
+  fantasia É `empresas.nome` (listas e relatórios) e a razão social `empresas.razao_social` (a da nota). Cadastro dos clientes:
+  "Razão social (exatamente como sai na nota fiscal)" e "Nome fantasia" essenciais, o nome fantasia grava em empresas.nome
+  (`valoresAtuais`/`separar` em cadastro-cliente-regras.js; script 99: o link do cliente mostra o nome fantasia). Ficha da empresa em
+  Vendas: "Nome fantasia" + "Razão social" editáveis. Desempenho (clientes ano a ano) e Relatórios mostram a razão social embaixo do
+  nome (sem razão = aviso com "completar"). ATENÇÃO: `empresas.nome` é ÚNICO (empresas_nome_key). Sicoob Empresarial = "Cooperativa
+  de Crédito de Livre Admissão de Rio Verde e Região" (63c13937…, CNPJ 09.033.698/0001-16): virou o nome fantasia dela; o cadastro
+  repetido "Sicoob Empresarial" (51591917…, da planilha de propostas) teve contatos, conversas e alocações passados para ela e ficou
+  VAZIO com o nome "Sicoob Empresarial (cadastro repetido: o certo é o de Rio Verde)" (apagar só com o sim dela; `historico` acao
+  'cadastro_juntado'). Sem razão social ainda: CCS, Mais Delivery, "Sicoob · Programa QS Jovem", "Cliente sem nome (nota 151)".
+  (4) DRE POR COMPETÊNCIA ("fevereiro o faturamento foi zero, o imposto tem que ser zero"): `fin_despesas.competencia_imposto`
+  ('AAAA-MM' | 'parcelamento' | 'outro'); `classificarGuias`: guia paga no mês m é do faturamento de m−1; mês anterior sem nota ou
+  segunda guia do mesmo mês = "para conferir"; a guia fixa de R$ 534,93 (±1%, `PARCELAMENTO_PADRAO`) = parcelamento. DRE: jeitos
+  'guia' (padrão: a guia paga daquele faturamento), 'aliquota' (faturado × alíquota efetiva das guias de 12 meses) e 'caixa'; linhas
+  novas "(−) Parcelamento de impostos antigos e taxas" e "(−) Guias de imposto para conferir" antes do resultado operacional. O jeito
+  vem de `configuracoes.financeiro.dre.imposto` (a escolha na tela só vale até sair). PERGUNTAS PARA A VIVI (`telas/financeiro-vivi.js`,
+  no alto de Financeiro → Conferir, contam no número da aba; para a Vivi (nome começa com "Vivi") faixa no alto do Financeiro;
+  decisão da Juliana: "pergunta pra Vivi na lista de conferências"): jeito do imposto no DRE → dre.imposto; a guia de 534,93 é
+  parcelamento? → dre.parcelamento {ligado, resposta, resposta_em}; cada guia para conferir (611,13 de 18/03; 10.227,12 de 14/05; 50 de
+  14/10; 1.553,17 de 25/11) → competencia_imposto; as 12 notas com dúvida (link) e os clientes que faturaram sem razão social. Quem
+  responde fica em `configuracoes` 'perguntas_vivi' {respostas, historico}; qualquer administração pode responder. Também: o Financeiro
+  passou a ler as empresas em páginas (eram 1.151; o Supabase devolve no máximo 1.000) e as leituras em páginas ordenam por id.
+  Testes (fora do git): /home/claude/teste-ui (db.json = cópia do banco de 18/12; web/ com base.js e supabase-falso.js de mentira;
+  t.py telas, t3.py alocar/cancelar/perguntas, t4.py cadastro/ficha/relatórios, t6.py nota para 2 clientes; comparar.mjs velho × novo)
+  e /home/claude/teste-vivi2 (alocar.mjs, t.mjs).
 - RETROSPECTIVA 2026 DENTRO DA PLATAFORMA (2026-12-16, script 93; pedido da Juliana: "todos os mentores, na próxima vez que
   entrarem na plataforma, já recebam suas retrospectivas; a Cintia também, e as sócias também"). As retrospectivas são páginas
   stories feitas FORA do repositório (projeto da conversa "Retrospectiva 2026"; site próprio retrospectiva-mentorei.netlify.app,
@@ -2210,6 +2258,8 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
+- PERGUNTAS PARA A VIVI (18/12/2026): ela responde em Financeiro → Conferir (jeito do imposto no DRE, guia de R$ 534,93, 4 guias sem
+  mês, 12 notas com dúvida, clientes sem razão social). Cadastro vazio "Sicoob Empresarial (cadastro repetido…)" para apagar com o sim dela.
 - APROVAÇÕES (17/12/2026): script 97 rodado pelo conector no mesmo dia, com a aprovação dela (conferido: 2 tabelas com RLS, 6 funções,
   3 gatilhos, pasta privada de 20 MB, configuracoes.aprovacoes). WhatsApp oficial desligado até o chip novo, a conta da Meta e os 5
   modelos aprovados (até lá os avisos vão por e-mail).

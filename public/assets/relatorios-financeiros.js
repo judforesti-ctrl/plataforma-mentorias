@@ -63,9 +63,14 @@ export function notasPorNumero(notas) {
   return m;
 }
 
-export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'principal' }) {
+// Cliente atendido e programa (17/12/2026, Viviane): nota importada sem linha da plataforma fica com as alocações da nota
+// (nota_alocacoes: cliente atendido + programa + valor; uma nota pode ser dividida) e, sem elas, com quem recebeu a nota.
+// Cada item leva `programa` (programaDe(linha) ou o da alocação) e `tomador` (quem recebeu a nota, nas notas importadas).
+export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'principal', alocacoes = [], programaDe = (l) => l.programa_nome || null }) {
   const porNumero = notasPorNumero(notas);
   const corte = notas.reduce((m, n) => (n.emissao && n.emissao > m ? n.emissao : m), '');
+  const aloc = new Map();
+  for (const a of alocacoes) if (a.nota_id) (aloc.get(a.nota_id) || aloc.set(a.nota_id, []).get(a.nota_id)).push(a);
   const usadas = new Set();
   const itens = [];
   for (const l of linhas) {
@@ -77,13 +82,31 @@ export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'princ
     if (cnpj === 'outro') vale = true;                                 // o CNPJ novo nunca está nas notas importadas
     else if (nota) { vale = true; usadas.add(nota); }                  // a linha fica no lugar da nota
     else vale = num ? true : l.data > corte;
-    if (vale) itens.push({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor), cnpj, origem: 'plataforma', ref: l.id });
+    if (vale) itens.push({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor), cnpj, origem: 'plataforma', ref: l.id, programa: programaDe(l) || null });
   }
   for (const n of notas) {
-    if (!n.emissao || !n.empresa_id || usadas.has(n)) continue;
-    itens.push({ empresa_id: n.empresa_id, data: n.emissao, valor: Number(n.valor || 0), cnpj: 'principal', origem: 'nota', ref: n.numero, uf: n.uf || null });
+    if (!n.emissao || !n.empresa_id || usadas.has(n) || n.cancelada_em) continue;
+    const base = { data: n.emissao, cnpj: 'principal', origem: 'nota', ref: n.numero, uf: n.uf || null, tomador: n.empresa_id };
+    const al = n.id ? aloc.get(n.id) : null;
+    if (al && al.length) { for (const a of al) itens.push({ ...base, empresa_id: a.empresa_id || n.empresa_id, valor: Number(a.valor || 0), programa: a.programa_nome || null }); continue; }
+    itens.push({ ...base, empresa_id: n.empresa_id, valor: Number(n.valor || 0), programa: null });
   }
   return { itens: itens.sort((a, b) => a.data.localeCompare(b.data)), corte };
+}
+
+// Faturado por programa no período (o programa de cada item: ver baseFaturamento): valor, quantos lançamentos e quantos clientes
+export function porPrograma(itens, filtro, semPrograma = 'Programa não informado') {
+  const por = new Map();
+  for (const x of filtrar(itens, filtro)) {
+    const k = x.programa || semPrograma;
+    const c = por.get(k) || { programa: k, faturado: 0, qtd: 0, clientes: new Set(), principal: 0, outro: 0 };
+    c.faturado += x.valor; c.qtd += 1; c[x.cnpj] = (c[x.cnpj] || 0) + x.valor;
+    if (x.empresa_id) c.clientes.add(x.empresa_id);
+    por.set(k, c);
+  }
+  const total = [...por.values()].reduce((a, c) => a + c.faturado, 0);
+  return [...por.values()].map((c) => ({ ...c, faturado: arred(c.faturado), principal: arred(c.principal), outro: arred(c.outro), nClientes: c.clientes.size, pct: pct(c.faturado, total) }))
+    .sort((a, b) => b.faturado - a.faturado);
 }
 
 // Planos de faturamento lançados duas vezes (16/12/2026: a Brasdiesel tinha o plano de 30/10, ligado ao programa e às entradas do

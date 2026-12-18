@@ -3,10 +3,12 @@
 //  1) 10 maiores clientes por faturamento · 2) top 10 por encontros realizados · 3) top 10 por horas contratadas ·
 //  4) ticket médio por cliente · 5) faturamento por sistema cooperativo · 6) por segmento de mercado · 7) por estado ·
 //  8) clientes novos, recorrentes e inativos · 9) concentração nos 5 e 10 maiores.
+// 17/12/2026 (Viviane): cliente = quem foi ATENDIDO (não quem recebeu a nota), com a razão social embaixo, e 10) faturamento por
+// programa. Cliente e programa de cada nota em Financeiro → Notas fiscais (nota_alocacoes, script 98).
 // Contas em ../relatorios-financeiros.js (testadas no Node). Faturamento = notas fiscais importadas + linhas da plataforma, sem
 // contar duas vezes (ver o começo de relatorios-financeiros.js).
 import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
-import { dinheiro } from './vendas.js';
+import { dinheiro, norm } from './vendas.js';
 import * as R from '../relatorios-financeiros.js';
 
 const CHAVE = 'mentorei.relFin';
@@ -14,7 +16,7 @@ const PERIODOS = [['ano', 'Este ano'], ['12m', 'Últimos 12 meses'], ['ano_passa
 const est = (() => { try { return { periodo: 'ano', cnpj: 'todos', de: '', ate: '', ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch (_) { return { periodo: 'ano', cnpj: 'todos', de: '', ate: '' }; } })();
 const guardar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(est)); } catch (_) { /* sem armazenamento */ } };
 const SECOES = [['maiores', 'Maiores clientes'], ['encontros', 'Encontros'], ['horas', 'Horas contratadas'], ['ticket', 'Ticket médio'], ['sistema', 'Por sistema'],
-  ['segmento', 'Por segmento'], ['estado', 'Por estado'], ['situacao', 'Novos, recorrentes e inativos'], ['concentracao', 'Concentração']];
+  ['segmento', 'Por segmento'], ['estado', 'Por estado'], ['situacao', 'Novos, recorrentes e inativos'], ['concentracao', 'Concentração'], ['programas', 'Por programa']];
 
 export function faixa(hoje = hojeISO()) {
   const a = hoje.slice(0, 4);
@@ -28,7 +30,7 @@ export function faixa(hoje = hojeISO()) {
 async function lerTodas(t, sel) {
   const out = [];
   for (let de = 0; de < 50000; de += 1000) {
-    const r = await sb.from(t).select(sel).range(de, de + 999);
+    const r = await sb.from(t).select(sel).order('id').range(de, de + 999);
     if (r.error) return { error: r.error, data: out };
     out.push(...(r.data || []));
     if ((r.data || []).length < 1000) break;
@@ -39,14 +41,16 @@ async function lerTodas(t, sel) {
 async function carregarExtras() {
   let emp = await lerTodas('empresas', 'id, nome, razao_social, cnpj, sistema, tipo, uf, cidade, segmento');
   if (emp.error) emp = await lerTodas('empresas', 'id, nome, razao_social, cnpj, sistema, tipo, uf, cidade');   // sem o script 92
-  const [notas, sessoes, mentorados, programas] = await Promise.all([
-    lerTodas('notas_fiscais', 'numero, emissao, empresa_id, valor, uf'),
+  let notas = await lerTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor, uf, cancelada_em');
+  if (notas.error) notas = await lerTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor, uf');   // sem o script 98
+  const alocs = await lerTodas('nota_alocacoes', 'nota_id, empresa_id, programa_nome, valor');
+  const [sessoes, mentorados, programas] = await Promise.all([
     lerTodas('sessoes', 'id, mentorado_id, data_hora, situacao, duracao_min'),
     lerTodas('mentorados', 'id, programa_id, nome, status'),
     lerTodas('programas', 'id, nome, empresa_id, inicio, fim_previsto, sessoes_por_mentorado, duracao_min, status'),
   ]);
   for (const r of [emp, notas, sessoes, mentorados, programas]) if (r.error) throw r.error;
-  return { empresas: emp.data, notas: notas.data, sessoes: sessoes.data, mentorados: mentorados.data, programas: programas.data };
+  return { empresas: emp.data, notas: notas.data, alocacoes: alocs.error ? [] : alocs.data, sessoes: sessoes.data, mentorados: mentorados.data, programas: programas.data };
 }
 
 export async function abaRelatorios(ctx, d, el) {
@@ -58,9 +62,11 @@ export async function abaRelatorios(ctx, d, el) {
   for (const n of x.notas.slice().sort((a, b) => String(a.emissao).localeCompare(String(b.emissao)))) if (n.empresa_id && n.uf) ufNota.set(n.empresa_id, n.uf);
   // plano lançado duas vezes (mesmas parcelas) conta uma vez só
   const repetidos = R.planosRepetidos(d.planos, d.receber);
-  const base = R.baseFaturamento({ notas: x.notas, linhas: d.receber.filter((l) => !repetidos.has(l.plano_id)), cnpjDe: d.cnpjDe });
+  const base = R.baseFaturamento({ notas: x.notas, linhas: d.receber.filter((l) => !repetidos.has(l.plano_id)), cnpjDe: d.cnpjDe, alocacoes: x.alocacoes, programaDe: d.programaDe });
   const nome = (id) => (emp.get(id) || {}).nome || '—';
-  const link = (id) => `<a href="#/vendas/empresa/${id}">${esc(nome(id))}</a>`;
+  const razao = (id) => (emp.get(id) || {}).razao_social || '';
+  // nome fantasia + razão social embaixo (como sai na nota; pedido da Viviane, 17/12/2026)
+  const link = (id) => `<a href="#/vendas/empresa/${id}">${esc(nome(id))}</a>${razao(id) && norm(razao(id)) !== norm(nome(id)) ? `<br><small class="apagado">${esc(razao(id))}</small>` : ''}`;
   const cnpjNome = (k) => (k === 'todos' ? 'Os dois CNPJs' : esc(d.cnpjs[k].apelido || d.cnpjs[k].nome));
 
   const desenhar = () => {
@@ -80,7 +86,8 @@ export async function abaRelatorios(ctx, d, el) {
     const conc = R.concentracao(clientes);
     const top = R.ranking(clientes);
     const semSegmento = clientes.filter((c) => !(emp.get(c.empresa_id) || {}).segmento).length;
-    const atual = { fx, clientes, total, qtd, enc, horas, sistema, segmento, estado, nri, conc, top, porCnpj };
+    const programas = R.porPrograma(base.itens, filtro);
+    const atual = { fx, clientes, total, qtd, enc, horas, sistema, segmento, estado, nri, conc, top, porCnpj, programas };
     el._atual = atual;
 
     el.innerHTML = `
@@ -146,7 +153,13 @@ export async function abaRelatorios(ctx, d, el) {
           ${listaClientes('Inativos no período', nri.inativos, (c) => `última compra ${dataBR(c.ultima)} · ${dinheiro(c.total)} no total`, link)}</div>
         <p class="peq apagado mt">Para chamar de volta quem está inativo: <a href="#/vendas/hoje">Vendas › Meu dia</a> (lista "Clientes inativos").</p></div>
 
+      <div class="cartao mt" id="rf-programas"><h3>10. Faturamento por programa</h3>
+        <p class="peq apagado">O programa de cada nota (Ativa Idade, Potencializa Elas, mentoria individual…), escolhido na emissão da nota ou no plano da turma; nas notas antigas, o que a descrição da nota diz. Para mudar: <a href="#/financeiro/notas">Notas fiscais</a> → Alocar.</p>
+        ${tabela(['Programa', 'Faturado', '% do total', 'Clientes', 'Notas e parcelas'],
+          programas.map((p) => [p.programa === 'Programa não informado' ? `<span class="apagado">${esc(p.programa)}</span> <a class="peq" href="#/financeiro/notas/semprograma">completar</a>` : `<b>${esc(p.programa)}</b>`, dinheiro(p.faturado), fmtP(p.pct), p.nClientes, p.qtd]), [1, 2, 3, 4], 15)}</div>
+
       <details class="cartao mt"><summary><b>Como os números são feitos</b></summary><ul class="peq" style="margin:8px 0 0 18px">
+        <li>Cliente = quem foi atendido, mesmo quando a nota saiu para outro (o Sescoop ou o Instituto Cresol, que pagam pelas cooperativas). Nota dividida entre várias cooperativas conta a parte de cada uma.</li>
         <li>Faturamento: notas fiscais importadas (CNPJ ${esc(d.cnpjs.principal.apelido || 'principal')}, até ${dataBR(base.corte)}) + linhas do Financeiro (os dois CNPJs) pela data do módulo ou da parcela. A linha que já tem o número de uma nota importada fica no lugar da nota, sem contar duas vezes. Canceladas não contam; o que ainda vai acontecer também não (só até hoje).</li>
         <li>Encontros e horas: só o que está na plataforma (turmas e mentorias cadastradas). Módulo sem duração: presencial 8 h, online 3 h. Sessão sem duração: a do programa, senão 60 min.</li>
         <li>Sistema e segmento vêm do cadastro do cliente; sem segmento, cooperativa de crédito é reconhecida pelo sistema. Estado: o do cadastro, senão o da última nota.</li>
@@ -200,6 +213,7 @@ async function baixarExcel(d, a, nome, emp, ufNota) {
   folha('10 maiores', [['#', 'Cliente', 'Faturado', '% do total', '% acumulado'], ...a.top.map((c) => [c.posicao, nome(c.empresa_id), c.faturado, c.pct / 100, c.pct_acumulado / 100])], [5, 34, 14, 10, 12]);
   folha('Encontros', [['Cliente', 'Encontros', 'Módulos', 'Sessões', 'Horas'], ...a.enc.map((c) => [nome(c.empresa_id), c.encontros, c.modulos, c.sessoes, c.horas])], [34, 10, 10, 10, 10]);
   folha('Horas contratadas', [['Cliente', 'Horas', 'Contratos', 'Quais'], ...a.horas.map((c) => [nome(c.empresa_id), c.horas, c.contratos, c.itens.map((t) => `${t.nome} (${t.horas} h)`).join('; ')])], [34, 10, 10, 60]);
+  folha('Por programa', [['Programa', 'Faturado', '% do total', 'Clientes', 'Notas e parcelas'], ...a.programas.map((p) => [p.programa, p.faturado, p.pct / 100, p.nClientes, p.qtd])], [44, 14, 10, 10, 12]);
   for (const [t, g] of [['Por sistema', a.sistema], ['Por segmento', a.segmento], ['Por estado', a.estado]]) folha(t, [['Grupo', 'Faturado', '% do total', 'Clientes', 'Faturado por cliente'], ...g.map((x) => [x.grupo, x.faturado, x.pct / 100, x.clientes, x.ticket])], [34, 14, 10, 10, 16]);
   folha('Novos recorrentes inativos', [['Situação', 'Cliente', 'Faturado no período', 'Primeira compra', 'Última compra'],
     ...a.nri.novos.map((c) => ['Novo', nome(c.empresa_id), c.faturado, c.primeira, c.ultima]), ...a.nri.recorrentes.map((c) => ['Recorrente', nome(c.empresa_id), c.faturado, c.primeira, c.ultima]),

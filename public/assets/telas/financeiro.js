@@ -8,8 +8,9 @@ import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
 import { janela, faltaScript } from './agenda-dados.js';
 import { dinheiro, norm } from './vendas.js';
 import * as F from '../financeiro-regras.js';
+import * as PR from '../programas-regras.js';
 
-const ABAS = [['geral', 'Visão geral'], ['desempenho', 'Desempenho'], ['relatorios', 'Relatórios'], ['previsao', 'Previsão'], ['conferir', 'Conferir'], ['emitir', 'Emitir nota'], ['receber', 'A receber'], ['pagamentos', 'Agenda de pagamentos'], ['planos', 'Turmas e mentorias'], ['margem', 'Margem'], ['despesas', 'Despesas'], ['extratos', 'Extratos'], ['mentores', 'Mentores'], ['fechamento', 'Fechamento']];
+const ABAS = [['geral', 'Visão geral'], ['desempenho', 'Desempenho'], ['relatorios', 'Relatórios'], ['previsao', 'Previsão'], ['conferir', 'Conferir'], ['emitir', 'Emitir nota'], ['receber', 'A receber'], ['notas', 'Notas fiscais'], ['pagamentos', 'Agenda de pagamentos'], ['planos', 'Turmas e mentorias'], ['margem', 'Margem'], ['despesas', 'Despesas'], ['extratos', 'Extratos'], ['mentores', 'Mentores'], ['fechamento', 'Fechamento']];
 // sócia = administração que também é mentora (a Cintia não é): só elas veem o fechamento e a distribuição
 const ehSocia = (p) => p && p.papel === 'admin' && !!p.tambem_mentor;
 // as sócias (despesa pessoal de cada uma): pelos ids em Ajustes, senão pelo primeiro nome
@@ -29,10 +30,12 @@ const textoAliquota = (d) => (d.aliquota.estimada ? `${pctBR(d.aliquota.pct)} (e
 // ---------- dados ----------
 async function carregar() {
   const pedir = (t, sel = '*', f = (q) => q) => f(sb.from(t).select(sel));
+  // empresas passam de 1.000 (prospecção): o Supabase devolve no máximo 1.000 por pedido, então lê em páginas
+  const pedirTodas = async (t, sel) => { const out = []; for (let de = 0; de < 50000; de += 1000) { const r = await sb.from(t).select(sel).order('id').range(de, de + 999); if (r.error) return r; out.push(...(r.data || [])); if ((r.data || []).length < 1000) break; } return { data: out, error: null }; };
   const [planos, receber, despesas, fixas, meses, config, empresas, turmas, programas, modulos, oportunidades, perfis, extratos, pendentes, notasNovas, recadosNovos] = await Promise.all([
     pedir('fin_planos'), pedir('fin_receber'), pedir('fin_despesas', '*', (q) => q.gte('data', `${F.somarMeses(hojeISO().slice(0, 7), -24)}-01`)),
     pedir('fin_despesas_fixas'), pedir('fin_meses'), pedir('configuracoes', 'valor', (q) => q.eq('chave', 'financeiro').maybeSingle()),
-    pedir('empresas', 'id, nome, cnpj, razao_social'), pedir('turmas', 'id, nome, empresa_id, status, inicio, fim_previsto, formato, local, viagem_padrao'),
+    pedirTodas('empresas', 'id, nome, cnpj, razao_social'), pedir('turmas', 'id, nome, empresa_id, status, inicio, fim_previsto, formato, local, viagem_padrao'),
     pedir('programas', 'id, nome, empresa_id, status, inicio, fim_previsto, sessoes_por_mentorado'),
     pedir('modulos', 'id, turma_id, numero, titulo, data_hora, duracao_min, formato, local'), pedir('oportunidades', 'id, empresa_id, turma_id, programa_id, valor, etapa, titulo'),
     pedir('perfis', 'id, nome, papel, tambem_mentor, ativo, whatsapp', (q) => q.in('papel', ['admin', 'mentor'])),
@@ -63,6 +66,14 @@ async function carregar() {
   // plano sem nota fiscal (permuta etc., script 90): a linha leva o motivo, e F.estado nunca a põe em "Emitir nota"
   for (const l of d.receber) { const p = d.plano(l.plano_id); l.sem_nota = (p && p.sem_nota) || null; }
   d.modulo = (id) => d.modulos.find((m) => m.id === id) || null;
+  // programa de cada linha para os relatórios (pedido da Viviane, 17/12/2026; script 98): o da linha > o do plano > sugestão pelo nome
+  d.programaDe = (l) => { const p = d.plano(l.plano_id); return PR.programaDaLinha(l, p, { turma: p && d.turmas.find((t) => t.id === p.turma_id), programa: p && d.programas.find((x) => x.id === p.programa_id) }); };
+  d.listaProgramas = () => PR.listaDeProgramas(d.planos.map((p) => p.programa_nome), d.receber.map((l) => l.programa_nome));
+  // quem recebe a nota: o pagador do plano (Sescoop, Instituto Cresol…) ou o próprio cliente. Uma nota pode juntar linhas de
+  // clientes diferentes quando quem recebe é o mesmo (a nota do Instituto Cresol que paga o Ativa Idade de 3 cooperativas)
+  d.tomadorDe = (l) => { const p = d.plano(l.plano_id); const doc = String((p && p.pagador_cnpj) || '').replace(/\D/g, '');
+    return p && (p.pagador_nome || doc) ? `p:${doc || norm(p.pagador_nome)}` : `e:${l.empresa_id}`; };
+  d.nomeTomador = (l) => { const p = d.plano(l.plano_id); return p && p.pagador_nome ? p.pagador_nome : d.empresa(l.empresa_id).nome; };
   d.pessoa = (id) => d.perfis.find((p) => p.id === id) || null;
   d.socias = Array.isArray(d.config.socias) && d.config.socias.length ? d.perfis.filter((p) => d.config.socias.includes(p.id))
     : d.perfis.filter((p) => p.ativo !== false && SOCIAS_NOMES.test(p.nome || ''));
@@ -113,11 +124,16 @@ export async function render(ctx, el, params) {
     editorPlano: (p) => editorPlano(ctx, d, { plano: p }, recarregar), ajustes: () => janelaAjustes(d, recarregar),
     montarPlano: (x) => editorPlano(ctx, d, { tipo: x.tipo, id: x.id }, recarregar), semFaturamento: (x, fim) => janelaSemFaturamento(d, x, fim) }).catch((e) => { console.error(e); return null; });
   d.pendencias = pend || [];
-  const nConferir = d.pendencias.length + (d.aConferir.planos.length ? 1 : 0) + (d.aConferir.despesas.length ? 1 : 0);
+  // perguntas para a Vivi (17/12/2026): DRE por competência, guias de imposto, notas e clientes sem razão social
+  const vivi = await import('./financeiro-vivi.js');
+  d.perguntasVivi = d.falta ? null : await vivi.perguntasVivi(d).catch((e) => { console.error(e); return null; });
+  const nVivi = d.perguntasVivi ? d.perguntasVivi.abertas : 0;
+  const nConferir = d.pendencias.length + (d.aConferir.planos.length ? 1 : 0) + (d.aConferir.despesas.length ? 1 : 0) + nVivi;
   el.innerHTML = `
     <div class="cab"><div><h1>Financeiro</h1><p class="sub">O faturamento nasce das turmas e mentorias: no dia do módulo ou da parcela, a nota aparece para emitir.</p></div>
       ${d.falta ? '' : '<div class="acoes"><button class="btn" type="button" id="planilha" title="Atualiza notas e recebimentos pela planilha de controle">📥 Importar a planilha da Cintia</button><button class="btn" type="button" id="ajustes">Ajustes</button><button class="btn pri" type="button" id="nova-desp">+ Despesa</button></div>'}</div>
     ${d.falta ? AVISO_52 : ''}
+    ${nVivi && vivi.ehVivi(ctx.perfil) && aba !== 'conferir' ? `<a class="aviso" href="#/financeiro/conferir" style="display:block;margin-bottom:12px;text-decoration:none">💬 <b>Vivi, ${nVivi === 1 ? 'tem 1 pergunta' : `tem ${nVivi} perguntas`} para você</b> no Conferir: o jeito de contar o imposto no DRE e coisas que só você sabe. Arrumei o resto do que você pediu. →</a>` : ''}
     <nav class="abas" aria-label="Partes do Financeiro">${abas.map(([k, t]) => `<button type="button" data-aba="${k}" class="${k === aba ? 'atual' : ''}">${t}${k === 'emitir' ? contador(d) : k === 'extratos' && d.movimentosAConferir ? ` <span class="selo alerta">${d.movimentosAConferir}</span>` : k === 'pagamentos' && d.notasAConferir + d.recadosNovos ? ` <span class="selo alerta">${d.notasAConferir + d.recadosNovos}</span>` : k === 'conferir' && nConferir ? ` <span class="selo alerta">${nConferir}</span>` : ''}</button>`).join('')}</nav>
     <div id="conteudo"></div>`;
   el.querySelector('.abas').addEventListener('click', (ev) => { const b = ev.target.closest('[data-aba]'); if (b) location.hash = `#/financeiro/${b.dataset.aba}`; });
@@ -133,6 +149,8 @@ export async function render(ctx, el, params) {
   if (aba === 'relatorios') return (await import('./financeiro-relatorios.js')).abaRelatorios(ctx, d, alvo);
   if (aba === 'previsao') return (await import('./financeiro-previsao.js')).abaPrevisao(ctx, d, alvo);
   if (aba === 'emitir') return abaEmitir(d, alvo, recarregar);
+  // todas as notas fiscais com o cliente atendido e o programa (pedido da Viviane, 17/12/2026)
+  if (aba === 'notas') return (await import('./financeiro-notas.js')).abaNotas(ctx, d, alvo, recarregar, params.slice(1));
   if (aba === 'receber') return abaReceber(d, alvo, recarregar);
   if (aba === 'planos') return abaPlanos(ctx, d, alvo, recarregar);
   if (aba === 'despesas') return abaDespesas(d, alvo, recarregar, params[1]);
@@ -312,6 +330,7 @@ function abaConferir(ctx, d, el, recarregar) {
   const { planos, despesas } = d.aConferir;
   const lista = [...despesas].sort((a, b) => a.data.localeCompare(b.data));
   el.innerHTML = `
+    <div id="fn-vivi"></div>
     <div id="fn-pend"></div>
     ${planos.length ? `<div class="cartao fn-pend" style="margin-bottom:14px"><div class="fn-pend-cab"><span class="fn-pend-ic" aria-hidden="true">❓</span><div><h3>${planos.length === 1 ? '1 pergunta' : `${planos.length} perguntas`} sobre turmas e mentorias</h3>
       <p class="apagado">Cada linha tem uma pergunta. Se a resposta é sim, clique em <b>Está certo</b>. Se não, clique em <b>Corrigir</b>, mude o valor ou a data e salve.</p></div></div>
@@ -327,6 +346,7 @@ function abaConferir(ctx, d, el, recarregar) {
         <td><select data-onde="${x.id}" aria-label="De que programa é" style="max-width:260px">${opcoesOnde(d, valorOnde(x))}</select></td>
         <td style="white-space:nowrap"><button class="btn peq pri" type="button" data-ok="${x.id}">Confirmar</button> <button class="btn peq" type="button" data-editar="${x.id}">Editar</button></td></tr>`).join('')}
       </tbody></table></div></div>` : ''}`;
+  if (d.perguntasVivi) import('./financeiro-vivi.js').then((m) => m.desenharVivi(el.querySelector('#fn-vivi'), d.perguntasVivi, { d, perfil: ctx.perfil, depois: recarregar }));
   import('./financeiro-pendencias.js').then((m) => m.desenhar(el.querySelector('#fn-pend'), d.pendencias, { nome: ctx.perfil && ctx.perfil.nome, extras: (planos.length ? 1 : 0) + (lista.length ? 1 : 0), depois: recarregar }));
   el.addEventListener('click', async (ev) => {
     const pl = ev.target.closest('[data-plano]'), ok = ev.target.closest('[data-ok]'), ed = ev.target.closest('[data-editar]'), certo = ev.target.closest('[data-certo]');
@@ -416,7 +436,7 @@ function abaEmitir(d, el, recarregar) {
       <td><div class="linha" style="gap:6px;flex-wrap:nowrap"><button class="btn peq" type="button" data-linha="${l.id}" title="Mudar o texto, a data ou o valor, ou excluir">Editar</button><button class="btn peq" type="button" data-texto="${l.id}">Copiar texto</button><button class="btn peq escuro" type="button" data-nota="${l.id}">Nota emitida</button></div></td></tr>`; };
   el.innerHTML = blocoReembolsos(d) + (linhas.length ? `
     <p class="apagado" style="margin-bottom:10px">Módulos e parcelas que já aconteceram (ou acontecem nesta semana) e ainda estão sem nota, <b>separados pelo CNPJ que emite a nota</b>. Marque as linhas e clique em "Gerar arquivo para a contabilidade": sai uma planilha para cada CNPJ. Quando a nota sair, registre o número em "Nota emitida" (e anexe o PDF).</p>
-    <p class="apagado" style="margin-bottom:10px"><b>Uma nota para vários módulos</b> (por exemplo, a nota do mês com todos os módulos do Sicoob Jovem): marque as linhas, clique em "Copiar o texto das marcadas" para levar a descrição com todos os módulos e, quando a nota sair, em "Nota emitida para as marcadas". Cada turma continua com a sua linha, todas com o mesmo número de nota. <b>Algo lançado errado?</b> Use "Editar" na linha (muda texto, data e valor, ou exclui) ou "Juntar numa linha só".</p>
+    <p class="apagado" style="margin-bottom:10px"><b>Uma nota para vários módulos ou várias cooperativas</b> (por exemplo, a nota do Instituto Cresol que paga o Ativa Idade de 3 cooperativas): marque as linhas, clique em "Copiar o texto das marcadas" para levar a descrição com todos os módulos e, quando a nota sair, em "Nota emitida para as marcadas". Cada turma continua com a sua linha, todas com o mesmo número de nota. <b>Algo lançado errado?</b> Use "Editar" na linha (muda texto, data e valor, ou exclui) ou "Juntar numa linha só".</p>
     <div class="linha" style="margin-bottom:10px"><button class="btn pri" type="button" id="contabilidade" disabled>📄 Gerar arquivo para a contabilidade</button>
       <button class="btn" type="button" id="copiar-varias" disabled>Copiar o texto das marcadas</button>
       <button class="btn escuro" type="button" id="nota-varias" disabled>Nota emitida para as marcadas</button>
@@ -444,10 +464,11 @@ function abaEmitir(d, el, recarregar) {
     if (ev.target.id === 'juntar') return (await import('./financeiro-extras.js')).janelaJuntar(d, marcadas(), recarregar);
     if (ev.target.id === 'copiar-varias') {
       const m = marcadas().sort((a, b) => (a.data || '').localeCompare(b.data || ''));
-      if (new Set(m.map((l) => l.empresa_id)).size > 1) { avisar('Marque linhas de um cliente só: uma nota é para um cliente.', true); return; }
+      if (new Set(m.map(d.tomadorDe)).size > 1) { avisar('Marque linhas de quem recebe a mesma nota (o mesmo cliente, ou o mesmo pagador, como o Sescoop ou o Instituto Cresol).', true); return; }
       const planos = [...new Set(m.map((l) => l.plano_id))].map((id) => d.plano(id)).filter(Boolean);
-      const base = planos.length === 1 ? (planos[0].descricao_nota || `${planos[0].titulo} · ${d.empresa(m[0].empresa_id).nome}`) : d.empresa(m[0].empresa_id).nome;
-      const nomeLinha = (l) => { const p = d.plano(l.plano_id); return `${planos.length > 1 && p ? `${p.titulo} · ` : ''}${l.descricao}${l.data ? ` (${dataBR(l.data)})` : ''}`; };
+      const varios = new Set(m.map((l) => l.empresa_id)).size > 1;
+      const base = planos.length === 1 ? (planos[0].descricao_nota || `${planos[0].titulo} · ${d.empresa(m[0].empresa_id).nome}`) : varios ? d.nomeTomador(m[0]) : d.empresa(m[0].empresa_id).nome;
+      const nomeLinha = (l) => { const p = d.plano(l.plano_id); return `${varios ? `${d.empresa(l.empresa_id).nome} · ` : ''}${planos.length > 1 && p ? `${p.titulo} · ` : ''}${l.descricao}${l.data ? ` (${dataBR(l.data)})` : ''}`; };
       return copiar([base, m.map((l) => `- ${nomeLinha(l)}`).join('\n'), `Total: ${dinheiro(F.soma(m, (l) => l.valor))}`].join('\n'));
     }
     if (t) { const l = d.receber.find((x) => x.id === t.dataset.texto); copiar(F.textoDaNota({ plano: d.plano(l.plano_id), linhas: [l], empresa: d.empresa(l.empresa_id).nome })); }
@@ -455,11 +476,16 @@ function abaEmitir(d, el, recarregar) {
     if (ev.target.closest('#contabilidade')) return (await import('./financeiro-contabilidade.js')).janelaContabilidade(d, marcadas(), recarregar);
     if (ev.target.id === 'nota-varias') {
       const m = marcadas();
-      if (new Set(m.map((l) => l.empresa_id)).size > 1) { avisar('Marque linhas de um cliente só: uma nota é para um cliente.', true); return; }
+      if (new Set(m.map(d.tomadorDe)).size > 1) { avisar('Marque linhas de quem recebe a mesma nota (o mesmo cliente, ou o mesmo pagador, como o Sescoop ou o Instituto Cresol).', true); return; }
       if (new Set(m.map(d.cnpjDe)).size > 1) { avisar('Marque linhas de um CNPJ só: cada CNPJ emite a própria nota.', true); return; }
       janelaNota(d, m, recarregar);
     }
   });
+}
+
+// lista de sugestões dos programas (os da Mentorei + os já usados)
+export function listaProgramasHtml(d, id) {
+  return `<datalist id="${id}">${d.listaProgramas().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`;
 }
 
 async function copiar(texto) {
@@ -467,12 +493,16 @@ async function copiar(texto) {
   catch (_) { janela('Texto da nota', `<textarea rows="6" style="width:100%" readonly>${esc(texto)}</textarea><p class="peq apagado mt">Selecione e copie.</p>`); }
 }
 
+// Nota emitida: número, datas, PDF e COMO A NOTA ENTRA NOS RELATÓRIOS (pedido da Viviane, 17/12/2026: "na emissão da NF
+// precisamos já alocar para qual programa aquela NF se refere"): cada linha mostra o cliente atendido (mesmo quando quem paga é o
+// Sescoop ou o Instituto Cresol) e pede o programa. O programa vai para o plano (se ainda não tinha) ou para a própria linha.
 function janelaNota(d, linhas, recarregar) {
   const p = d.plano(linhas[0].plano_id);
   const hoje = hojeISO();
   const uma = linhas.length === 1;
+  const nClientes = new Set(linhas.map((l) => l.empresa_id)).size;
   const j = janela(uma ? 'Nota emitida' : `Nota emitida para ${linhas.length} linhas`, `<form class="grade" style="gap:12px" novalidate>
-    <p class="apagado">${esc(d.empresa(linhas[0].empresa_id).nome)} · ${linhas.map((l) => esc(l.descricao)).join(', ')}</p>
+    <p>Quem recebe a nota: <b>${esc(d.nomeTomador(linhas[0]))}</b>${nClientes > 1 ? ` · <b>${nClientes} clientes atendidos</b> na mesma nota` : ''}</p>
     <p>Nota emitida pelo CNPJ <b>${esc(F.rotuloCnpj(d.cnpjs[d.cnpjDe(linhas[0])]))}</b></p>
     <div class="grade g3" style="gap:10px">
       <div class="campo"><label for="n-num">Número da nota *</label><input type="number" id="n-num" min="1" inputmode="numeric" required></div>
@@ -482,19 +512,39 @@ function janelaNota(d, linhas, recarregar) {
     <div class="campo"><label for="n-pdf">PDF da nota (se já tiver)</label><input type="file" id="n-pdf" accept="application/pdf,.pdf"><small>Fica guardado junto com a linha. Dá para anexar depois em "A receber".</small></div>
     ${uma ? `<div class="campo"><label for="n-valor">Valor da nota (R$)</label><input type="number" id="n-valor" min="0" step="0.01" value="${v2(linhas[0].valor)}"><small>Mude se o valor mudou na negociação.</small></div>`
       : `<p>Total: <b>${dinheiro(F.soma(linhas, (l) => l.valor))}</b></p>`}
-    <div class="linha"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 560 });
+    <div class="cartao" style="background:var(--faixa);box-shadow:none;padding:12px"><h4 style="margin:0">Como esta nota entra no relatório de faturamento</h4>
+      <p class="peq apagado" style="margin:4px 0 0">O relatório mostra o <b>cliente atendido</b> (mesmo quando quem paga é outro) e o <b>programa</b> de cada parte da nota.</p>
+      <div class="tabela mt"><table><thead><tr><th>Cliente atendido</th><th>O que</th><th>Programa *</th><th style="text-align:right">Valor</th></tr></thead><tbody>
+      ${linhas.map((l, i) => { const pl = d.plano(l.plano_id); const e = d.empresa(l.empresa_id); return `<tr><td><b>${esc(e.nome)}</b>${e.razao_social ? `<br><small class="apagado">${esc(e.razao_social)}</small>` : ''}</td>
+        <td>${esc(pl ? pl.titulo : '')}${pl ? '<br>' : ''}<small>${esc(l.descricao || '')}</small></td>
+        <td><input type="text" data-prog="${i}" list="n-programas" maxlength="120" value="${esc(d.programaDe(l) || '')}" aria-label="Programa de ${esc(l.descricao || '')}" style="min-width:190px"></td>
+        <td class="fn-num" style="text-align:right">${dinheiro(l.valor)}</td></tr>`; }).join('')}
+      </tbody></table></div>${listaProgramasHtml(d, 'n-programas')}</div>
+    <div class="linha"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 760 });
   const f = j.corpo.querySelector('form');
   f.querySelector('#n-em').addEventListener('change', (ev) => { if (ev.target.value) f.querySelector('#n-venc').value = F.vencimentoPadrao(ev.target.value, p ? p.prazo_dias : 30); });
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const numero = parseInt(f.querySelector('#n-num').value, 10);
     if (!numero) { avisar('Escreva o número da nota.', true); return; }
+    const programas = linhas.map((_, i) => PR.normPrograma(f.querySelector(`[data-prog="${i}"]`).value, d.listaProgramas()));
+    if (programas.some((x) => !x)) { avisar('Escreva o programa de cada linha (vai para o relatório de faturamento por programa).', true); return; }
     const base = { situacao: 'faturado', nota_numero: numero, nota_emitida_em: f.querySelector('#n-em').value || hoje, vencimento: f.querySelector('#n-venc').value || null, atualizado_em: new Date().toISOString() };
     try {
-      for (const l of linhas) {
-        const corpo = uma && f.querySelector('#n-valor').value !== '' ? { ...base, valor: Number(f.querySelector('#n-valor').value) } : base;
+      // o programa vai para o plano que ainda não tinha (vale para as outras linhas dele); se o plano já diz outro, fica na linha
+      for (const [i, l] of linhas.entries()) {
+        const pl = d.plano(l.plano_id);
+        if (pl && !pl.programa_nome) {
+          const { error } = await sb.from('fin_planos').update({ programa_nome: programas[i] }).eq('id', pl.id); if (error) throw error;
+          pl.programa_nome = programas[i];
+        }
+      }
+      for (const [i, l] of linhas.entries()) {
+        const pl = d.plano(l.plano_id);
+        const progLinha = pl && pl.programa_nome === programas[i] ? null : programas[i];
+        const corpo = { ...base, ...(uma && f.querySelector('#n-valor').value !== '' ? { valor: Number(f.querySelector('#n-valor').value) } : {}), ...((l.programa_nome || null) !== progLinha ? { programa_nome: progLinha } : {}) };
         const { error } = await sb.from('fin_receber').update(corpo).eq('id', l.id); if (error) throw error;
-        l.nota_numero = numero;
+        l.nota_numero = numero; l.programa_nome = progLinha;
       }
       const pdf = f.querySelector('#n-pdf').files[0];
       if (pdf) {
@@ -710,6 +760,8 @@ async function editorPlano(ctx, d, { plano = null, tipo = null, id = null }, rec
       ${!turma && !programa ? `<div class="campo"><label for="p-emp">Cliente *</label><select id="p-emp"><option value="">Escolha…</option>${[...d.empresas].sort((a, b) => a.nome.localeCompare(b.nome)).map((e) => `<option value="${e.id}"${e.id === p.empresa_id ? ' selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></div>`
         : `<div class="campo"><label>Cliente</label><b>${esc(d.empresa(p.empresa_id).nome)}</b></div>`}
       <div class="campo"><label for="p-titulo">Nome no financeiro *</label><input type="text" id="p-titulo" maxlength="160" value="${esc(p.titulo)}"></div>
+      <div class="campo" style="grid-column:1/-1"><label for="p-programa">Programa (para os relatórios de faturamento) *</label><input type="text" id="p-programa" list="p-programas" maxlength="120" placeholder="Ex.: Ativa Idade, Potencializa Elas, Mentoria individual" value="${esc(p.programa_nome || PR.programaDaLinha({}, p, { turma, programa }) || '')}">
+        ${listaProgramasHtml(d, 'p-programas')}<small>Escolha da lista ou escreva um nome novo. O relatório soma o faturamento por programa; se uma linha for de outro programa, mude na própria linha (Emitir nota → Editar).</small></div>
     </div>
     <div class="grade g3" style="gap:10px">
       <div class="campo"><label for="p-modo">Como cobra</label><select id="p-modo">
@@ -819,6 +871,8 @@ async function editorPlano(ctx, d, { plano = null, tipo = null, id = null }, rec
     const titulo = $('#p-titulo').value.trim();
     if (!empresa_id) { avisar('Escolha o cliente.', true); return; }
     if (!titulo) { avisar('Escreva o nome.', true); return; }
+    const programaNome = PR.normPrograma($('#p-programa').value, d.listaProgramas());
+    if (!programaNome) { avisar('Escolha o programa (vai para o relatório de faturamento por programa).', true); return; }
     if (!linhas.length) { avisar('Monte as linhas antes de salvar.', true); return; }
     if (linhas.some((l) => !String(l.descricao || '').trim())) { avisar('Toda linha precisa dizer o que é.', true); return; }
     const corpo = {
@@ -826,6 +880,7 @@ async function editorPlano(ctx, d, { plano = null, tipo = null, id = null }, rec
       modo: $('#p-modo').value, valor_total: num($('#p-total')), valor_modulo: num($('#p-vmod')), emissor: $('#p-emissor').value,
       prazo_dias: Math.max(0, Math.min(180, Number($('#p-prazo').value) || 0)), pagador_nome: $('#p-pnome').value.trim() || null, pagador_cnpj: $('#p-pcnpj').value.trim() || null,
       descricao_nota: $('#p-desc').value.trim() || null, observacoes: $('#p-obs').value.trim() || null, atualizado_em: new Date().toISOString(),
+      programa_nome: programaNome,
     };
     if (plano && 'conferir' in plano) corpo.conferir = null;
     // sem nota fiscal (script 90): só manda a coluna quando ela existe ou quando foi marcada (antes do script, salvar continua igual)

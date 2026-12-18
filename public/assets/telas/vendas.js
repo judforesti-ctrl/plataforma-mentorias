@@ -778,7 +778,9 @@ async function paginaEmpresa(ctx, el, id) {
     <div class="grade g2" style="align-items:start">
       <div class="grade" style="gap:14px">
         <div class="cartao"><h3>Dados da empresa</h3><form id="f-emp" class="grade mt" style="gap:10px" novalidate>
-          <div class="campo"><label for="em-nome">Nome</label><input type="text" id="em-nome" value="${esc(e.nome)}"></div>
+          <div class="grade g2" style="gap:10px">
+            <div class="campo"><label for="em-nome">Nome fantasia <small class="apagado">(o nome nas listas e relatórios)</small></label><input type="text" id="em-nome" value="${esc(e.nome)}"></div>
+            <div class="campo"><label for="em-razao">Razão social <small class="apagado">(como sai na nota fiscal)</small></label><input type="text" id="em-razao" value="${esc(e.razao_social || '')}"${e.razao_social ? '' : ' placeholder="Ex.: Cooperativa de Crédito … Ltda."'}></div></div>
           <div class="grade g3" style="gap:10px">
             <div class="campo"><label for="em-tipo">Tipo</label><select id="em-tipo"><option value="">—</option><option value="cooperativa"${e.tipo === 'cooperativa' ? ' selected' : ''}>Cooperativa</option><option value="empresa"${e.tipo === 'empresa' ? ' selected' : ''}>Empresa</option><option value="outro"${e.tipo === 'outro' ? ' selected' : ''}>Outro</option></select></div>
             <div class="campo"><label for="em-cidade">Cidade</label><input type="text" id="em-cidade" value="${esc(e.cidade || '')}"></div>
@@ -800,7 +802,7 @@ async function paginaEmpresa(ctx, el, id) {
           ${comNotas ? `<div class="grade" style="gap:10px;grid-template-columns:3fr 1fr">
             <div class="campo"><label for="em-endereco">Endereço</label><input type="text" id="em-endereco" value="${esc(e.endereco || '')}"></div>
             <div class="campo"><label for="em-cep">CEP</label><input type="text" id="em-cep" value="${esc(e.cep || '')}"></div></div>` : ''}
-          ${e.razao_social ? `<p class="peq apagado">Razão social: ${esc(e.razao_social)}</p>` : ''}` : ''}
+` : ''}
           <div class="campo"><label for="em-obs">Observações</label><textarea id="em-obs">${esc(e.observacoes || '')}</textarea></div>
           <div class="linha"><button class="btn pri" type="submit">Salvar</button></div></form></div>
         <div class="cartao"><div class="linha" style="flex-wrap:wrap"><h3 style="flex:1">Contatos</h3><a class="btn peq" href="${esc(linkEmpresaLinkedin(e))}" target="_blank" rel="noopener" title="Procura a página da empresa no LinkedIn">LinkedIn da empresa</a><button class="btn peq" type="button" id="novo-contato">+ Contato</button></div>
@@ -827,7 +829,7 @@ async function paginaEmpresa(ctx, el, id) {
   el.querySelector('#f-emp').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const v = (k) => el.querySelector(`#em-${k}`).value.trim();
-    const corpo = { nome: v('nome') || e.nome, tipo: v('tipo') || null, cidade: v('cidade') || null, uf: v('uf').toUpperCase() || null, porte: v('porte') || null, origem: v('origem') || null, site: v('site') || null, observacoes: v('obs') || null };
+    const corpo = { nome: v('nome') || e.nome, razao_social: v('razao') || null, tipo: v('tipo') || null, cidade: v('cidade') || null, uf: v('uf').toUpperCase() || null, porte: v('porte') || null, origem: v('origem') || null, site: v('site') || null, observacoes: v('obs') || null };
     if (com23) Object.assign(corpo, { telefone: v('telefone') || null, email: v('email').toLowerCase() || null, cnpj: v('cnpj') || null, sistema: v('sistema') || null, central: v('central') || null, situacao: v('situacao') || null });
     if (comNotas) Object.assign(corpo, { endereco: v('endereco') || null, cep: v('cep') || null });
     const { error } = await sb.from('empresas').update(corpo).eq('id', id);
@@ -897,7 +899,7 @@ function abaClientes(ctx, el, d, recarregar) {
   el.querySelector('#tab').addEventListener('click', (ev) => { const tr = ev.target.closest('[data-ir]'); if (tr) location.hash = tr.dataset.ir; });
   el.querySelector('#importar-notas').addEventListener('click', async () => (await import('./notas-fiscais.js')).janelaImportarNotas(ctx, d, recarregar));
   el.querySelector('#nova-emp').addEventListener('click', async () => {
-    const nome = window.prompt('Nome da empresa:'); if (!nome || !nome.trim()) return;
+    const nome = window.prompt('Nome fantasia do cliente (o nome curto; a razão social da nota você completa na ficha):'); if (!nome || !nome.trim()) return;
     const { data, error } = await sb.from('empresas').insert({ nome: nome.trim() }).select('id').single();
     if (error) avisar(explicarErro(error), true); else ctx.irPara(`#/vendas/empresa/${data.id}`);
   });

@@ -161,6 +161,9 @@ export function janelaLinha(d, l, recarregar, abrirPlano) {
       <div class="campo"><label for="ln-data">Data</label><input type="date" id="ln-data" value="${l.data || ''}"${l.modulo_id && l.situacao === 'aberto' ? ' readonly' : ''}>${l.modulo_id && l.situacao === 'aberto' ? '<small>Acompanha a data do módulo (mude a data no módulo da turma).</small>' : ''}</div>
       <div class="campo"><label for="ln-valor">Valor (R$)</label><input type="number" id="ln-valor" min="0" step="0.01" value="${v2(l.valor)}"></div>
     </div>
+    ${d.programaDe ? `<div class="campo"><label for="ln-prog">Programa (para os relatórios)</label><input type="text" id="ln-prog" list="ln-programas" maxlength="120" value="${esc(d.programaDe(l) || '')}">
+      <datalist id="ln-programas">${d.listaProgramas().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+      <small>${p && p.programa_nome ? `O plano é de "${esc(p.programa_nome)}". Mude só se esta linha for de outro programa.` : 'Fica guardado no plano (vale para as outras linhas dele).'}</small></div>` : ''}
     ${p ? `<div class="aviso">Cobrou de outro jeito (por exemplo, juntou palestras e fez parcelas)? <button class="btn peq" type="button" id="ln-plano">Abrir o plano inteiro</button> e troque "Como cobra" para "Por parcelas com data".</div>` : ''}
     <div class="linha"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-fechar>Desistir</button><span style="flex:1"></span>
       ${l.situacao === 'aberto' ? '<button class="btn perigo" type="button" id="ln-apagar">Excluir esta linha</button>' : ''}</div></form>`, { largura: 600 });
@@ -178,6 +181,10 @@ export function janelaLinha(d, l, recarregar, abrirPlano) {
     const descricao = $('#ln-desc').value.trim();
     if (!descricao) { avisar('Escreva o que vai na nota.', true); return; }
     const mud = { descricao, data: $('#ln-data').value || null, valor: Number($('#ln-valor').value) || 0, atualizado_em: new Date().toISOString() };
+    // programa (script 98): plano sem programa recebe este; plano com outro programa = a linha guarda o dela
+    const prog = $('#ln-prog') ? String($('#ln-prog').value || '').replace(/\s+/g, ' ').trim() : '';
+    if (prog && p && !p.programa_nome) { const r = await sb.from('fin_planos').update({ programa_nome: prog }).eq('id', p.id); if (r.error) { avisar(explicarErro(r.error), true); return; } }
+    else if (prog) { const novo = p && p.programa_nome === prog ? null : prog; if ((l.programa_nome || null) !== novo) mud.programa_nome = novo; }
     const { error } = await sb.from('fin_receber').update(mud).eq('id', l.id);
     if (error) { avisar(explicarErro(error), true); return; }
     j.fechar(); avisar('Linha salva.'); recarregar();

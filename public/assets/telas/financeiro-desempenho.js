@@ -12,14 +12,15 @@ import { planosRepetidos } from '../relatorios-financeiros.js';
 
 const CHAVE = 'mentorei.desempenho';
 const est = (() => {
-  const padrao = { ano: null, cnpj: 'todos', impostos: 'competencia', retiradas: true, anosClientes: 4, todosClientes: false, busca: '' };
-  try { return { ...padrao, ...JSON.parse(localStorage.getItem(CHAVE) || '{}'), busca: '' }; } catch (_) { return padrao; }
+  const padrao = { ano: null, cnpj: 'todos', impostos: null, retiradas: true, anosClientes: 4, todosClientes: false, busca: '' };
+  // o jeito de contar o imposto não fica guardado no aparelho: vale o da empresa (a resposta da Vivi), e a escolha na tela só vale até sair
+  try { return { ...padrao, ...JSON.parse(localStorage.getItem(CHAVE) || '{}'), busca: '', impostos: null }; } catch (_) { return padrao; }
 })();
-const guardar = () => { try { const { busca, ...resto } = est; localStorage.setItem(CHAVE, JSON.stringify(resto)); } catch (_) { /* sem armazenamento */ } };
+const guardar = () => { try { const { busca, impostos, impostosTela, ...resto } = est; localStorage.setItem(CHAVE, JSON.stringify(resto)); } catch (_) { /* sem armazenamento */ } };
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // sem centavos nas tabelas largas (DRE e caixa), para caber na tela
 const reais = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }));
-const SECOES = [['ds-resumo', 'Resumo'], ['ds-mes', 'Mês a mês'], ['ds-historico', 'Histórico anual'], ['ds-clientes', 'Clientes ano a ano'],
+const SECOES = [['ds-resumo', 'Resumo'], ['ds-mes', 'Mês a mês'], ['ds-historico', 'Histórico anual'], ['ds-clientes', 'Clientes ano a ano'], ['ds-programas', 'Programas ano a ano'],
   ['ds-receita', 'Receita e inadimplência'], ['ds-dre', 'DRE gerencial'], ['ds-caixa', 'Fluxo de caixa']];
 const num = (v, f = dinheiro) => `<td class="fn-num" style="text-align:right">${v == null ? '<span class="apagado">—</span>' : f(v)}</td>`;
 const pctTxt = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${String(v).replace('.', ',')}%`);
@@ -29,7 +30,7 @@ const pctTd = (v) => `<td class="fn-num" style="text-align:right;${pctCor(v)}">$
 async function lerTodas(t, sel, f = (q) => q) {
   const out = [];
   for (let de = 0; de < 50000; de += 1000) {
-    const r = await f(sb.from(t).select(sel)).range(de, de + 999);
+    const r = await f(sb.from(t).select(sel)).order('id').range(de, de + 999);
     if (r.error) return { error: r.error, data: out };
     out.push(...(r.data || []));
     if ((r.data || []).length < 1000) break;
@@ -39,17 +40,26 @@ async function lerTodas(t, sel, f = (q) => q) {
 
 export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
   el.innerHTML = '<p class="carregando">Somando todas as notas fiscais desde a primeira…</p>';
-  const [notas, movs, mentores] = await Promise.all([
-    lerTodas('notas_fiscais', 'numero, emissao, empresa_id, valor'),
+  const [notas, movs, mentores, alocs, emps] = await Promise.all([
+    lerTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor, cancelada_em').then((r) => (r.error ? lerTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor') : r)),
     lerTodas('fin_movimentos', 'data, valor, acao', (q) => q.eq('situacao', 'conciliado').in('acao', ['retirada', 'entrada', 'reserva'])),
     import('./financeiro-mentores.js').then((m) => m.previsaoMentores(d)).catch(() => null),
+    // cliente atendido e programa de cada nota importada (script 98; sem ele, vale quem recebeu a nota)
+    lerTodas('nota_alocacoes', 'nota_id, empresa_id, programa_nome, valor, conferir'),
+    lerTodas('empresas', 'id, nome, razao_social'),
   ]);
   if (notas.error) { el.innerHTML = `<div class="aviso erro">${esc(explicarErro(notas.error))}</div>`; return; }
   const hoje = hojeISO();
   const anoAtual = Number(hoje.slice(0, 4));
   const repetidos = planosRepetidos(d.planos, d.receber);
   const prazoDe = (l) => Number((d.plano(l.plano_id) || {}).prazo_dias ?? 30);
-  const nf = D.faturamentoNF({ notas: notas.data, linhas: d.receber, cnpjDe: d.cnpjDe, ignorarPlanos: repetidos });
+  const nf = D.faturamentoNF({ notas: notas.data, linhas: d.receber, cnpjDe: d.cnpjDe, ignorarPlanos: repetidos, alocacoes: alocs.error ? [] : alocs.data, programaDe: d.programaDe });
+  const empresas = new Map((emps.data || []).map((e) => [e.id, e]));
+  const nConferirNotas = alocs.error ? 0 : new Set((alocs.data || []).filter((a) => a.conferir).map((a) => a.nota_id)).size;
+  // jeito de contar o imposto na DRE: o escolhido aqui (só nesta tela) > o que a Vivi respondeu (Ajustes / perguntas) > guia paga
+  const dreCfg = d.config.dre || {};
+  est.impostos = est.impostosTela || dreCfg.imposto || 'guia';
+  const parcelamento = { ...D.PARCELAMENTO_PADRAO, ...(dreCfg.parcelamento || {}) };
   const receita = D.situacaoDaReceita({ linhas: d.receber, hoje, cnpjDe: d.cnpjDe, ignorarPlanos: repetidos, prazoDe });
   const retiradas = (movs.data || []).filter((m) => m.acao === 'retirada').map((m) => ({ data: m.data, valor: -Number(m.valor) }));
   const outrasEntradas = (movs.data || []).filter((m) => m.acao === 'entrada').map((m) => ({ data: m.data, valor: Number(m.valor) }));
@@ -59,8 +69,11 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
   const primeiroMesDespesas = d.despesas.reduce((m, x) => (x.data && (!m || x.data < m) ? x.data : m), null)?.slice(0, 7) || null;
   const dobro = D.despesasEmDobro(d.despesas);
   const metaDe = (m) => { const x = d.meses.find((y) => y.mes === m); return x && x.meta != null ? Number(x.meta) : null; };
-  const nomeEmp = (id) => (id ? d.empresa(id).nome : 'Sem cliente');
+  const nomeEmp = (id) => (id ? (empresas.get(id) || d.empresa(id)).nome : 'Sem cliente');
+  const razaoEmp = (id) => (id ? (empresas.get(id) || d.empresa(id) || {}).razao_social || '' : '');
   const linkEmp = (id) => (id ? `<a href="#/vendas/empresa/${id}">${esc(nomeEmp(id))}</a>` : 'Sem cliente');
+  // cliente com o nome fantasia e, embaixo, a razão social (como sai na nota fiscal; pedido da Viviane, 17/12/2026)
+  const clienteCompleto = (id) => (id ? `${linkEmp(id)}${razaoEmp(id) ? `<br><small class="apagado">${esc(razaoEmp(id))}</small>` : '<br><small style="color:var(--erro)">sem razão social no cadastro · <a href="#/clientes/' + id + '">completar</a></small>'}` : 'Sem cliente');
   const nomeCnpj = (k) => (k === 'todos' ? 'Os dois CNPJs' : esc(d.cnpjs[k].apelido || d.cnpjs[k].nome));
   const proLabore = Object.values(F.custos(d.config).pro_labore || {}).reduce((a, x) => a + Number(x || 0), 0);
 
@@ -109,10 +122,10 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
       <section id="ds-mes" class="cartao mt"><h3>${ano} mês a mês: realizado, ano anterior e meta</h3>
         ${graficoMeses(am, maxMes, ano)}
         <p class="peq apagado"><span class="pv-leg"></span> ${ano} · <span class="pv-leg pv-est"></span> ${ano - 1} · traço vermelho = meta do mês</p>
-        <div class="tabela mt"><table><thead><tr><th>Mês</th><th style="text-align:right">Faturado</th><th style="text-align:right">${ano - 1}</th><th style="text-align:right">Cresc. sobre ${ano - 1}</th><th style="text-align:right">Cresc. sobre o mês anterior</th><th style="text-align:right">Meta</th><th style="text-align:right">% da meta</th><th style="text-align:right">Acumulado</th><th style="text-align:right">Acumulado ${ano - 1}</th><th style="text-align:right">Recebido</th></tr></thead><tbody>
+        <div class="tabela mt ds-compacta"><table><thead><tr><th>Mês</th><th style="text-align:right">${ano}</th><th style="text-align:right">${ano - 1}</th><th style="text-align:right">Cresc. sobre ${ano - 1}</th><th style="text-align:right">Cresc. sobre o mês anterior</th><th style="text-align:right">Meta</th><th style="text-align:right">% da meta</th><th style="text-align:right">Acumulado ${ano}</th><th style="text-align:right">Acumulado ${ano - 1}</th></tr></thead><tbody>
           ${am.map((x) => `<tr><td><b>${maiuscula(F.nomeMes(x.mes, true))}</b>${x.parcial ? '<br><small class="apagado">até hoje</small>' : ''}</td>${num(x.valor)}${num(x.anoAnterior)}${pctTd(x.crescAno)}${pctTd(x.crescMes)}${num(x.meta)}
-            <td class="fn-num" style="text-align:right;${x.pctMeta == null ? '' : x.pctMeta >= 100 ? 'color:var(--ok)' : 'color:var(--erro)'}">${x.pctMeta == null ? '—' : `${String(x.pctMeta).replace('.', ',')}%`}</td>${num(x.acumulado)}${num(x.valor == null ? null : x.acumuladoAnterior)}${num(x.valor == null ? null : recMes.get(x.mes) || 0)}</tr>`).join('')}
-          <tr class="fn-forte"><td>Total</td>${num(hAno.total)}${num(hAnt ? hAnt.total : null)}${pctTd(hAno.cresc)}<td></td>${num(metaAno)}<td class="fn-num" style="text-align:right">${metaAno ? `${String(D.pct(hAno.total, metaAno)).replace('.', ',')}%` : '—'}</td><td></td><td></td>${num(recebidoAno)}</tr>
+            <td class="fn-num" style="text-align:right;${x.pctMeta == null ? '' : x.pctMeta >= 100 ? 'color:var(--ok)' : 'color:var(--erro)'}">${x.pctMeta == null ? '—' : `${String(x.pctMeta).replace('.', ',')}%`}</td>${num(x.acumulado)}${num(x.valor == null ? null : x.acumuladoAnterior)}</tr>`).join('')}
+          <tr class="fn-forte"><td>Total</td>${num(hAno.total)}${num(hAnt ? hAnt.total : null)}${pctTd(hAno.cresc)}<td></td>${num(metaAno)}<td class="fn-num" style="text-align:right">${metaAno ? `${String(D.pct(hAno.total, metaAno)).replace('.', ',')}%` : '—'}</td><td></td><td></td></tr>
         </tbody></table></div>
         ${proj.fechado ? '' : `<div class="cartao mt" style="background:var(--faixa);box-shadow:none"><h4 style="margin:0">Projeção de fechamento de ${ano}</h4>
           <div class="tabela mt"><table><tbody>
@@ -144,7 +157,13 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
           <select id="ds-anos-cli" aria-label="Quantos anos" data-busca="nao">${[[4, 'Últimos 4 anos'], [6, 'Últimos 6 anos'], [99, 'Desde 2019']].map(([n, t]) => `<option value="${n}"${n === Number(est.anosClientes) ? ' selected' : ''}>${t}</option>`).join('')}</select>
           <input id="ds-busca" type="search" placeholder="Procurar cliente" value="${esc(est.busca)}" style="max-width:220px"></div>
         <div id="ds-tab-clientes"></div>
-        <p class="peq apagado">Até ${dataBR(nf.corte)} vale o tomador da nota importada; quando a nota tem uma linha no Financeiro (mesmo número), o cliente da linha (a cooperativa atendida, mesmo que o Sescoop tenha pago).</p>
+        <p class="peq apagado">Cliente = <b>quem foi atendido</b>, mesmo quando a nota foi emitida para outro (o Sescoop ou o Instituto Cresol, que pagam pelas cooperativas). Cada nota fica com o cliente e o programa escolhidos em <a href="#/financeiro/notas">Notas fiscais</a>; uma nota pode ser dividida entre várias cooperativas.${nConferirNotas ? ` <b>${nConferirNotas} nota${nConferirNotas === 1 ? '' : 's'} com dúvida</b>: <a href="#/financeiro/notas/conferir">conferir</a>.` : ''}</p>
+      </section>
+
+      <section id="ds-programas" class="cartao mt"><div class="linha"><h3 style="flex:1">Faturamento por programa, ano a ano</h3>
+          <input id="ds-busca-prog" type="search" placeholder="Procurar programa" style="max-width:220px"></div>
+        <div id="ds-tab-programas"></div>
+        <p class="peq apagado">O programa de cada nota: o escolhido na emissão da nota (ou no plano da turma ou mentoria); nas notas antigas, o que a descrição da nota diz. Para mudar, use <a href="#/financeiro/notas">Notas fiscais</a> → Alocar.</p>
       </section>
 
       <section id="ds-receita" class="cartao mt"><h3>Receita: contratada, a faturar, a receber e recebida</h3>
@@ -175,7 +194,7 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
         <li><b>Contratado a realizar</b>: módulos e parcelas dos planos com data à frente. <b>Realizado a faturar</b>: já aconteceu e falta a nota. <b>Faturado a receber</b>: nota emitida e não recebida (vencida = passou do vencimento). <b>Recebido</b>: pela data em que entrou.</li>
         <li><b>Inadimplência</b>: o vencido ÷ tudo o que está a receber (e ÷ o faturado dos últimos 12 meses).</li>
         <li><b>Projeção de fechamento</b>: faturado até hoje + o que aconteceu e falta a nota + o contratado até 31/12. "Pelo ritmo" = faturado ÷ dias que passaram × dias do ano.</li>
-        <li><b>DRE gerencial</b>: receita = notas do mês; impostos no mês do faturamento a que se referem (o Simples pago em novembro é de outubro; o que ainda não foi pago, pela alíquota real); mentores no mês dos serviços (a descrição do pagamento diz o mês; sem ela, o mês anterior ao pagamento); custos diretos = viagem, impressão, material e o que está ligado a turma, mentoria ou cliente; despesas da empresa = o resto.${socia ? ' Pró-labore pelos valores de Ajustes, como no Fechamento.' : ''}</li>
+        <li><b>DRE gerencial</b>: receita = notas do mês; impostos por competência (o Simples pago em novembro é do faturamento de outubro; mês sem nota não tem imposto; o que ainda não foi pago, pela alíquota real; a guia fixa de parcelamento e as taxas ficam numa linha própria; guia que não cabe em nenhum mês fica "para conferir"); mentores no mês dos serviços (a descrição do pagamento diz o mês; sem ela, o mês anterior ao pagamento); custos diretos = viagem, impressão, material e o que está ligado a turma, mentoria ou cliente; despesas da empresa = o resto.${socia ? ' Pró-labore pelos valores de Ajustes, como no Fechamento.' : ''}</li>
         <li><b>Fluxo de caixa realizado</b>: entra o recebido (pela data do recebimento) e outras entradas do extrato; sai o que foi pago (pela data de pagamento), as retiradas das sócias e o que foi para a reserva. <b>Projetado</b>: começa no saldo do último extrato de cada conta; entra o que está a receber (no vencimento) e o contratado (data + prazo do plano); sai o que está lançado e não pago, as contas fixas, os mentores, o imposto, a média dos outros custos e, se marcado, a média das retiradas.</li>
         ${repetidos.size ? '<li>Plano de faturamento lançado duas vezes conta uma vez só (o mais antigo).</li>' : ''}</ul></details>`;
 
@@ -191,12 +210,12 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
       const ultimos = anos.filter((a) => a <= ano).slice(-Math.min(Number(est.anosClientes) || 4, 99));
       let lista = D.clientesPorAno(nf.itens, { cnpj, anos: ultimos });
       const q = est.busca.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      if (q) lista = lista.filter((c) => nomeEmp(c.empresa_id).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
+      if (q) lista = lista.filter((c) => `${nomeEmp(c.empresa_id)} ${razaoEmp(c.empresa_id)}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
       const mostrar = est.todosClientes || q ? lista : lista.slice(0, 25);
       const totais = Object.fromEntries(ultimos.map((a) => [a, D.soma(lista, (c) => c.porAno[a])]));
       const ult = ultimos[ultimos.length - 1], pen = ultimos[ultimos.length - 2];
       el.querySelector('#ds-tab-clientes').innerHTML = `<div class="tabela mt"><table><thead><tr><th>Cliente</th>${ultimos.map((a) => `<th style="text-align:right">${a}${a === anoAtual ? '*' : ''}</th>`).join('')}<th style="text-align:right">Total</th>${pen ? `<th style="text-align:right">${ult} × ${pen}</th>` : ''}</tr></thead><tbody>
-        ${mostrar.map((c) => `<tr><td>${linkEmp(c.empresa_id)}${c.novo ? ' <span class="selo ok">novo</span>' : ''}</td>${ultimos.map((a) => num(c.porAno[a] || null)).join('')}${num(c.total)}${pen ? (c.novo ? '<td class="fn-num" style="text-align:right">novo</td>' : pctTd(c.cresc)) : ''}</tr>`).join('')}
+        ${mostrar.map((c) => `<tr><td>${clienteCompleto(c.empresa_id)}${c.novo ? ' <span class="selo ok">novo</span>' : ''}</td>${ultimos.map((a) => num(c.porAno[a] || null)).join('')}${num(c.total)}${pen ? (c.novo ? '<td class="fn-num" style="text-align:right">novo</td>' : pctTd(c.cresc)) : ''}</tr>`).join('')}
         <tr class="fn-forte"><td>Total (${lista.length} cliente${lista.length === 1 ? '' : 's'})</td>${ultimos.map((a) => num(totais[a])).join('')}${num(D.soma(lista, (c) => c.total))}${pen ? pctTd(D.crescimento(totais[ult], totais[pen])) : ''}</tr>
       </tbody></table></div>
       ${ultimos.includes(anoAtual) ? `<p class="peq apagado">* ${anoAtual} até hoje.</p>` : ''}
@@ -205,6 +224,20 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
       if (b) b.addEventListener('click', () => { est.todosClientes = !est.todosClientes; guardar(); desenharClientes(); });
     };
     desenharClientes();
+    const desenharProgramas = () => {
+      const ultimos = anos.filter((a) => a <= ano).slice(-Math.min(Number(est.anosClientes) || 4, 99));
+      const qp = String(el.querySelector('#ds-busca-prog').value || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      let lista = D.programasPorAno(nf.itens, { cnpj, anos: ultimos });
+      if (qp) lista = lista.filter((c) => c.chave.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(qp));
+      const totais = Object.fromEntries(ultimos.map((a) => [a, D.soma(lista, (c) => c.porAno[a])]));
+      const ult = ultimos[ultimos.length - 1], pen = ultimos[ultimos.length - 2];
+      el.querySelector('#ds-tab-programas').innerHTML = `<div class="tabela mt"><table><thead><tr><th>Programa</th>${ultimos.map((a) => `<th style="text-align:right">${a}${a === anoAtual ? '*' : ''}</th>`).join('')}<th style="text-align:right">Total</th><th style="text-align:right">Clientes</th>${pen ? `<th style="text-align:right">${ult} × ${pen}</th>` : ''}</tr></thead><tbody>
+        ${lista.map((c) => `<tr><td>${c.chave === D.SEM_PROGRAMA ? `<span class="apagado">${esc(c.chave)}</span> <a class="peq" href="#/financeiro/notas/semprograma">completar</a>` : `<b>${esc(c.chave)}</b>`}</td>${ultimos.map((a) => num(c.porAno[a] || null)).join('')}${num(c.total)}<td class="fn-num" style="text-align:right">${c.clientes.size}</td>${pen ? (c.novo ? '<td class="fn-num" style="text-align:right">novo</td>' : pctTd(c.cresc)) : ''}</tr>`).join('')}
+        <tr class="fn-forte"><td>Total (${lista.length} programa${lista.length === 1 ? '' : 's'})</td>${ultimos.map((a) => num(totais[a])).join('')}${num(D.soma(lista, (c) => c.total))}<td></td>${pen ? pctTd(D.crescimento(totais[ult], totais[pen])) : ''}</tr>
+      </tbody></table></div>${ultimos.includes(anoAtual) ? `<p class="peq apagado">* ${anoAtual} até hoje.</p>` : ''}`;
+    };
+    el.querySelector('#ds-busca-prog').addEventListener('input', desenharProgramas);
+    desenharProgramas();
     desenharDre(ano);
     desenharCaixa(ano);
   };
@@ -214,13 +247,23 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
     const box = el.querySelector('#ds-dre');
     const pmTodos = D.porMes(nf.itens, 'todos');
     const r = D.dre({ ano, hoje, fat: (m) => pmTodos.get(m) || 0, despesas: d.despesas, proLabore: socia ? proLabore : 0, pctImposto: d.aliquota.pct,
-      parceirosPrevistos: mentores ? (m) => mentores.totalDoMes(m) : null, retiradas, impostos: est.impostos, primeiroMesDespesas });
+      parceirosPrevistos: mentores ? (m) => mentores.totalDoMes(m) : null, retiradas, impostos: est.impostos, primeiroMesDespesas, parcelamento });
+    const temParc = r.meses.some((l) => l.parcelamento), temConf = r.meses.some((l) => l.confirmar);
+    const escolhaVivi = dreCfg.imposto ? ` (a escolha da Vivi${dreCfg.imposto_em ? ` em ${dataBR(String(dreCfg.imposto_em).slice(0, 10))}` : ''})` : '';
     const semDados = r.meses.every((l) => l.semDespesas);
     const linha = (rotulo, k, { forte = false, menos = false, pctK = null, ajuda = '', marca = null } = {}) => `<tr${forte ? ' class="fn-forte"' : ''}><td style="min-width:210px">${rotulo}${ajuda ? `<br><small class="apagado">${ajuda}</small>` : ''}</td>
       ${r.meses.map((l) => `<td class="fn-num" style="text-align:right;white-space:nowrap;${l[k] < 0 ? 'color:var(--erro)' : ''}">${l.semDespesas && k !== 'receita' ? '<span class="apagado">—</span>' : `${menos && l[k] ? '−' : ''}${reais(menos ? Math.abs(l[k]) : l[k])}${marca && l.estimado[marca] ? '<sup title="estimado">*</sup>' : ''}${pctK && l[pctK] != null ? `<br><small class="apagado">${String(l[pctK]).replace('.', ',')}%</small>` : ''}`}</td>`).join('')}
       <td class="fn-num" style="text-align:right;white-space:nowrap;${r.acumulado[k] < 0 ? 'color:var(--erro)' : ''}"><b>${menos && r.acumulado[k] ? '−' : ''}${reais(menos ? Math.abs(r.acumulado[k]) : r.acumulado[k])}</b>${pctK && r.acumulado[pctK] != null ? `<br><small class="apagado">${String(r.acumulado[pctK]).replace('.', ',')}%</small>` : ''}</td></tr>`;
     box.innerHTML = `<div class="linha"><h3 style="flex:1">DRE gerencial de ${ano}: mensal e acumulada</h3>
-        <label class="peq linha" style="gap:6px;align-items:center">Impostos <select id="ds-imp" data-busca="nao" style="width:auto"><option value="competencia"${est.impostos === 'competencia' ? ' selected' : ''}>no mês do faturamento</option><option value="caixa"${est.impostos === 'caixa' ? ' selected' : ''}>no mês em que foram pagos</option></select></label></div>
+        <label class="peq linha" style="gap:6px;align-items:center">Impostos <select id="ds-imp" data-busca="nao" style="width:auto">
+          <option value="guia"${est.impostos === 'guia' ? ' selected' : ''}>por competência: a guia paga do mês${dreCfg.imposto === 'guia' ? escolhaVivi : ''}</option>
+          <option value="aliquota"${est.impostos === 'aliquota' ? ' selected' : ''}>por competência: faturado × alíquota${dreCfg.imposto === 'aliquota' ? escolhaVivi : ''}</option>
+          <option value="caixa"${est.impostos === 'caixa' ? ' selected' : ''}>no mês em que foram pagos (caixa)</option></select></label></div>
+      <p class="peq apagado mt">${est.impostos === 'guia' ? 'Por competência: o imposto de cada mês é a guia do Simples daquele faturamento (paga no mês seguinte). Mês sem nota emitida não tem imposto.'
+        : est.impostos === 'aliquota' ? `Por competência: o imposto de cada mês é o faturado do mês × a alíquota efetiva do Simples (${String((r.efetiva || {}).pct || 0).replace('.', ',')}%, das guias de ${(r.efetiva || {}).meses || 0} meses). Mês sem nota emitida não tem imposto.`
+          : 'Caixa: cada guia no mês em que foi paga (por isso um mês sem nota pode ter imposto).'}
+        ${!dreCfg.imposto ? ' Qual dos dois jeitos de competência usar é uma das <a href="#/financeiro/conferir">perguntas para a Vivi</a>.' : ''}</p>
+      ${temConf && est.impostos !== 'caixa' ? `<div class="aviso mt"><b>${r.paraConferir.length === 1 ? '1 guia de imposto' : `${r.paraConferir.length} guias de imposto`} com o mês para conferir</b> (${dinheiro(D.soma(r.paraConferir, (x) => x.valor))}): o mês anterior ao pagamento não teve nota, ou já tinha outra guia. Ficam na linha "Guias de imposto para conferir", no mês em que foram pagas, até a Vivi dizer de que mês são em <a href="#/financeiro/conferir">Conferir</a>.</div>` : ''}
       ${semDados ? `<p class="aviso mt">As despesas começaram a ser lançadas na plataforma em ${primeiroMesDespesas ? maiuscula(F.nomeMes(primeiroMesDespesas)) : 'janeiro de 2026'}: para ${ano} só dá para mostrar a receita.</p>` : ''}
       ${dobro.length ? `<div class="aviso mt">${dobro.length === 1 ? '1 despesa parece lançada' : `${dobro.length} despesas parecem lançadas`} <b>duas vezes</b> (${dinheiro(F.soma(dobro, ([a]) => a.valor))} a mais nos custos): a conta fixa e a mesma saída criada de novo pelo extrato. A DRE soma como está lançado. <a href="#/financeiro/conferir">Juntar em Conferir</a>
         <details class="mt"><summary>Ver quais</summary><ul class="peq" style="margin:6px 0 0 18px">${dobro.map(([a, b]) => `<li>${esc(a.descricao)} (${dataBR(a.data)}) e ${esc(b.descricao)} (${dataBR(b.data)}): ${dinheiro(a.valor)}</li>`).join('')}</ul></details></div>` : ''}
@@ -232,6 +275,8 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
         ${linha('(−) Custos diretos dos programas', 'diretos', { menos: true, ajuda: 'viagem, impressão, material e o que é de turma ou cliente' })}
         ${linha('= Margem de contribuição', 'margem', { forte: true, pctK: 'margemPct' })}
         ${linha('(−) Despesas da empresa', 'empresa', { menos: true, ajuda: 'equipe, contabilidade, marketing, banco…' })}
+        ${temParc && est.impostos !== 'caixa' ? linha('(−) Parcelamento de impostos antigos e taxas', 'parcelamento', { menos: true, ajuda: `pelo mês do pagamento${parcelamento.ligado !== false && !(dreCfg.parcelamento && dreCfg.parcelamento.resposta_em) ? ' · a guia fixa de R$ 534,93 ainda falta a Vivi confirmar' : ''}` }) : ''}
+        ${temConf && est.impostos !== 'caixa' ? linha('(−) Guias de imposto para conferir', 'confirmar', { menos: true, ajuda: 'mês a confirmar · pelo mês do pagamento' }) : ''}
         ${linha(socia ? '= Resultado operacional' : '= Resultado operacional (antes do pró-labore e da distribuição)', 'operacional', { forte: true })}
         ${socia ? `${linha('(−) Pró-labore das sócias', 'proLabore', { menos: true, ajuda: `${reais(proLabore)} por mês (Ajustes)` })}
           ${linha('= Resultado do mês (para o caixa e a distribuição)', 'resultado', { forte: true, pctK: 'resultadoPct' })}
@@ -239,8 +284,8 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
           ${linha('Despesas pessoais das sócias', 'socias', { ajuda: 'saem da parte de cada uma' })}
           ${linha('Retiradas das sócias (extrato)', 'retiradas', { ajuda: 'o que saiu do banco' })}` : ''}
       </tbody></table></div>
-      <p class="peq apagado">* estimado: imposto ainda não pago (pela alíquota real de ${String(d.aliquota.pct).replace('.', ',')}%) ou mentores do mês ainda não pagos (pelas aulas e sessões). Mês com * no título: até hoje.</p>`;
-    box.querySelector('#ds-imp').addEventListener('change', (ev) => { est.impostos = ev.target.value; guardar(); desenharDre(ano); });
+      <p class="peq apagado">* estimado: ${est.impostos === 'aliquota' ? 'imposto pela alíquota efetiva' : `imposto ainda não pago (pela alíquota real de ${String(d.aliquota.pct).replace('.', ',')}%)`} ou mentores do mês ainda não pagos (pelas aulas e sessões). Mês com * no título: até hoje.</p>`;
+    box.querySelector('#ds-imp').addEventListener('change', (ev) => { est.impostos = est.impostosTela = ev.target.value; desenharDre(ano); });
     box._dre = r;
   };
 
@@ -331,15 +376,15 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
     const wb = XLSX.utils.book_new();
     const aba = (titulo, linhas) => { const ws = XLSX.utils.aoa_to_sheet(linhas); ws['!cols'] = linhas[0].map((_, i) => ({ wch: i === 0 ? 34 : 16 })); XLSX.utils.book_append_sheet(wb, ws, titulo.slice(0, 31)); };
     const am = D.anoMesAMes(nf.itens, { ano, hoje, cnpj, metaDe: cnpj === 'todos' ? metaDe : () => null });
-    const recMes = D.recebidoPorMes(receita.recebido, cnpj);
-    aba(`${ano} mês a mês`, [['Mês', 'Faturado (notas)', `${ano - 1}`, `Cresc. sobre ${ano - 1} (%)`, 'Cresc. sobre o mês anterior (%)', 'Meta', '% da meta', 'Acumulado', `Acumulado ${ano - 1}`, 'Recebido'],
-      ...am.map((x) => [maiuscula(F.nomeMes(x.mes)), x.valor, x.anoAnterior, x.crescAno, x.crescMes, x.meta, x.pctMeta, x.acumulado, x.acumuladoAnterior, recMes.get(x.mes) || 0])]);
+    aba(`${ano} mês a mês`, [['Mês', `${ano}`, `${ano - 1}`, `Cresc. sobre ${ano - 1} (%)`, 'Cresc. sobre o mês anterior (%)', 'Meta', '% da meta', `Acumulado ${ano}`, `Acumulado ${ano - 1}`],
+      ...am.map((x) => [maiuscula(F.nomeMes(x.mes)), x.valor, x.anoAnterior, x.crescAno, x.crescMes, x.meta, x.pctMeta, x.acumulado, x.acumuladoAnterior])]);
     const hist = D.historicoAnual(nf.itens, { hoje, cnpj });
     aba('Histórico anual', [['Ano', 'Faturado (notas)', 'Crescimento (%)', 'Notas', 'Clientes', 'Valor médio por nota'], ...hist.map((h) => [h.ano, h.total, h.parcial ? h.crescMesmoPeriodo : h.cresc, h.notas, h.clientes, h.ticket])]);
     const mz = D.matrizAnos(nf.itens, { hoje, cnpj, anos: hist.map((h) => h.ano) });
     aba('Ano x mês', [['Ano', ...D.MESES_CURTOS, 'Total'], ...mz.map((r) => [r.ano, ...r.meses, r.total])]);
     const anosCli = hist.map((h) => h.ano);
-    aba('Clientes por ano', [['Cliente', ...anosCli, 'Total'], ...D.clientesPorAno(nf.itens, { cnpj, anos: anosCli }).map((c) => [nomeEmp(c.empresa_id), ...anosCli.map((a) => c.porAno[a] || 0), c.total])]);
+    aba('Clientes por ano', [['Cliente (nome fantasia)', 'Razão social', ...anosCli, 'Total'], ...D.clientesPorAno(nf.itens, { cnpj, anos: anosCli }).map((c) => [nomeEmp(c.empresa_id), razaoEmp(c.empresa_id), ...anosCli.map((a) => c.porAno[a] || 0), c.total])]);
+    aba('Programas por ano', [['Programa', ...anosCli, 'Total', 'Clientes'], ...D.programasPorAno(nf.itens, { cnpj, anos: anosCli }).map((c) => [c.chave, ...anosCli.map((a) => c.porAno[a] || 0), c.total, c.clientes.size])]);
     const so = (l) => (cnpj === 'todos' ? l : l.filter((x) => x.cnpj === cnpj));
     aba('Receita', [['Situação', 'Cliente', 'Descrição', 'Data', 'Vencimento', 'Dias de atraso', 'Valor'],
       ...so(receita.contratado).map((x) => ['Contratado a realizar', nomeEmp(x.empresa_id), x.descricao, x.data, '', '', x.valor]),
@@ -348,7 +393,7 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
     const dreBox = el.querySelector('#ds-dre')._dre;
     if (dreBox) {
       const ks = [['Receita bruta (notas emitidas)', 'receita'], ['Impostos', 'impostos'], ['Receita líquida', 'liquida'], ['Mentores parceiros', 'parceiros'], ['Custos diretos dos programas', 'diretos'],
-        ['Margem de contribuição', 'margem'], ['Despesas da empresa', 'empresa'], ['Resultado operacional', 'operacional'], ...(socia ? [['Pró-labore das sócias', 'proLabore'], ['Resultado do mês', 'resultado'], ['Despesas pessoais das sócias', 'socias'], ['Retiradas das sócias', 'retiradas']] : [])];
+        ['Margem de contribuição', 'margem'], ['Despesas da empresa', 'empresa'], ['Parcelamento de impostos antigos e taxas', 'parcelamento'], ['Guias de imposto para conferir', 'confirmar'], ['Resultado operacional', 'operacional'], ...(socia ? [['Pró-labore das sócias', 'proLabore'], ['Resultado do mês', 'resultado'], ['Despesas pessoais das sócias', 'socias'], ['Retiradas das sócias', 'retiradas']] : [])];
       aba(`DRE ${ano}`, [['', ...dreBox.meses.map((l) => maiuscula(F.nomeMes(l.mes, true))), 'Acumulado'], ...ks.map(([t, k]) => [t, ...dreBox.meses.map((l) => l[k]), dreBox.acumulado[k]])]);
     }
     const cx = el.querySelector('#ds-caixa');

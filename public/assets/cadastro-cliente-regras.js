@@ -19,8 +19,10 @@ export const QUEM_PAGA = [['empresa', 'A própria empresa'], ['sescoop', 'O Sesc
 // essencial = entra na conta de "cadastro completo".
 export const GRUPOS = [
   { id: 'empresa', titulo: 'Dados da empresa', campos: [
-    { k: 'razao_social', rotulo: 'Razão social', col: true, essencial: true, largo: true },
-    { k: 'nome_fantasia', rotulo: 'Nome fantasia (como a empresa é conhecida)' },
+    // 17/12/2026 (Viviane): "os clientes devem ser cadastrados pela razão social que vai constar na NF e devem ter um nome fantasia".
+    // O nome fantasia é o nome da empresa nas listas e relatórios (empresas.nome); a razão social é a da nota (empresas.razao_social).
+    { k: 'razao_social', rotulo: 'Razão social (exatamente como sai na nota fiscal)', col: true, essencial: true, largo: true },
+    { k: 'nome_fantasia', rotulo: 'Nome fantasia (o nome curto que aparece nas listas e relatórios)', essencial: true },
     { k: 'cnpj', rotulo: 'CNPJ', col: true, essencial: true, tipo: 'cnpj' },
     { k: 'inscricao_municipal', rotulo: 'Inscrição municipal' },
     { k: 'inscricao_estadual', rotulo: 'Inscrição estadual' },
@@ -76,6 +78,8 @@ export function valoresAtuais(empresa = {}, cadastro = null) {
   for (const k of COLUNAS) if (limpo(empresa[k])) v[k] = limpo(empresa[k]);
   const dados = (cadastro && cadastro.dados) || {};
   for (const k of CHAVES) if (!COLUNAS.includes(k) && limpo(dados[k])) v[k] = limpo(dados[k]);
+  // o nome fantasia é o nome da empresa na plataforma ("Cliente sem nome (nota N)" não conta)
+  if (limpo(empresa.nome) && !/^cliente sem nome/i.test(limpo(empresa.nome))) v.nome_fantasia = limpo(empresa.nome);
   if (!v.logradouro && limpo(empresa.endereco)) v.logradouro = limpo(empresa.endereco);
   return v;
 }
@@ -95,6 +99,7 @@ export function separar(valores) {
     const v = limpo(valores[k]);
     if (COLUNAS.includes(k)) empresa[k] = v || null; else if (v) dados[k] = v;
   }
+  if (limpo(valores.nome_fantasia)) { empresa.nome = limpo(valores.nome_fantasia); delete dados.nome_fantasia; }
   if (empresa.uf) empresa.uf = empresa.uf.toUpperCase().slice(0, 2);
   if (empresa.email) empresa.email = empresa.email.toLowerCase();
   const rua = [dados.logradouro, dados.numero].filter(Boolean).join(', ');

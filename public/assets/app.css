@@ -1151,3 +1151,9 @@ details.mt-perfil[open] .mt-resumo { display: none; }
 @media (max-width: 760px) { .apv-tipos { grid-template-columns: 1fr; } .apv-respostas { grid-template-columns: 1fr 1fr; } }
 #f-apv input[type=time] { width: 100%; border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; background: var(--papel); color: var(--texto); font: inherit; font-size: 15px; }
 @media (max-width: 760px) { .apv-abas { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .apv-abas button { border-top: 1px solid var(--linha); } }
+
+/* Financeiro → Desempenho: a tabela do mês a mês cabe na tela sem rolar para o lado (pedido da Viviane, 17/12/2026) */
+.ds-compacta table { font-size: 13px; }
+.ds-compacta th { white-space: normal; letter-spacing: .03em; font-size: 10.5px; line-height: 1.25; padding: 8px 6px; vertical-align: bottom; }
+.ds-compacta td { padding: 8px 6px; white-space: nowrap; }
+@media (max-width: 1100px) { .ds-compacta table { font-size: 12px; } .ds-compacta td, .ds-compacta th { padding: 7px 4px; } }

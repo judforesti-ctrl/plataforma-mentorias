@@ -235,6 +235,7 @@ async function formulario(ctx, el, id) {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const v = ler();
+    if (!String(v.nome_fantasia || '').trim()) { avisar('Escreva o nome fantasia: é o nome que aparece nas listas e relatórios.', true); return; }
     if (v.cnpj && ![11, 14].includes(soNumeros(v.cnpj).length)) { avisar('O CNPJ precisa ter 14 números (ou o CPF, 11).', true); return; }
     for (const f of C.CAMPOS.filter((x) => x.tipo === 'email')) if (v[f.k] && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v[f.k])) { avisar(`"${v[f.k]}" não parece um e-mail (${f.rotulo}).`, true); return; }
     const btn = el.querySelector('#cc-salvar'); btn.disabled = true; btn.textContent = 'Salvando…';

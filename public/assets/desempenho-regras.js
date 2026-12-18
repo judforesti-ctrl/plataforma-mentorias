@@ -9,11 +9,17 @@
 //  - depois dela: as linhas da plataforma com nota emitida, pela data da nota (dos dois CNPJs);
 //  - o CNPJ novo (emite pela prefeitura) nunca está nas notas importadas: vale sempre a plataforma;
 //  - plano sem nota fiscal (permuta, script 90) não é faturamento; linha cancelada também não; plano repetido conta uma vez.
-// A nota importada mostra quem pagou (às vezes o Sescoop); se uma linha da plataforma tem o mesmo número (a até 90 dias), a nota
-// fica com o cliente da linha (a cooperativa atendida).
+// Cliente e programa de cada nota (pedido da Viviane, 17/12/2026: "o relatório de faturamento precisa ver o cliente,
+// independente da NF ter sido emitida contra ela"): a nota importada fica com as alocações da nota (nota_alocacoes: cliente
+// atendido + programa + valor; uma nota pode ter várias partes) > as linhas da plataforma com o mesmo número (a até 90 dias), na
+// proporção do valor de cada linha (a nota do Instituto Cresol que paga o Ativa Idade de 3 cooperativas fica com as 3) > quem
+// recebeu a nota (o tomador). Cada item leva `tomador` (quem recebeu a nota) e `programa`.
+// programaDe(linha) → programa da linha (programas-regras.js programaDaLinha) · alocacoes = [{nota_id, empresa_id, programa_nome, valor}]
+import { repartir, SEM_PROGRAMA } from './programas-regras.js';
 import { arred, soma, mesDe, somarMeses, somarDias, notasPorNumero, notaDaLinha, diasEntre } from './relatorios-financeiros.js';
 
 export { arred, soma, mesDe, somarMeses, somarDias };
+export { SEM_PROGRAMA };
 export const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const MESES_NOMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 export const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
@@ -28,22 +34,29 @@ export function dataDaNota(l) {
   return null;
 }
 
-export function faturamentoNF({ notas = [], linhas = [], cnpjDe = () => 'principal', semNota = (l) => !!l.sem_nota, ignorarPlanos = new Map() }) {
+export function faturamentoNF({ notas = [], linhas = [], cnpjDe = () => 'principal', semNota = (l) => !!l.sem_nota, ignorarPlanos = new Map(), alocacoes = [], programaDe = (l) => l.programa_nome || null }) {
   const corte = notas.reduce((m, n) => (n.emissao && n.emissao > m ? n.emissao : m), '');
   const porNumero = notasPorNumero(notas);
-  const clienteDaNota = new Map();
+  const linhasDaNota = new Map();
+  const aloc = new Map();
+  for (const a of alocacoes) if (a.nota_id) (aloc.get(a.nota_id) || aloc.set(a.nota_id, []).get(a.nota_id)).push(a);
   const itens = [];
   for (const l of linhas) {
     if (l.situacao === 'cancelado' || ignorarPlanos.has(l.plano_id) || semNota(l) || !(Number(l.valor) > 0)) continue;
     const cnpj = cnpjDe(l) || 'principal';
-    if (cnpj === 'principal' && l.empresa_id) { const n = notaDaLinha(porNumero, l); if (n && !clienteDaNota.has(n)) clienteDaNota.set(n, l.empresa_id); }
+    if (cnpj === 'principal' && l.empresa_id) { const n = notaDaLinha(porNumero, l); if (n) (linhasDaNota.get(n) || linhasDaNota.set(n, []).get(n)).push(l); }
     const dia = dataDaNota(l);
     if (!dia || (cnpj === 'principal' && dia <= corte)) continue;
-    itens.push({ data: dia, mes: mesDe(dia), valor: arred(l.valor), empresa_id: l.empresa_id || null, cnpj, origem: 'plataforma', numero: l.nota_numero || null, ref: l.id });
+    itens.push({ data: dia, mes: mesDe(dia), valor: arred(l.valor), empresa_id: l.empresa_id || null, cnpj, origem: 'plataforma', numero: l.nota_numero || null, ref: l.id, programa: programaDe(l) || null, tomador: null });
   }
   for (const n of notas) {
-    if (!n.emissao || !(Number(n.valor) > 0)) continue;
-    itens.push({ data: n.emissao, mes: mesDe(n.emissao), valor: arred(n.valor), empresa_id: clienteDaNota.get(n) || n.empresa_id || null, cnpj: 'principal', origem: 'nota', numero: n.numero, tomador: n.empresa_id || null });
+    if (!n.emissao || !(Number(n.valor) > 0) || n.cancelada_em) continue;
+    const base = { data: n.emissao, mes: mesDe(n.emissao), cnpj: 'principal', origem: 'nota', numero: n.numero, tomador: n.empresa_id || null, nota_id: n.id || null };
+    const al = n.id ? aloc.get(n.id) : null;
+    if (al && al.length) { for (const a of al) itens.push({ ...base, valor: arred(a.valor), empresa_id: a.empresa_id || n.empresa_id || null, programa: a.programa_nome || null, alocada: true }); continue; }
+    const ls = linhasDaNota.get(n);
+    if (ls && ls.length) { for (const p of repartir(n.valor, ls)) itens.push({ ...base, valor: arred(p.valor), empresa_id: p.empresa_id || n.empresa_id || null, programa: programaDe(p) || null, ref: p.id }); continue; }
+    itens.push({ ...base, valor: arred(n.valor), empresa_id: n.empresa_id || null, programa: null });
   }
   return { itens: itens.sort((a, b) => a.data.localeCompare(b.data)), corte };
 }
@@ -110,13 +123,15 @@ export function anoMesAMes(itens, { ano, hoje, cnpj = 'todos', metaDe = () => nu
 }
 
 // Faturamento por cliente, ano a ano (a tabela "Cliente × 2023 · 2024 · 2025 · 2026" que a Vivi mandou)
-export function clientesPorAno(itens, { cnpj = 'todos', anos }) {
+// chave = (item) → o que agrupa (o cliente atendido; ou o programa, em programasPorAno)
+export function clientesPorAno(itens, { cnpj = 'todos', anos, chave = (x) => x.empresa_id || '—' }) {
   const por = new Map();
   for (const x of doCnpj(itens, cnpj)) {
     const a = Number(x.data.slice(0, 4));
     if (!anos.includes(a)) continue;
-    const k = x.empresa_id || '—';
-    const c = por.get(k) || { empresa_id: x.empresa_id, porAno: Object.fromEntries(anos.map((y) => [y, 0])), total: 0, notas: 0 };
+    const k = chave(x);
+    const c = por.get(k) || { chave: k, empresa_id: x.empresa_id, porAno: Object.fromEntries(anos.map((y) => [y, 0])), total: 0, notas: 0, clientes: new Set() };
+    if (x.empresa_id) c.clientes.add(x.empresa_id);
     c.porAno[a] = arred(c.porAno[a] + x.valor); c.total = arred(c.total + x.valor); c.notas += 1;
     por.set(k, c);
   }
@@ -125,6 +140,8 @@ export function clientesPorAno(itens, { cnpj = 'todos', anos }) {
     novo: pen != null && !c.porAno[pen] && c.porAno[ult] > 0 && anos.slice(0, -1).every((y) => !c.porAno[y]) }))
     .sort((a, b) => (b.porAno[ult] - a.porAno[ult]) || (b.total - a.total));
 }
+// Faturamento por programa, ano a ano (o programa de cada nota: ver faturamentoNF)
+export const programasPorAno = (itens, { cnpj = 'todos', anos }) => clientesPorAno(itens, { cnpj, anos, chave: (x) => x.programa || SEM_PROGRAMA });
 
 // ---------- receita: contratada, a faturar, faturada a receber, recebida ----------
 // prazoDe(linha) → dias do plano até o vencimento (padrão 30). Plano sem nota: a receber depois da data, sem passar por "a faturar".
@@ -194,7 +211,7 @@ export function projecaoDoAno({ itens, receita, ano, hoje, cnpj = 'todos', metas
 
 // ---------- DRE gerencial ----------
 // Cada despesa vai para um grupo e para um mês de competência:
-//  impostos (Simples, INSS): no mês do faturamento a que se referem = o mês ANTERIOR ao pagamento (o DAS pago em 20/11 é de outubro);
+//  impostos: ver classificarGuias (abaixo);
 //  mentores parceiros: o mês dos serviços, que o pagamento diz na descrição ("Pagamento de X · novembro de 2026"), senão o mês
 //    anterior ao pagamento (eles recebem nos dias 5, 15 e 25 do mês seguinte);
 //  o resto: a competência da despesa (fixas), senão a data.
@@ -215,23 +232,93 @@ export function mesDoServico(descricao) {
   const i = MESES_NOMES.indexOf(m[1] === 'marco' ? 'março' : m[1]);
   return `${m[2]}-${String(i + 1).padStart(2, '0')}`;
 }
-export function competenciaDaDespesa(x, { impostos = 'competencia' } = {}) {
+export function competenciaDaDespesa(x, { impostos = 'guia' } = {}) {
   const base = (x.competencia && /^\d{4}-\d{2}/.test(x.competencia) ? x.competencia.slice(0, 7) : null) || mesDe(x.data);
-  if (x.categoria === 'impostos') return impostos === 'caixa' ? mesDe(x.pago_em || x.data) : somarMeses(mesDe(x.data), -1);
+  if (x.categoria === 'impostos') {
+    if (impostos === 'caixa') return mesDe(x.pago_em || x.data);
+    if (/^\d{4}-\d{2}$/.test(x.competencia_imposto || '')) return x.competencia_imposto;
+    return somarMeses(mesDe(x.pago_em || x.data), -1);
+  }
   // mentores são pagos nos dias 5, 15 e 25 do mês seguinte aos serviços: sem o mês escrito, é o mês anterior ao pagamento
   if (x.categoria === 'parceiros') return mesDoServico(x.descricao) || somarMeses(mesDe(x.pago_em || x.data), -1);
   return base;
 }
 
+// ---------- impostos por competência (pedido da Viviane, 17/12/2026: "o DRE deverá considerar os números de competência e
+// não de caixa: fevereiro o faturamento foi zero, o valor de impostos tem que ser zero") ----------
+// Cada guia paga (categoria impostos) vira uma destas:
+//  'parcelamento' = parcelamento de imposto antigo: a guia diz (competencia_imposto 'parcelamento') ou tem o valor de um
+//     parcelamento conhecido (parcelamento.valores, ±1%: a guia fixa de R$ 534,93 que sai todo mês com o Simples) e ninguém disse
+//     que não é (parcelamento.ligado = false). Fica fora do imposto do mês, numa linha própria da DRE (pelo mês do pagamento);
+//  'outro' = multa, taxa ou outra coisa (competencia_imposto 'outro'): na mesma linha do parcelamento;
+//  'mes' = imposto do faturamento de um mês: o escrito na guia (competencia_imposto 'AAAA-MM') ou o mês anterior ao pagamento
+//     (o DAS pago em 20/11 é de outubro);
+//  'confirmar' = o mês anterior ao pagamento não teve nota (imposto de mês sem faturamento não existe) ou já tem outra guia mais
+//     perto do esperado (faturado × alíquota): fica numa linha "guias para conferir" (pelo mês do pagamento) e vira pergunta para
+//     a Vivi, que diz de que mês ela é.
+export const PARCELAMENTO_PADRAO = { valores: [534.93], margem: 0.01, ligado: true };
+export const ehParcelamentoPorValor = (x, cfg = PARCELAMENTO_PADRAO) => cfg.ligado !== false
+  && (cfg.valores || []).some((v) => Math.abs(Number(x.valor) - Number(v)) <= Number(v) * (cfg.margem ?? 0.01));
+export function classificarGuias({ despesas = [], fat = () => 0, pctImposto = 0, parcelamento = PARCELAMENTO_PADRAO }) {
+  const out = new Map();
+  const candidatos = new Map();
+  for (const x of despesas) {
+    if (x.categoria !== 'impostos' || !x.pago_em) continue;
+    const ci = x.competencia_imposto || '';
+    if (ci === 'parcelamento' || ci === 'outro') { out.set(x.id, { tipo: ci, mes: mesDe(x.pago_em), explicito: true }); continue; }
+    if (/^\d{4}-\d{2}$/.test(ci)) { out.set(x.id, { tipo: 'mes', mes: ci, explicito: true }); continue; }
+    if (ehParcelamentoPorValor(x, parcelamento)) { out.set(x.id, { tipo: 'parcelamento', mes: mesDe(x.pago_em), explicito: false }); continue; }
+    const m = somarMeses(mesDe(x.pago_em), -1);
+    (candidatos.get(m) || candidatos.set(m, []).get(m)).push(x);
+  }
+  for (const [m, gs] of candidatos) {
+    const f = Number(fat(m) || 0);
+    const pago = mesDe(gs[0].pago_em);
+    if (!f) { for (const g of gs) out.set(g.id, { tipo: 'confirmar', mes: mesDe(g.pago_em), sugerido: m, motivo: 'sem_nota' }); continue; }
+    const esperado = f * Number(pctImposto || 0) / 100;
+    const ord = [...gs].sort((a, b) => Math.abs(Number(a.valor) - esperado) - Math.abs(Number(b.valor) - esperado));
+    out.set(ord[0].id, { tipo: 'mes', mes: m, explicito: false });
+    for (const g of ord.slice(1)) out.set(g.id, { tipo: 'confirmar', mes: mesDe(g.pago_em), sugerido: m, motivo: 'segunda_guia', pago });
+  }
+  return out;
+}
+// Alíquota efetiva do Simples: as guias de cada mês (as que não estão para conferir) ÷ o faturado do mês, nos 12 meses que já
+// têm guia até o mês passado. Usada no jeito "estimado pela alíquota" e para escolher a guia certa de cada mês.
+export function aliquotaEfetiva({ despesas = [], fat = () => 0, hoje, pctImposto = 0, parcelamento = PARCELAMENTO_PADRAO }) {
+  const g = classificarGuias({ despesas, fat, pctImposto, parcelamento });
+  const porMes = new Map();
+  for (const x of despesas) { const c = g.get(x.id); if (c && c.tipo === 'mes') porMes.set(c.mes, (porMes.get(c.mes) || 0) + Number(x.valor)); }
+  const fim = somarMeses(hoje.slice(0, 7), -1);
+  const ms = [...porMes.keys()].filter((m) => m <= fim && Number(fat(m) || 0) > 0).sort().slice(-12);
+  const imp = ms.reduce((a, m) => a + porMes.get(m), 0), fa = ms.reduce((a, m) => a + Number(fat(m) || 0), 0);
+  return fa ? { pct: Math.round(imp / fa * 10000) / 100, meses: ms.length } : { pct: Number(pctImposto) || 0, meses: 0 };
+}
+
 // fat(mes) → faturado (NF) · proLabore = total por mês · parceirosPrevistos(mes) → estimativa para o mês sem pagamento lançado ·
 // pctImposto = alíquota real, para o mês cujo imposto ainda não foi pago · retiradas = [{data, valor (positivo)}]
-export function dre({ ano, hoje, fat, despesas = [], proLabore = 0, parceirosPrevistos = null, pctImposto = 0, retiradas = [], impostos = 'competencia', primeiroMesDespesas = null }) {
+// impostos: 'guia' (competência, com a guia paga: o padrão) · 'aliquota' (competência, faturado × alíquota efetiva) · 'caixa'
+// (no mês em que foram pagos). 'competencia' (o nome antigo) = 'guia'.
+export function dre({ ano, hoje, fat, despesas = [], proLabore = 0, parceirosPrevistos = null, pctImposto = 0, retiradas = [], impostos = 'guia', primeiroMesDespesas = null, parcelamento = PARCELAMENTO_PADRAO }) {
+  if (impostos === 'competencia') impostos = 'guia';
   const mesAtual = hoje.slice(0, 7);
   const ms = mesesDoAno(ano).filter((m) => m <= mesAtual);
-  const por = new Map(ms.map((m) => [m, { impostos: 0, parceiros: 0, diretos: 0, empresa: 0, socias: 0 }]));
+  const por = new Map(ms.map((m) => [m, { impostos: 0, parceiros: 0, diretos: 0, empresa: 0, socias: 0, parcelamento: 0, confirmar: 0 }]));
+  const guias = impostos === 'caixa' ? new Map() : classificarGuias({ despesas, fat, pctImposto, parcelamento });
+  const efetiva = impostos === 'aliquota' ? aliquotaEfetiva({ despesas, fat, hoje, pctImposto, parcelamento }) : null;
+  const paraConferir = [];
   for (const x of despesas) {
     // imposto ainda não pago (a conta fixa do mês repete o valor do anterior) fica de fora: entra a estimativa pela alíquota
     if (x.categoria === 'impostos' && !x.pago_em) continue;
+    if (x.categoria === 'impostos' && impostos !== 'caixa') {
+      const c = guias.get(x.id);
+      if (!c) continue;
+      if (c.tipo === 'confirmar') paraConferir.push({ ...x, sugerido: c.sugerido, motivo: c.motivo });
+      if (c.tipo === 'parcelamento' || c.tipo === 'outro') { if (por.has(c.mes)) por.get(c.mes).parcelamento += Number(x.valor || 0); continue; }
+      if (c.tipo === 'confirmar') { if (por.has(c.mes)) por.get(c.mes).confirmar += Number(x.valor || 0); continue; }
+      if (impostos === 'aliquota') continue;   // no jeito "pela alíquota" a guia do mês só serve para a conta da alíquota
+      if (por.has(c.mes)) por.get(c.mes).impostos += Number(x.valor || 0);
+      continue;
+    }
     const m = competenciaDaDespesa(x, { impostos });
     if (!por.has(m)) continue;
     por.get(m)[grupoDaDespesa(x)] += Number(x.valor || 0);
@@ -242,25 +329,27 @@ export function dre({ ano, hoje, fat, despesas = [], proLabore = 0, parceirosPre
     const receita = arred(fat(m) || 0);
     const est = { impostos: false, parceiros: false };
     let imp = arred(g.impostos);
+    if (impostos === 'aliquota') { imp = arred(receita * efetiva.pct / 100); est.impostos = receita > 0; }
     // imposto ainda não pago (o do mês atual e o do anterior, que vence no dia 20): estimado pela alíquota real
-    if (!imp && receita && impostos === 'competencia' && m >= somarMeses(mesAtual, -1) && temDados(m)) { imp = arred(receita * pctImposto / 100); est.impostos = true; }
+    else if (!imp && receita && impostos === 'guia' && m >= somarMeses(mesAtual, -1) && temDados(m)) { imp = arred(receita * pctImposto / 100); est.impostos = true; }
     let parc = arred(g.parceiros);
     if (!parc && parceirosPrevistos && m >= somarMeses(mesAtual, -1) && temDados(m)) { const p = arred(parceirosPrevistos(m) || 0); if (p) { parc = p; est.parceiros = true; } }
     const liquida = arred(receita - imp);
     const margem = arred(liquida - parc - g.diretos);
-    const operacional = arred(margem - g.empresa);
+    const operacional = arred(margem - g.empresa - g.parcelamento - g.confirmar);
     const pl = temDados(m) ? arred(proLabore) : 0;
     const resultado = arred(operacional - pl);
     const ret = soma(retiradas.filter((r) => mesDe(r.data) === m), (r) => r.valor);
     return { mes: m, receita, impostos: imp, liquida, parceiros: parc, diretos: arred(g.diretos), margem, margemPct: pct(margem, receita),
-      empresa: arred(g.empresa), operacional, proLabore: pl, resultado, resultadoPct: pct(resultado, receita), socias: arred(g.socias), retiradas: ret,
-      estimado: est, semDespesas: !temDados(m), parcial: m === mesAtual };
+      empresa: arred(g.empresa), parcelamento: arred(g.parcelamento), confirmar: arred(g.confirmar), operacional, proLabore: pl, resultado, resultadoPct: pct(resultado, receita), socias: arred(g.socias), retiradas: ret,
+      impostosPct: receita ? pct(imp, receita) : null, estimado: est, semDespesas: !temDados(m), parcial: m === mesAtual, semNotaComImposto: !receita && imp > 0 };
   });
-  const chaves = ['receita', 'impostos', 'liquida', 'parceiros', 'diretos', 'margem', 'empresa', 'operacional', 'proLabore', 'resultado', 'socias', 'retiradas'];
+  const chaves = ['receita', 'impostos', 'liquida', 'parceiros', 'diretos', 'margem', 'empresa', 'parcelamento', 'confirmar', 'operacional', 'proLabore', 'resultado', 'socias', 'retiradas'];
   const acumulado = Object.fromEntries(chaves.map((k) => [k, soma(linhas, (l) => l[k])]));
   acumulado.margemPct = pct(acumulado.margem, acumulado.receita);
   acumulado.resultadoPct = pct(acumulado.resultado, acumulado.receita);
-  return { meses: linhas, acumulado };
+  acumulado.impostosPct = pct(acumulado.impostos, acumulado.receita);
+  return { meses: linhas, acumulado, paraConferir, efetiva, modo: impostos };
 }
 
 // Despesas que parecem lançadas duas vezes: mesmo tipo e valor, a até 10 dias, uma veio da conta fixa ou à mão e a outra do extrato
