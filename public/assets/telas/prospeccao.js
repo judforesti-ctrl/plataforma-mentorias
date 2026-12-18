@@ -1,5 +1,5 @@
 // Prospecção (Vendas → aba Prospecção, script 23): listas de cooperativas e empresas que ainda não viraram conversa (lista do Banco Central,
-// base do Agro, base das franqueadoras) e os clientes para reativar (scripts 32 e 84: já compraram e estão sem compra há mais de 90 dias).
+// base do Agro, base das franqueadoras) e os clientes para reativar (scripts 32 e 84: já compraram e estão sem compra há mais de 6 meses; até 18/12/2026, 90 dias).
 // Importar a lista (.xlsx) conferindo as que já estão cadastradas, responsável por sistema e o dia a dia: "Liguei", e-mail e ficha.
 // O funil anda sozinho pelo histórico (trigger do script 23).
 // TELA EM GRUPOS (pedido da Juliana, 18/12/2026: "essa parte está muito poluída e meio confusa"): primeiro os 4 grupos em cartões
@@ -11,7 +11,7 @@ import { sb, esc, dataBR, dataHoraBR, avisar, explicarErro, localParaISO, isoPar
 import { janela, primeiroNome, faltaScript } from './agenda-dados.js';
 import { NOME_ETAPA, aberta, atrasado, norm, limparFone, situacaoDe, seloSituacao, janelaEmail, dinheiro } from './vendas.js';
 import { botaoBuscarRh } from '../buscar-rh.js';
-import { GRUPOS, grupoDe, FASES, QUEM, REPETIDO, ESTADO_INICIAL, contarGrupos, filtrar, opcoesDe, ordenar } from '../prospeccao-regras.js';
+import { GRUPOS, grupoDe, FASES, QUEM, REPETIDO, ESTADO_INICIAL, contarGrupos, filtrar, opcoesDe, ordenar, linhasSemConversa } from '../prospeccao-regras.js';
 import { janelaPassar, seloRepasse } from '../repasses.js';
 
 const GUARDA = 'mentorei.prospeccao';
@@ -44,8 +44,12 @@ const detalheDe = (e, grupo) => {
 export async function abaProspeccao(ctx, el, d, recarregar, sistemaInicial = null) {
   if (d.falta23) { el.innerHTML = AVISO_23; return; }
   if (sistemaInicial) { Object.assign(est, LIMPAR_DO_GRUPO, { grupo: grupoDe({ sistema: sistemaInicial, tipo: 'cooperativa' }), fase: '', quem: '', repetidos: false }); if (est.grupo === 'credito') est.sistema = sistemaInicial; }
-  // entra aqui: tudo que está "A prospectar" e tudo das empresas que vieram de uma lista (com sistema ou da lista de inativos)
-  const base = d.oportunidades.filter((o) => o.etapa === 'prospectar' || o.lista || (o.empresa && o.empresa.sistema));
+  // entra aqui: tudo que está "A prospectar", tudo das empresas que vieram de uma lista (com sistema ou da lista de inativos) e,
+  // desde 18/12/2026, as conversas de quem já é ou já foi cliente (para "Clientes ativos" e "Clientes inativos" mostrarem todos)
+  const ehCliente = (o) => situacaoDe(o.empresa || { id: o.empresa_id }, d) !== 'nunca';
+  const conversas = d.oportunidades.filter((o) => o.etapa === 'prospectar' || o.lista || (o.empresa && o.empresa.sistema) || ehCliente(o));
+  // + uma linha para cada cliente sem nenhuma conversa na plataforma (ex.: o Centro BR): "Clientes ativos" mostra todos
+  const base = [...conversas, ...linhasSemConversa(d.empresas, d.oportunidades, (o) => situacaoDe(o.empresa || { id: o.empresa_id }, d))];
   const importarNotas = async () => (await import('./notas-fiscais.js')).janelaImportarNotas(ctx, d, recarregar);
   if (!base.length) {
     el.innerHTML = `<div class="cartao" style="text-align:center;padding:32px 20px"><h3>Nenhuma lista de prospecção ainda</h3>
@@ -120,7 +124,8 @@ export async function abaProspeccao(ctx, el, d, recarregar, sistemaInicial = nul
     if (tudo) {
       desenharGrupos();
       el.querySelector('#p-quem').innerHTML = QUEM.map(([k, n]) => chip('quem', k, n, k ? contas.quem[k] || 0 : Object.values(contas.quem).reduce((a, x) => a + x, 0), est.quem === k)).join('');
-      el.querySelector('#p-fase').innerHTML = FASES.map(([k, n]) => chip('fase', k, n, k ? contas.fase[k] || 0 : Object.values(contas.fase).reduce((a, x) => a + x, 0), est.fase === k)).join('');
+      el.querySelector('#p-fase').innerHTML = FASES.filter(([k]) => k !== 'sem' || contas.fase.sem || est.fase === 'sem')
+        .map(([k, n]) => chip('fase', k, n, k ? contas.fase[k] || 0 : Object.values(contas.fase).reduce((a, x) => a + x, 0), est.fase === k)).join('');
       const linhaSis = el.querySelector('#p-linha-sistema');
       linhaSis.hidden = !g.filtros.includes('sistema');
       if (!linhaSis.hidden) {
@@ -136,7 +141,7 @@ export async function abaProspeccao(ctx, el, d, recarregar, sistemaInicial = nul
     el.querySelector('#p-todas').checked = naTela.length > 0 && naTela.every((o) => marcadas.has(o.id));
     el.querySelector('#p-mais').innerHTML = filtradas.length > est.limite
       ? `<span class="peq apagado">Mostrando ${fmt(est.limite)} de ${fmt(filtradas.length)}.</span><button class="btn peq" type="button" id="p-mais-btn">Mostrar mais 100</button>`
-      : `<span class="peq apagado">${fmt(filtradas.length)} na lista.</span>`;
+      : `<span class="peq apagado">${fmt(filtradas.length)} na lista${(() => { const n = new Set(filtradas.map((o) => o.empresa_id)).size; return n !== filtradas.length ? ` (${fmt(n)} ${n === 1 ? 'empresa' : 'empresas'}: algumas têm mais de uma conversa)` : ''; })()}.</span>`;
     barra();
   };
   const barra = () => {
@@ -154,6 +159,11 @@ export async function abaProspeccao(ctx, el, d, recarregar, sistemaInicial = nul
     const b = ev.target.closest(`[data-${campo}]`); if (!b) return;
     est[campo] = b.dataset[campo]; est.limite = 100;
     if (campo === 'sistema') est.central = '';
+    // cliente ativo não fica "A prospectar": ao escolher "Clientes ativos", mostra todas as etapas; e o mesmo para qualquer escolha
+    // que não teria ninguém na etapa marcada
+    if (campo === 'quem' && est.quem === 'ativa') est.fase = '';
+    if (campo === 'quem' && est.fase && !filtrar(base, est, { situacao, contatosDe }).lista.length
+      && filtrar(base, { ...est, fase: '' }, { situacao, contatosDe }).lista.length) est.fase = '';
     guardar(); desenhar();
   });
   chipsClique('#p-quem', 'quem'); chipsClique('#p-fase', 'fase'); chipsClique('#p-sistemas', 'sistema');
@@ -171,12 +181,12 @@ export async function abaProspeccao(ctx, el, d, recarregar, sistemaInicial = nul
   el.querySelector('#p-repetidos')?.addEventListener('click', () => { est.repetidos = !est.repetidos; est.fase = ''; if (est.repetidos) est.grupo = 'todas'; recarregar(); });
   el.querySelector('#p-importar').addEventListener('click', () => janelaImportar(ctx, d, recarregar));
   el.querySelector('#p-notas').addEventListener('click', () => { el.querySelector('.pp-mais').open = false; importarNotas(); });
-  el.querySelector('#p-resp').addEventListener('click', () => { el.querySelector('.pp-mais').open = false; janelaResponsaveis(ctx, d, base, recarregar); });
+  el.querySelector('#p-resp').addEventListener('click', () => { el.querySelector('.pp-mais').open = false; janelaResponsaveis(ctx, d, conversas, recarregar); });
   // caixinhas para passar clientes
   el.querySelector('#p-tab').addEventListener('change', (ev) => {
     if (ev.target.id === 'p-todas') {
       const { lista } = filtrar(base, est, { situacao, contatosDe });
-      for (const o of ordenar(lista).slice(0, est.limite)) { if (ev.target.checked) marcadas.add(o.id); else marcadas.delete(o.id); }
+      for (const o of ordenar(lista).slice(0, est.limite)) { if (o.semConversa) continue; if (ev.target.checked) marcadas.add(o.id); else marcadas.delete(o.id); }
       el.querySelectorAll('[data-marca]').forEach((c) => { c.checked = marcadas.has(c.dataset.marca); });
       barra(); return;
     }
@@ -207,6 +217,20 @@ function linha(o, d, ctx, grupo, nomeP) {
   const e = o.empresa || {};
   const sit = situacaoDe(e, d);
   const fone = e.telefone ? `<a href="tel:${esc(limparFone(e.telefone))}">${esc(e.telefone)}</a>` : '<span class="apagado">sem telefone</span>';
+  // cliente sem nenhuma conversa na plataforma: a linha leva para a ficha da empresa (lá dá para abrir uma oportunidade)
+  if (o.semConversa) {
+    const gS = grupo === 'todas' ? grupoDe(e) : grupo;
+    return `<tr>
+    <td></td>
+    <td><a href="#/vendas/empresa/${e.id}"><b>${esc(e.nome || 'Empresa')}</b></a> ${seloSituacao(sit)}
+      <div class="peq apagado">${detalheDe(e, gS).filter(Boolean).map(esc).join(' · ')}</div>
+      ${e.qtd_notas ? `<div class="peq">🧾 comprou ${dinheiro(e.total_notas)} · última nota ${dataBR(e.ultima_nota_em)}</div>` : ''}</td>
+    <td class="peq">${esc([e.cidade, e.uf].filter(Boolean).join('/')) || '—'}</td>
+    <td class="peq">${fone}${e.email ? `<div class="apagado" style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(e.email)}">${esc(e.email)}</div>` : ''}</td>
+    <td class="peq"><span class="apagado">—</span></td>
+    <td><span class="selo neutro">Sem conversa aberta</span></td>
+    <td style="white-space:nowrap"><a class="btn peq" href="#/vendas/empresa/${e.id}">Abrir a ficha</a> ${botaoBuscarRh(e, 'btn peq', '🔎 RH')}</td></tr>`;
+  }
   const resp = d.equipe.find((p) => p.id === o.responsavel_id);
   const g = grupo === 'todas' ? grupoDe(e) : grupo;
   return `<tr>

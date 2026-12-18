@@ -1,6 +1,6 @@
 // Vendas → "Meu dia" (pedido da Juliana, 27/11/2026, para a pessoa nova de vendas): ao abrir a plataforma, a lista do dia
 // em três partes: 1) retornos do pipeline (próximo contato vencido ou de hoje, e o que está sem próximo passo); 2) clientes
-// inativos para reativar (sem compra nos últimos 90 dias; quem mais comprou primeiro); 3) prospecção de cooperativas que
+// inativos para reativar (sem compra nos últimos 6 meses; quem mais comprou primeiro); 3) prospecção de cooperativas que
 // nunca compraram (as maiores e as dos estados onde a Mentorei já tem clientes primeiro). As partes 2 e 3 têm uma META POR
 // DIA (configuracoes 'vendas_dia', script 84): a lista do dia fica parada (o que já foi feito hoje continua aparecendo com ✓ e
 // conta na meta). "Feito" = qualquer registro no histórico hoje (ligação, tentativa, e-mail, WhatsApp, reunião, adiar).
@@ -163,7 +163,7 @@ export async function abaMeuDia(ctx, el, d, recarregar) {
         <span class="peq apagado">${NOME_ETAPA[o.etapa]}${o.valor ? ` · ${dinheiro(o.valor)}` : ''}</span><button class="btn peq" type="button" data-acao="proximo" data-op="${o.id}">📅 Marcar próximo passo</button></div>`).join('')}
       ${dia.pipeline.semPasso.length > 12 ? `<p class="peq apagado">e mais ${dia.pipeline.semPasso.length - 12} no <a href="#/vendas/pipeline">pipeline</a>.</p>` : ''}</div></div>` : ''}
     ${secao('inativos', `2. Clientes inativos para reativar <span class="peq apagado" style="font-weight:400">· meta ${metas.inativos} por dia</span>`,
-      'Já compraram da Mentorei e estão sem compra há mais de 90 dias. Quem mais comprou aparece primeiro. Converse sobre o que fizeram com a gente e o que vem pela frente.',
+      'Já compraram da Mentorei e estão sem compra há mais de 6 meses. Quem mais comprou aparece primeiro. Converse sobre o que fizeram com a gente e o que vem pela frente.',
       [...dia.inativos.retornos, ...dia.inativos.novos], dia.inativos.feitos,
       dia.inativos.total ? `Meta de hoje cumprida. Ainda há ${dia.inativos.restantes} na lista para os próximos dias.` : 'Nenhum cliente inativo na lista.', dia.inativos)}
     ${secao('prospeccao', `3. Prospecção <span class="peq apagado" style="font-weight:400">· meta ${metas.prospeccao} por dia</span>`,

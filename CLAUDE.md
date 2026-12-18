@@ -258,7 +258,12 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   (volta em 1 semana a 3 meses, com motivo; na prospecção dá para tirar da lista = Perdido "sem perfil"). Números da semana no alto.
   Regras puras `montarDia`/`numerosDaSemana` testadas no Node (fora do git: /home/claude/teste-vendas/scripts/regras.mjs; telas no
   Chromium sem janela: tela.mjs e subir.mjs com web/teste.html e supabase-falso.js).
-  REGRA DOS 90 DIAS (decisão dela, 27/11; antes era 1 ano): `situacao_clientes()` (security definer; admin ou servidor) = situação
+  REGRA DOS 6 MESES (decisão dela, 18/12/2026; de 27/11 a 18/12 eram 90 dias, antes 1 ano; script 105 rodado pelo conector no mesmo
+  dia; a conta da tela fica em `public/assets/cliente-ativo.js`: `MESES_ATIVO`, `corteAtivo(hoje)` = mesmo dia 6 meses antes, fim de
+  mês como o Postgres, usado por vendas.js, notas-fiscais.js e relatorios-financeiros.js). Rodar o 105 tirou da lista de inativos quem
+  voltou a ser ativo (Ocepar, Sicoob Centro BR, Sicoob Confederação; CCS já não estava) e o Centro BR do funil parado "Clientes
+  inativos: voltar a conversar" (`atualizar_clientes_inativos` agora também tira do funil quem voltou a ser ativo); ficaram 29 ativos e
+  60 inativos. Onde abaixo diz "90 dias" na regra de cliente ativo, vale 6 meses. `situacao_clientes()` (security definer; admin ou servidor) = situação
   automática no banco: ATIVO = nota fiscal, nota emitida no Financeiro (fin_receber.nota_emitida_em pela empresa do plano), aula de
   turma (nos últimos 90 dias ou marcada para frente) ou venda fechada nos últimos 90 dias, OU programa não concluído/desligado/suspenso,
   OU turma não concluída sem nenhuma data; INATIVO = já comprou; senão NUNCA. A situação manual da ficha vale por cima. As telas leem
@@ -466,6 +471,15 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   localStorage "mentorei.prospeccao". "Responsáveis por sistema" e "Importar notas fiscais" foram para "Mais opções". A lista
   "Cadastro repetido" fica de fora (link no rodapé). `abrirLista('Clientes inativos')` (Meu dia, notas) abre todos os grupos só
   com os inativos. Caixinhas em cada linha + "marcar todas" + barra presa embaixo "🔁 Passar para outra pessoa" (script 103).
+  CLIENTES ATIVOS NA PROSPECÇÃO (18/12/2026, print dela com "Clientes ativos 0": "vc não está conectando nossos clientes que compraram
+  nos últimos 6 meses?"). Três causas, todas corrigidas: a regra era 90 dias (agora 6 meses, script 105); os números de QUEM seguiam a
+  Etapa escolhida (padrão "A prospectar", onde cliente ativo nunca está); e a base só tinha oportunidades em A prospectar, de lista ou de
+  empresa com sistema. Agora a base também tem toda conversa de quem já comprou e, para cliente sem conversa nenhuma (ex.: Centro BR,
+  Sescoop/PR), uma linha "Sem conversa" (`linhasSemConversa` em prospeccao-regras.js, etapa nova 'sem' que só aparece com algo; a linha
+  abre a ficha da empresa e não tem caixinha). Os números de QUEM contam EMPRESAS e ignoram a Etapa (`contaEmpresas`); o total do cartão
+  do grupo = empresas. Clicar em "Clientes ativos" passa a Etapa para "Todas"; o rodapé diz quantas empresas quando há mais de uma
+  conversa por empresa. Em 18/12: crédito 19 ativos (34 linhas), empresas 10, agro e franquias 0. Testes (fora do git):
+  /home/claude/teste-prosp (t2.mjs regras com ops.json/emps.json do banco; t.py tela no Chrome sem janela).
 - Notas fiscais e CLIENTES INATIVOS (2026-10-12, script 32, `telas/notas-fiscais.js`): botão "Importar notas fiscais" em Vendas →
   Clientes e → Prospecção. Lê a planilha de controle das notas (aba "Notas fiscais": Número NF, Data emissão, Cliente, CNPJ/CPF,
   valores e impostos, endereço, Código município, Cidade, UF, CEP, Telefone, E-mail; arquivo pronto em

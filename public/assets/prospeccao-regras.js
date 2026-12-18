@@ -29,8 +29,17 @@ export function grupoDe(e) {
 }
 
 // Em que pé está (uma linha só, no lugar do funil inteiro: o detalhe de cada etapa continua no Pipeline)
-export const FASES = [['prospectar', 'A prospectar'], ['conversa', 'Em conversa'], ['fechado', 'Fechadas'], ['perdido', 'Perdidas'], ['', 'Todas']];
-export const faseDe = (o) => (o.etapa === 'prospectar' ? 'prospectar' : o.etapa === 'fechado' ? 'fechado' : o.etapa === 'perdido' ? 'perdido' : 'conversa');
+// 'sem' = cliente (ativo ou inativo) sem nenhuma conversa aberta na plataforma: entra na lista como uma linha da empresa
+// (`semConversa`), para "Clientes ativos" mostrar todos os clientes (18/12/2026); o chip só aparece quando há alguma
+export const FASES = [['prospectar', 'A prospectar'], ['conversa', 'Em conversa'], ['fechado', 'Fechadas'], ['perdido', 'Perdidas'], ['sem', 'Sem conversa'], ['', 'Todas']];
+export const faseDe = (o) => (o.semConversa ? 'sem' : o.etapa === 'prospectar' ? 'prospectar' : o.etapa === 'fechado' ? 'fechado' : o.etapa === 'perdido' ? 'perdido' : 'conversa');
+
+// Uma linha para cada cliente (já comprou) que não tem nenhuma conversa na plataforma
+export function linhasSemConversa(empresas, oportunidades, situacao) {
+  const comConversa = new Set(oportunidades.map((o) => o.empresa_id));
+  return empresas.filter((e) => !comConversa.has(e.id) && !/^cliente sem nome/i.test(e.nome || '') && situacao({ empresa: e, empresa_id: e.id }) !== 'nunca')
+    .map((e) => ({ id: `emp:${e.id}`, empresa_id: e.id, empresa: e, etapa: null, semConversa: true }));
+}
 
 // Quem é: a situação do cliente (a mesma da ficha: automática pelo banco, ou a escolhida à mão)
 export const QUEM = [['', 'Todas'], ['nunca', 'Nunca compraram'], ['ex_cliente', 'Clientes inativos'], ['ativa', 'Clientes ativos']];
@@ -41,20 +50,22 @@ export const ehRepetido = (o) => o.lista === REPETIDO;
 
 export const ESTADO_INICIAL = { grupo: 'credito', quem: '', fase: 'prospectar', sistema: '', central: '', uf: '', porte: '', segmento: '', responsavel: '', texto: '', repetidos: false, limite: 100 };
 
-// Conta cada grupo: total, a prospectar, em conversa (para os 4 cartões do alto)
+// Conta cada grupo para os 4 cartões do alto: total de EMPRESAS (o mesmo número do "Todas" da linha "Quem"; uma empresa com
+// duas conversas conta uma vez) e quantas conversas estão a prospectar e em conversa
 export function contarGrupos(base, { situacao = () => 'nunca', quem = '' } = {}) {
-  const c = Object.fromEntries(GRUPOS.map((g) => [g.id, { total: 0, prospectar: 0, conversa: 0 }]));
-  c.todas = { total: 0, prospectar: 0, conversa: 0 };
+  const c = Object.fromEntries(GRUPOS.map((g) => [g.id, { total: 0, prospectar: 0, conversa: 0, _emps: new Set() }]));
+  c.todas = { total: 0, prospectar: 0, conversa: 0, _emps: new Set() };
   for (const o of base) {
     if (ehRepetido(o)) continue;
     if (quem && situacao(o) !== quem) continue;
     const f = faseDe(o);
     for (const k of [grupoDe(o.empresa), 'todas']) {
-      c[k].total += 1;
+      c[k]._emps.add(o.empresa_id);
       if (f === 'prospectar') c[k].prospectar += 1;
       if (f === 'conversa') c[k].conversa += 1;
     }
   }
+  for (const v of Object.values(c)) { v.total = v._emps.size; delete v._emps; }
   return c;
 }
 
@@ -63,11 +74,11 @@ export function filtrar(base, est, { situacao = () => 'nunca', contatosDe = () =
   const e = (o) => o.empresa || {};
   const doGrupo = base.filter((o) => (est.repetidos ? ehRepetido(o) : !ehRepetido(o)) && (!est.grupo || est.grupo === 'todas' || grupoDe(e(o)) === est.grupo));
   const t = norm(est.texto).trim();
-  const passa = (o, ignorar = '') => {
+  const passa = (o, ignorar = []) => {
     const emp = e(o);
-    if (ignorar !== 'quem' && est.quem && situacao(o) !== est.quem) return false;
-    if (ignorar !== 'fase' && est.fase && faseDe(o) !== est.fase) return false;
-    if (ignorar !== 'sistema' && est.sistema && (emp.sistema || 'Sem sistema') !== est.sistema) return false;
+    if (!ignorar.includes('quem') && est.quem && situacao(o) !== est.quem) return false;
+    if (!ignorar.includes('fase') && est.fase && faseDe(o) !== est.fase) return false;
+    if (!ignorar.includes('sistema') && est.sistema && (emp.sistema || 'Sem sistema') !== est.sistema) return false;
     if (est.central && emp.central !== est.central) return false;
     if (est.uf && emp.uf !== est.uf) return false;
     if (est.porte && emp.porte !== est.porte) return false;
@@ -77,13 +88,25 @@ export function filtrar(base, est, { situacao = () => 'nunca', contatosDe = () =
     return true;
   };
   const lista = doGrupo.filter((o) => passa(o));
-  const conta = (campo, f) => { const m = {}; for (const o of doGrupo) if (passa(o, campo)) { const k = f(o); m[k] = (m[k] || 0) + 1; } return m; };
+  const conta = (ignorar, f) => { const m = {}; for (const o of doGrupo) if (passa(o, ignorar)) { const k = f(o); m[k] = (m[k] || 0) + 1; } return m; };
+  // "Quem" conta EMPRESAS (um cliente com duas conversas é um cliente só); as outras contas são de linhas da lista
+  const contaEmpresas = (ignorar, f) => {
+    const m = {}, vistas = new Set();
+    for (const o of doGrupo) {
+      if (!passa(o, ignorar) || vistas.has(o.empresa_id)) continue;
+      vistas.add(o.empresa_id);
+      const k = f(o); m[k] = (m[k] || 0) + 1;
+    }
+    return m;
+  };
   return {
     doGrupo, lista,
     contas: {
-      quem: conta('quem', (o) => situacao(o)),
-      fase: conta('fase', faseDe),
-      sistema: conta('sistema', (o) => e(o).sistema || 'Sem sistema'),
+      // "Quem" conta em todas as etapas (18/12/2026: com a etapa "A prospectar" escolhida, "Clientes ativos" dava sempre 0, porque
+      // cliente ativo nunca está em A prospectar); "Etapa" conta só dentro de quem foi escolhido
+      quem: contaEmpresas(['quem', 'fase'], (o) => situacao(o)),
+      fase: conta(['fase'], faseDe),
+      sistema: conta(['sistema'], (o) => e(o).sistema || 'Sem sistema'),
     },
   };
 }
@@ -100,7 +123,7 @@ export function opcoesDe(lista, campo, vazio = '') {
 }
 
 // Ordem da lista: em aberto primeiro (fechadas e perdidas no fim), depois o retorno marcado mais perto, quem mais comprou e o nome
-const PESO_FASE = { conversa: 0, prospectar: 0, fechado: 1, perdido: 2 };
+const PESO_FASE = { conversa: 0, prospectar: 0, fechado: 1, sem: 1, perdido: 2 };
 export function ordenar(lista) {
   return [...lista].sort((a, b) => PESO_FASE[faseDe(a)] - PESO_FASE[faseDe(b)]
     || (a.proximo_contato_em || '9').localeCompare(b.proximo_contato_em || '9')

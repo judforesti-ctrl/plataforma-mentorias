@@ -8,6 +8,8 @@
 //  cooperativa atendida; a nota antiga às vezes diz só o Sescoop, que pagou); linha sem número de nota com data até a última nota
 //  importada fica de fora (ela já está nas notas). Depois da última nota importada, valem as linhas.
 
+import { corteAtivo } from './cliente-ativo.js';
+
 const TZ = 'America/Sao_Paulo';
 export const arred = (v) => Math.round(Number(v || 0) * 100) / 100;
 export const soma = (l, f = (x) => x) => arred(l.reduce((a, x) => a + Number(f(x) || 0), 0));
@@ -181,7 +183,8 @@ export function agrupar(lista, chave) {
 
 // Clientes novos, recorrentes e inativos no período.
 //  novo = a primeira compra da história caiu no período · recorrente = comprou no período e já tinha comprado antes
-//  inativo = já tinha comprado antes do período e não comprou nele · hoje90 = última compra há mais de 90 dias (regra de Vendas)
+//  inativo = já tinha comprado antes do período e não comprou nele · hoje90 = última compra antes do corte de cliente ativo
+//  (regra de Vendas, cliente-ativo.js: 6 meses desde 18/12/2026; o nome hoje90 ficou de quando eram 90 dias)
 export function novosRecorrentesInativos(itens, { de, ate, cnpj = 'todos', hoje }) {
   const todos = itens.filter((x) => (cnpj === 'todos' || x.cnpj === cnpj) && x.data <= (hoje || ate));
   const hist = new Map();
@@ -200,7 +203,7 @@ export function novosRecorrentesInativos(itens, { de, ate, cnpj = 'todos', hoje 
     else if (p) recorrentes.push({ ...h, faturado: p.faturado });
     else if (h.primeira < de) inativos.push({ ...h, faturado: 0, total: arred(h.total) });
   }
-  const corte90 = somarDias(hoje || ate, -90);
+  const corte90 = corteAtivo(hoje || ate);
   const hoje90 = [...hist.values()].filter((h) => h.ultima < corte90).map((h) => ({ ...h, total: arred(h.total) }));
   const ord = (l, k) => l.sort((a, b) => b[k] - a[k]);
   return { novos: ord(novos, 'faturado'), recorrentes: ord(recorrentes, 'faturado'), inativos: inativos.sort((a, b) => b.ultima.localeCompare(a.ultima)),

@@ -1,10 +1,11 @@
 // Notas fiscais (script 32): importar a planilha de controle das notas emitidas pela Mentorei e mostrar as notas na ficha da
 // empresa. Cada CNPJ/CPF da planilha vira um cliente: quem já está na plataforma (mesmo CNPJ ou nome que a administração
-// confirma) não é duplicado, só recebe as notas e os dados que faltam. Nota nos últimos 90 dias = cliente ativo; mais antiga =
+// confirma) não é duplicado, só recebe as notas e os dados que faltam. Nota nos últimos 6 meses = cliente ativo (até 18/12/2026, 90 dias); mais antiga =
 // cliente inativo, que entra na Prospecção na lista "Clientes inativos" (desde 27/11/2026, script 84; antes era 1 ano). Depois da
 // importação, o banco confere a lista inteira com a regra completa (rpc atualizar_clientes_inativos: também turmas, programas e
 // notas emitidas no Financeiro). Importar de novo a mesma planilha completa o que faltava nas notas já gravadas.
 import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
+import { corteAtivo as corteDaRegra, MESES_ATIVO } from '../cliente-ativo.js';
 import { janela, faltaScript } from './agenda-dados.js';
 import { norm, dinheiro } from './vendas.js';
 import { comparar, palavras, MARCAS, formataCnpj } from './prospeccao.js';
@@ -14,9 +15,8 @@ const AVISO_32 = 'Falta rodar o script <b>32-notas-fiscais.sql</b> no Supabase (
 const limpa = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
 const digitos = (v) => String(v == null ? '' : v).replace(/\D/g, '');
 const mesAno = (iso) => (iso ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
-// 90 dias antes de hoje: nota desse dia em diante = cliente ativo
-export const DIAS_ATIVO = 90;
-export const corteAtivo = () => { const d = new Date(`${hojeISO()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - DIAS_ATIVO); return d.toISOString().slice(0, 10); };
+// 6 meses antes de hoje (cliente-ativo.js): nota desse dia em diante = cliente ativo
+export const corteAtivo = () => corteDaRegra(hojeISO());
 
 // ---------- ler a planilha ----------
 const COLUNAS = {
@@ -218,7 +218,7 @@ export async function janelaImportarNotas(ctx, d, aoTerminar) {
     if (!clientes.length && !reconferir) { passos.innerHTML = `<div class="aviso ok">Todas as ${notas.length} notas desta planilha já estão na plataforma. Nada novo para importar.</div>`; return; }
     passos.innerHTML = `
       <div class="aviso ok"><b>${notas.length}</b> notas de <b>${todos.length}</b> clientes (${anos[0]} a ${anos[1]}) · ${dinheiro(notas.reduce((a, n) => a + Number(n.valor || 0), 0))}
-        ${notas.length - notasNovas ? `<br>${notas.length - notasNovas} notas e ${repetidos.length} clientes já estavam na plataforma (não repito nada; completo o que faltava nelas e confiro quem passou de 90 dias sem compra e leva para ${LISTA_INATIVOS}).` : ''}
+        ${notas.length - notasNovas ? `<br>${notas.length - notasNovas} notas e ${repetidos.length} clientes já estavam na plataforma (não repito nada; completo o que faltava nelas e confiro quem passou de ${MESES_ATIVO} meses sem compra e leva para ${LISTA_INATIVOS}).` : ''}
         ${clientes.length ? `<br>Para importar: <b>${clientes.length}</b> clientes · <b>${nAtivos}</b> ativos (nota depois de ${dataBR(corteAtivo())}) · <b>${nInativos}</b> inativos → lista <b>${LISTA_INATIVOS}</b> na Prospecção.` : ''}</div>
       ${clientes.length ? `<div class="cartao" style="padding:12px"><h3>1. Quem já está na plataforma?</h3>
         <p class="peq apagado mt">Quem já está cadastrado <b>não é duplicado</b>: recebe as notas e os dados que faltam (CNPJ, telefone, endereço). Confira os nomes marcados com <span class="selo alerta">confira</span>; se não for a mesma, escolha <b>Entra como nova</b>.</p>
@@ -227,7 +227,7 @@ export async function janelaImportarNotas(ctx, d, aoTerminar) {
         ${outras.length ? `<details class="mt"><summary><b>${outras.length}</b> entram como novas (abra se reconhecer alguma que já está na plataforma com outro nome)</summary>
           <div class="tabela mt"><table><thead><tr><th>Cliente nas notas</th><th>Situação</th><th>Na plataforma</th></tr></thead><tbody>${outras.map(([c, i]) => linhaC(c, i)).join('')}</tbody></table></div></details>` : ''}</div>` : ''}
       <div class="cartao" style="padding:12px"><h3>2. Quem cuida da lista ${LISTA_INATIVOS}?</h3>
-        <p class="peq apagado mt">${clientes.length ? `Os ${nInativos} inativos entram` : 'Quem passou de 90 dias sem compra entra'} em <b>A prospectar</b> com esta responsável. Dá para trocar uma por uma depois.</p>
+        <p class="peq apagado mt">${clientes.length ? `Os ${nInativos} inativos entram` : `Quem passou de ${MESES_ATIVO} meses sem compra entra`} em <b>A prospectar</b> com esta responsável. Dá para trocar uma por uma depois.</p>
         <select id="nf-resp" class="mt"><option value="">Sem responsável por enquanto</option>${d.equipe.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></div>
       <div class="linha"><button class="btn pri" type="button" id="nf-ok">${clientes.length ? `Importar ${clientes.length} clientes e ${notasNovas} notas` : 'Conferir os inativos'}</button><button class="btn" type="button" data-fechar>Desistir</button></div>
       <div id="nf-prog"></div>`;
@@ -249,7 +249,7 @@ export async function janelaImportarNotas(ctx, d, aoTerminar) {
           importou = true;
           for (const c of Object.keys(total)) total[c] += Number((data || {})[c] || 0);
         }
-        // a regra completa dos 90 dias (turmas, programas e notas do Financeiro também contam): script 84
+        // a regra completa dos 6 meses (turmas, programas e notas do Financeiro também contam): script 84
         const ra = await sb.rpc('atualizar_clientes_inativos');
         if (!ra.error && ra.data) { total.inativos += Number(ra.data.novos || 0); total.mudaram_lista += Number(ra.data.mudaram || 0); total.sairam += Number(ra.data.sairam || 0); }
         passos.innerHTML = `<div class="aviso ok"><b>Pronto!</b> ${total.notas} notas fiscais importadas.
@@ -279,7 +279,7 @@ export async function cartaoNotas(el, empresaId) {
   const ativo = data[0].emissao >= corteAtivo();
   const linha = (n) => `<tr><td class="peq">${dataBR(n.emissao)}</td><td class="peq">${n.numero}</td><td>${dinheiro(n.valor)}</td>
     <td class="peq apagado" title="${esc(n.descricao || '')}" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((n.descricao || '').split('\n')[0])}</td></tr>`;
-  el.innerHTML = `<div class="linha"><h3 style="flex:1">Notas fiscais</h3><span class="selo ${ativo ? 'ok' : 'alerta'}">${ativo ? 'nota nos últimos 90 dias' : 'sem nota há mais de 90 dias'}</span></div>
+  el.innerHTML = `<div class="linha"><h3 style="flex:1">Notas fiscais</h3><span class="selo ${ativo ? 'ok' : 'alerta'}">${ativo ? `nota nos últimos ${MESES_ATIVO} meses` : `sem nota há mais de ${MESES_ATIVO} meses`}</span></div>
     <p class="peq mt"><b>${dinheiro(total)}</b> em ${data.length} ${data.length === 1 ? 'nota' : 'notas'} · de ${mesAno(data[data.length - 1].emissao)} a ${mesAno(data[0].emissao)}</p>
     <div class="tabela mt"><table><thead><tr><th>Data</th><th>Nº</th><th>Valor</th><th>Descrição</th></tr></thead><tbody>${data.slice(0, 8).map(linha).join('')}</tbody></table></div>
     ${data.length > 8 ? `<button class="btn peq mt" type="button" id="nf-todas">Ver as ${data.length} notas</button>` : ''}`;

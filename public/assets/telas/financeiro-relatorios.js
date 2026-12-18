@@ -165,7 +165,7 @@ export async function abaRelatorios(ctx, d, el) {
           <div class="cartao numero"><b>${nri.novos.length}</b><span>novos · primeira compra no período · ${dinheiro(R.soma(nri.novos, (c) => c.faturado))}</span></div>
           <div class="cartao numero"><b>${nri.recorrentes.length}</b><span>recorrentes · já compravam e compraram de novo · ${dinheiro(R.soma(nri.recorrentes, (c) => c.faturado))}</span></div>
           <div class="cartao numero"><b>${nri.inativos.length}</b><span>inativos · já compraram, nada no período</span></div>
-          <div class="cartao numero"><b>${nri.hoje90.length}</b><span>sem compra há mais de 90 dias (regra de Vendas)</span></div></div>
+          <div class="cartao numero"><b>${nri.hoje90.length}</b><span>sem compra há mais de 6 meses (regra de cliente ativo)</span></div></div>
         <div class="grade g3 mt" style="align-items:start">
           ${listaClientes('Novos', nri.novos, (c) => `${dinheiro(c.faturado)} · desde ${dataBR(c.primeira)}`, link)}
           ${listaClientes('Recorrentes', nri.recorrentes, (c) => `${dinheiro(c.faturado)} no período · cliente desde ${c.primeira.slice(0, 4)}`, link)}

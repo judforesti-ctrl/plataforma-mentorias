@@ -5,6 +5,7 @@ import { sb, esc, avatar, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, loc
 import { janela, api, primeiroNome, faltaScript } from './agenda-dados.js';
 import { opcoesModelos, escolherModelo, modelosDoCanal, janelaRoteiro, PUBLICOS, CANAIS, ROTEIROS_PADRAO, salvarModelo } from './vendas-roteiros.js';
 import { botaoBuscarRh, linkEmpresaLinkedin } from '../buscar-rh.js';
+import { corteAtivo, TEXTO_ATIVO } from '../cliente-ativo.js';
 import { lerRepasses, seloRepasse, faixaOportunidade, ligarBlocoRepasses, janelaPassar } from '../repasses.js';
 
 // "A prospectar" = lista de prospecção, ainda sem conversa (fica na aba Prospecção, fora das colunas e das contas do pipeline).
@@ -89,20 +90,20 @@ const seloTemp = (o) => { const t = temperatura(o); return t ? `<span class="${T
 const chanceDe = (o) => (o.chance == null ? CHANCE[o.etapa] : o.chance);
 export const atrasado = (o) => aberta(o) && o.proximo_contato_em && new Date(o.proximo_contato_em).getTime() < Date.now();
 // Situação da empresa: a escolhida à mão na ficha vale; sem escolha, a plataforma decide. Desde o script 84 (27/11/2026) a conta
-// é do banco (rpc situacao_clientes, em empresa.situacao_auto): comprou nos últimos 90 dias (nota fiscal, nota emitida no
+// é do banco (rpc situacao_clientes, em empresa.situacao_auto): comprou nos últimos 6 meses (desde 18/12/2026; antes 90 dias) (nota fiscal, nota emitida no
 // Financeiro, aula de turma, venda fechada) ou tem programa em andamento = cliente ativo; já comprou = cliente inativo (no banco
 // continua 'ex_cliente'); senão, nunca foi. Sem o script 84, a mesma ideia com o que a tela tem.
 export const SITUACOES = { ativa: ['Cliente ativo', 'selo ok'], ex_cliente: ['Cliente inativo', 'selo alerta'], nunca: ['Nunca foi cliente', 'selo neutro'] };
 const PLURAL_SITUACAO = { ativa: 'Clientes ativos', ex_cliente: 'Clientes inativos', nunca: 'Nunca foram clientes' };
-export const DIAS_ATIVO = 90;
 export function situacaoAuto(empresaId, d) {
   const emp = d.empresas.find((e) => e.id === empresaId);
   if (emp && emp.situacao_auto) return emp.situacao_auto;
   const progs = d.programas.filter((p) => p.empresa_id === empresaId), turms = d.turmas.filter((t) => t.empresa_id === empresaId);
   const fechadas = d.oportunidades.filter((o) => o.empresa_id === empresaId && o.etapa === 'fechado');
   const ultNota = (emp || {}).ultima_nota_em;
-  if (progs.some((p) => p.status !== 'concluido') || turms.some((t) => t.status !== 'concluida') || fechadas.some((o) => diasDesde(o.fechado_em) <= DIAS_ATIVO)
-    || (ultNota && diasDesde(ultNota) <= DIAS_ATIVO)) return 'ativa';
+  const corte = corteAtivo(hojeISO());
+  if (progs.some((p) => p.status !== 'concluido') || turms.some((t) => t.status !== 'concluida') || fechadas.some((o) => o.fechado_em && String(o.fechado_em).slice(0, 10) >= corte)
+    || (ultNota && String(ultNota).slice(0, 10) >= corte)) return 'ativa';
   return progs.length || turms.length || fechadas.length || ultNota ? 'ex_cliente' : 'nunca';
 }
 export const situacaoDe = (e, d) => (e && e.situacao) || situacaoAuto(e.id, d);
@@ -805,7 +806,7 @@ async function paginaEmpresa(ctx, el, id) {
             <div class="campo"><label for="em-central">Central</label><input type="text" id="em-central" value="${esc(e.central || '')}"></div>
             <div class="campo"><label for="em-situacao">Situação</label><select id="em-situacao">
               <option value="">Automática: ${SITUACOES[auto][0].toLowerCase()}</option>${Object.entries(SITUACOES).map(([k, [n]]) => `<option value="${k}"${k === e.situacao ? ' selected' : ''}>${n}</option>`).join('')}</select>
-              <small>Automática = comprou nos últimos 90 dias (nota fiscal, turma, programa em andamento ou venda fechada) = ativo; já comprou antes = inativo.</small></div></div>
+              <small>Automática = ${TEXTO_ATIVO} (nota fiscal, turma, programa em andamento ou venda fechada) = ativo; já comprou antes = inativo.</small></div></div>
           ${comNotas ? `<div class="grade" style="gap:10px;grid-template-columns:3fr 1fr">
             <div class="campo"><label for="em-endereco">Endereço</label><input type="text" id="em-endereco" value="${esc(e.endereco || '')}"></div>
             <div class="campo"><label for="em-cep">CEP</label><input type="text" id="em-cep" value="${esc(e.cep || '')}"></div></div>` : ''}
