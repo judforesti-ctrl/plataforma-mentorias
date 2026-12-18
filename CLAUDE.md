@@ -2061,6 +2061,57 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   ou ligação uma vez; depois guardar o chip e recarregar de vez em quando. Precisa de conta de empresa da Meta verificada (um dos 2
   CNPJs), nome de exibição "Mentorei" e cartão para pagar. Testar: Aprovações → "Mandar uma mensagem de teste para mim" (só admin).
 
+- COMERCIAL: PAINEL DO CONSULTOR E CONVERSAS (2026-12-18, script 101 rodado pelo conector no mesmo dia; pedido da Juliana depois de
+  conhecer o Startalk: "quero essas mesmas funcionalidades na nossa plataforma" e "um painel do consultor de venda, sem poluir o módulo de
+  Vendas, mas conectado com todo o resto"). Prévia aprovada: https://claude.ai/artifact/NQ5VdQWz1asR5Dbza4NoWS. DECISÕES DELA: grupo
+  NOVO no menu "Comercial" (depois de Negócio, só administração); o Meu dia fica nos dois lugares (resumo no Painel e a aba Vendas ›
+  Meu dia continua); conversa nova vai para o DONO DO CLIENTE (sem dono: qualquer um pega); fazer Painel e Conversas juntos (as Conversas
+  só recebem mensagens depois do chip novo e da conta da Meta).
+  PAINEL DO CONSULTOR (`#/comercial`, `telas/comercial.js`): "Lista de" (a pessoa, padrão quem entrou, ou a equipe); 4 números
+  (conversas esperando resposta e há quanto tempo a mais antiga; retornos vencidos ou de hoje; em aberto no funil; % da meta do mês de
+  vendas_metas_pessoa com a comissão); Responder agora (até 6 conversas esperando, selo do canal, "sem cliente ligado", "sem dono");
+  Sua lista do dia (as mesmas contas do Meu dia: retornos, inativos e prospecção x de meta → `#/vendas/hoje`); Hoje na agenda
+  (reuniões do dia por `vezesDaReuniao` + próximo contato de hoje); Seu funil por etapa com valores; Quentes agora (etapa "Contato novo"
+  ou "Engajou no funil" dos últimos 21 dias sem conversa de gente); Atalhos (reunião, proposta PDF, Prospecção, Rotas, Canais);
+  "+ Nova oportunidade" (`formOportunidade`, exportada de vendas.js).
+  CONVERSAS (`#/conversas[/<id>]`, `telas/conversas.js`, regras puras em `public/assets/conversas-regras.js`, testadas no Node): uma
+  caixa só para WhatsApp (API oficial), Instagram Direct e Messenger. Lista com busca e chips Minhas / Sem dono / Esperando resposta /
+  Todas / Concluídas; número no item do menu = esperando resposta minhas ou sem dono (a cada 60 s e no evento 'mentorei:conversas').
+  Conversa: "Quem atende" (grava e deixa mensagem de sistema), Concluir/Reabrir, faixa da janela de 24 horas, faixa "Veio por um
+  anúncio", mensagens com foto, áudio (velocidade e TRANSCRIÇÃO), vídeo, documento, ✓/✓✓/lida/erro; escrever (Enter manda), "Modelos
+  prontos" (modelos_mensagem do WhatsApp com {contato} {empresa} {responsavel}), "Anexar arquivo" (limites da Meta; pasta privada
+  `conversas/<conversa>/saida/`), "Nota interna" (só a equipe vê) e, fora das 24 horas, "Mandar um modelo aprovado" (modelos aprovados
+  na Meta, lidos por WHATSAPP_CONTA_ID). Ficha à direita: contato, empresa (situação), oportunidade com a etapa, "Criar oportunidade",
+  "Ligar a um cliente"/"Trocar o cliente" (procura a empresa ou cria uma nova, cria o contato com o WhatsApp, dono por `escolherDono`,
+  oportunidade em "Contato novo" se não houver aberta), "Marcar reunião com Meet" (deixa a mensagem com o link pronta), "Gerar proposta
+  com a IA" e o histórico. Atualiza a cada 7 s. LIGAÇÃO AO CADASTRO: número igual (DDD + 8 últimos dígitos) a `contatos.whatsapp`
+  (prefere contato ativo com empresa); oportunidade = a aberta mais adiantada; DONO = responsável dela → de outra aberta → da última
+  com responsável → responsável do sistema na Prospecção (configuracoes.prospeccao.responsaveis) → sem dono. Quem responde uma conversa
+  sem dono vira o dono. Cada dia de conversa vira UMA interação no histórico (tipo 'whatsapp' ou 'mensagem' = Instagram/Messenger, novo
+  no 101; anda o funil para Primeiro contato como ligação e e-mail) na oportunidade ou na empresa.
+  BANCO (101): `canais_mensagem` (tipo whatsapp|instagram|messenger, externo_id = phone_number_id / id do Instagram / id da página),
+  `conversas` (canal + externo único; contato, empresa, oportunidade, responsavel, situacao aberta|concluida, esperando, nao_lidas,
+  ultima_*, cliente_em = começo da janela de 24 h, origem jsonb do anúncio, registrado_em = dia do último registro no histórico) e
+  `mensagens` (entrada|saida|nota|sistema, tipo, texto, midia jsonb {caminho, mime, media_id/url, falhou}, transcricao, externo_id único,
+  status, erro, por). Só administração (RLS). Pasta privada `conversas` (50 MB).
+  SERVIDOR: `/api/meta-webhook` (`netlify/functions/meta-webhook.mjs`, GET = verificação da Meta com o token
+  HMAC(SUPABASE_SECRET_KEY,'meta-webhook') de 32 letras; POST confere a assinatura X-Hub-Signature-256 com META_APP_SECRET e, SEM o
+  segredo, responde 200 sem guardar nada e anota em configuracoes.conversas_estado); número do WhatsApp que manda a 1ª mensagem vira
+  canal sozinho; o Instagram vira canal pelas páginas guardadas. `conversas-fundo` (background) baixa as mídias para a pasta (até 200
+  por vez), transcreve áudio (OPENAI_API_KEY, gpt-4o-mini-transcribe; sem a chave, sem transcrição) e completa nomes do Instagram/
+  Messenger. `/api/conversa` (só admin; `netlify/lib/conversas.mjs`): situacao, enviar (confere a janela; arquivo só da pasta da própria
+  conversa), modelo, modelos, lida (zera e manda o "lido" ao WhatsApp), paginas e ligar_pagina (guarda o token de cada página em
+  `integracoes` 'meta_paginas' e assina messages, message_echoes, messaging_referrals, messaging_postbacks), numero, assinar
+  (subscribed_apps da conta do WhatsApp) e processar (baixa de novo as mídias que falharam nos últimos 7 dias). Tela Canais e como ligar
+  (`#/conversas/canais`): situação das chaves, URL e token para colar na Meta, canais (renomear, desligar) e passo a passo.
+  VARIÁVEIS NA NETLIFY: WHATSAPP_TOKEN (o mesmo token permanente das Aprovações; precisa também de whatsapp_business_management,
+  pages_messaging, instagram_manage_messages e pages_manage_metadata), META_APP_SECRET, WHATSAPP_CONTA_ID (ID da conta do WhatsApp
+  Business, para modelos e avisos), META_TOKEN (opcional, se o token das páginas for outro) e OPENAI_API_KEY (opcional, transcrição).
+  Custos (Meta, 2026): resposta dentro de 24 h tem 1.000 grátis por mês em cada número, depois ~R$ 0,035; modelo de marketing ~R$ 0,32;
+  conversa de anúncio "clique para o WhatsApp" grátis por 7 dias. GRUPOS de WhatsApp: a API só cria grupos pequenos (até 8 pessoas) e não
+  lê os grupos que já existem: ficou de fora. Testes (fora do git): /home/claude/teste-conversas (regras.mjs; servidor.mjs com Supabase,
+  Meta e pasta de mentira; tela.py no Chrome sem janela com web/teste/supabase-falso.js e seed.js).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as
@@ -2329,6 +2380,10 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
+- CONVERSAS (18/12/2026): script 101 rodado. Para receber mensagens falta: chip novo sem WhatsApp instalado, conta de empresa da Meta
+  verificada, app da Meta com WhatsApp e Messenger, WHATSAPP_TOKEN + META_APP_SECRET + WHATSAPP_CONTA_ID na Netlify, webhook colado
+  no app e "Ligar os avisos" + "Procurar páginas" em Comercial › Conversas › Canais (passo a passo na tela). Instagram precisa ser
+  conta profissional ligada à página do Facebook.
 - PERGUNTAS PARA A VIVI (18/12/2026, 16 itens): ela responde em Financeiro → Conferir (jeito do imposto no DRE, guia de R$ 534,93,
   4 guias sem mês, INSS 2026, Zoom, RD Station, Contabilizei, retiradas, possíveis no fluxo, receita da margem, cadastro repetido do
   Sicoob Empresarial (a resposta dela apaga), 12 notas com dúvida, clientes sem razão social).

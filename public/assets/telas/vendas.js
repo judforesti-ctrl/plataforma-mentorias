@@ -58,8 +58,8 @@ export async function gravarOportunidade(id, corpo) {
   return r;
 }
 const ORIGENS = ['Indicação', 'LinkedIn', 'Instagram', 'Evento', 'Radar da Liderança', 'Cliente antigo', 'Site', 'Lista de prospecção', 'Outro'];
-const TIPOS_INTERACAO = { email: 'E-mail', whatsapp: 'WhatsApp', reuniao: 'Reunião marcada', apresentacao: 'Apresentação feita', ligacao: 'Ligação', nota: 'Anotação', proposta: 'Proposta', etapa: 'Etapa', sistema: 'Sistema' };
-const ICONE = { email: '✉', whatsapp: '💬', reuniao: '📅', apresentacao: '🎯', ligacao: '📞', nota: '📝', proposta: '📄', etapa: '➜', sistema: '⚙' };
+const TIPOS_INTERACAO = { email: 'E-mail', whatsapp: 'WhatsApp', mensagem: 'Instagram / Messenger', reuniao: 'Reunião marcada', apresentacao: 'Apresentação feita', ligacao: 'Ligação', nota: 'Anotação', proposta: 'Proposta', etapa: 'Etapa', sistema: 'Sistema' };
+const ICONE = { email: '✉', whatsapp: '💬', mensagem: '💬', reuniao: '📅', apresentacao: '🎯', ligacao: '📞', nota: '📝', proposta: '📄', etapa: '➜', sistema: '⚙' };
 // registro trazido de planilha só tem o dia (gravado à meia-noite em UTC): mostra o dia certo, sem hora
 const soDia = (d) => !d.getUTCHours() && !d.getUTCMinutes() && !d.getUTCSeconds();
 export function quandoConversa(q) {
@@ -303,7 +303,7 @@ export async function mudarEtapa(ctx, o, etapa, recarregar) {
 }
 
 // ---------- nova oportunidade / editar ----------
-function formOportunidade(ctx, d, { oportunidade = null, empresaId = null } = {}, aoSalvar) {
+export function formOportunidade(ctx, d, { oportunidade = null, empresaId = null } = {}, aoSalvar) {
   const o = oportunidade || {};
   const empSel = o.empresa_id || empresaId || '';
   const html = `<form id="f-op" class="grade" style="gap:12px" novalidate>

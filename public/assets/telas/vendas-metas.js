@@ -33,7 +33,7 @@ export async function abaMetas(ctx, el, d, mesParam) {
   const [rm, rmv, ri, rp] = await Promise.all([
     sb.from('vendas_metas_pessoa').select('*').in('mes', [...seisMeses, anterior].map((m) => `${m}-01`)),
     sb.from('metas_vendas').select('*'),
-    lerTudo(() => sb.from('interacoes').select('oportunidade_id, tipo, texto, quando, por').in('tipo', ['etapa', 'proposta', 'reuniao', 'apresentacao', 'ligacao', 'email', 'whatsapp']).order('quando')),
+    lerTudo(() => sb.from('interacoes').select('oportunidade_id, tipo, texto, quando, por').in('tipo', ['etapa', 'proposta', 'reuniao', 'apresentacao', 'ligacao', 'email', 'whatsapp', 'mensagem']).order('quando')),
     lerTudo(() => sb.from('propostas').select('oportunidade_id, enviada_em, status, criado_em').order('criado_em')),
   ]);
   if (rm.error && faltaScript(rm.error)) { el.innerHTML = '<div class="aviso erro">Para as metas por pessoa, falta rodar o script 85 no Supabase. Peça ao Claude.</div>'; return; }
@@ -57,7 +57,7 @@ export async function abaMetas(ctx, el, d, mesParam) {
     const conv = montarConversao({ ops, interacoes: ri.data || [], propostas: rp.data || [], filtro: { de, ate, responsavel: p.id }, hoje: hojeISO(), motivoDe });
     const aberto = ops.filter((o) => noFunil(o) && o.responsavel_id === p.id);
     return { p, meta: m.meta, pctCom: m.comissao_pct, fechadas: fechadas.length, valor, propostas,
-      reunioes: doMes.filter((i) => i.tipo === 'reuniao' || i.tipo === 'apresentacao').length, contatos: doMes.filter((i) => ['ligacao', 'email', 'whatsapp'].includes(i.tipo)).length,
+      reunioes: doMes.filter((i) => i.tipo === 'reuniao' || i.tipo === 'apresentacao').length, contatos: doMes.filter((i) => ['ligacao', 'email', 'whatsapp', 'mensagem'].includes(i.tipo)).length,
       conversao: conv.conversao, decididas: conv.fechadas + conv.perdidasConversa, pipeline: aberto.reduce((a, o) => a + Number(o.valor || 0), 0), qtdAberto: aberto.length };
   };
   const linhas = pessoas.map(linha);

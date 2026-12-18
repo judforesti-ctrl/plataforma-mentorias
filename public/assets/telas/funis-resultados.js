@@ -32,7 +32,7 @@ export function nomeDoLink(link) {
   } catch (_) { return String(link || '').slice(0, 60); }
 }
 const PROBLEMA_ENVIO = ['devolvido', 'invalido', 'bloqueado', 'devolvido_temp', 'erro'];
-const CONVERSA = ['email', 'whatsapp', 'ligacao', 'reuniao', 'apresentacao', 'proposta'];
+const CONVERSA = ['email', 'whatsapp', 'mensagem', 'ligacao', 'reuniao', 'apresentacao', 'proposta'];
 const NOME_CONVERSA = { email: 'e-mail', whatsapp: 'WhatsApp', ligacao: 'ligação', reuniao: 'reunião', apresentacao: 'apresentação', proposta: 'proposta' };
 const minSeg = (s) => (s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`);
 const barra = (n, total, cor = 'var(--bege-escuro)') => `<div style="height:10px;border-radius:99px;background:var(--linha);overflow:hidden">`

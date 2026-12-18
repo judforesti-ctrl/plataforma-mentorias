@@ -10,7 +10,7 @@ export const ESTAGIOS = [['conversa', 'Conversa começou'], ['reuniao', 'Reuniã
 const NIVEL = { prospectar: -1, novo: 0, contato: 0, reuniao: 1, apresentacao: 2, proposta: 3, negociacao: 4, fechado: 5 };
 const NOMES = { 'A prospectar': 'prospectar', 'Contato novo': 'novo', 'Primeiro contato feito': 'contato', 'Primeiro contato': 'contato', 'Reunião marcada': 'reuniao',
   'Apresentação feita': 'apresentacao', 'Proposta enviada': 'proposta', 'Negociação': 'negociacao', 'Fechado': 'fechado' };
-const POR_TIPO = { ligacao: 0, email: 0, whatsapp: 0, reuniao: 1, apresentacao: 2, proposta: 3 };
+const POR_TIPO = { ligacao: 0, email: 0, whatsapp: 0, mensagem: 0, reuniao: 1, apresentacao: 2, proposta: 3 };
 
 export const diaDe = (iso) => (iso ? String(iso).slice(0, 10) : null);
 const dentro = (dia, de, ate) => !!dia && (!de || dia >= de) && (!ate || dia <= ate);

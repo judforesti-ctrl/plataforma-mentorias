@@ -143,6 +143,13 @@ const GRUPOS = [
     { nome: 'Financeiro', icone: 'wallet', rota: '#/financeiro', pode: ehAdmin },
     { nome: 'Equipe', icone: 'users-round', rota: '#/equipe', pode: ehAdmin },
   ] },
+  // Comercial (pedido da Juliana, 18/12/2026: "onde colocar para não poluir o módulo de vendas, mas conectado com todo o restante"):
+  // o dia a dia de quem vende. Painel do consultor (a casa de quem vende) e Conversas (WhatsApp, Instagram e Messenger, script 101).
+  // Negócio › Vendas continua igual (a gestão comercial). Por enquanto só a administração (sócias e Cintia), como Vendas.
+  { id: 'comercial', nome: 'Comercial', icone: 'headset', itens: [
+    { nome: 'Painel do consultor', icone: 'gauge', rota: '#/comercial', pode: ehAdmin },
+    { nome: 'Conversas', icone: 'messages-square', rota: '#/conversas', pode: ehAdmin },
+  ] },
   ...(rh ? [] : [GRUPO_RH]),
 ];
 // papel de quem está usando, em letra pequena embaixo do nome (ex.: "Admin · Mentor(a)")
@@ -176,6 +183,8 @@ const ROTAS = {
   'importar-proposta': () => import('./telas/importar-proposta.js'),
   agenda: () => import('./telas/agenda.js'),
   vendas: () => import('./telas/vendas.js'),
+  comercial: () => import('./telas/comercial.js'),
+  conversas: () => import('./telas/conversas.js'),
   financeiro: () => import('./telas/financeiro.js'),
   clientes: () => import('./telas/clientes.js'),
   checklist: () => import('./telas/checklist.js'),
@@ -281,6 +290,17 @@ async function contarAprovacoes() {
 window.addEventListener('mentorei:aprovacoes', contarAprovacoes);
 setInterval(contarAprovacoes, 300000);
 contarAprovacoes();
+// Conversas esperando resposta (script 101): número no item Conversas = as da pessoa + as sem dono (a cada minuto e quando a tela avisa)
+async function contarConversas() {
+  if (!ehAdmin || verComo) return;
+  try {
+    const { count, error } = await sb.from('conversas').select('id', { count: 'exact', head: true }).eq('situacao', 'aberta').eq('esperando', true).or(`responsavel_id.eq.${perfil.id},responsavel_id.is.null`);
+    if (!error) menu.contador('#/conversas', count || 0);
+  } catch (_) { /* sem o script 101 */ }
+}
+window.addEventListener('mentorei:conversas', contarConversas);
+setInterval(contarConversas, 60000);
+contarConversas();
 ctx.inicio = inicio;
 // a tela recebe uma cópia do ctx: assinar o contrato precisa limpar o pendente do original
 ctx.contratoAssinado = () => { ctx.contratoPendente = null; };

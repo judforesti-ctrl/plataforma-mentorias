@@ -14,7 +14,7 @@ const nomeMes = (m) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('pt-BR',
 export async function secaoConversao(ctx, el, d) {
   el.innerHTML = '<p class="apagado">Calculando a conversão…</p>';
   const [ri, rp] = await Promise.all([
-    lerTudo(() => sb.from('interacoes').select('oportunidade_id, tipo, texto, quando').in('tipo', ['etapa', 'proposta', 'reuniao', 'apresentacao', 'ligacao', 'email', 'whatsapp']).order('quando')),
+    lerTudo(() => sb.from('interacoes').select('oportunidade_id, tipo, texto, quando').in('tipo', ['etapa', 'proposta', 'reuniao', 'apresentacao', 'ligacao', 'email', 'whatsapp', 'mensagem']).order('quando')),
     lerTudo(() => sb.from('propostas').select('oportunidade_id, enviada_em, status, criado_em').order('criado_em')),
   ]);
   if (ri.error || rp.error) { el.innerHTML = `<div class="aviso erro">${esc(explicarErro(ri.error || rp.error))}</div>`; return; }
