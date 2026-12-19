@@ -2,7 +2,7 @@
 // Os dados vêm de ../lancamento-exemplo-dados.js. Aqui ficam: a faixa que avisa que é exemplo, as respostas de mentira no lugar do
 // servidor (Drive e Meta), e criar ou começar o exemplo de novo.
 import { sb, avisar, explicarErro, hojeISO } from '../base.js';
-import { montarExemplo, arquivosExemplo } from '../lancamento-exemplo-dados.js';
+import { montarExemplo, arquivosExemplo, linhasIguais } from '../lancamento-exemplo-dados.js';
 
 export const ehExemplo = (l) => !!(l && l.config && l.config.exemplo);
 
@@ -55,7 +55,7 @@ export async function criarExemplo() {
     ['lancamento_decisoes', x.decisoes], ['lancamento_visitas', x.visitas]];
   for (const [tabela, linhas] of passos) {
     if (!linhas.length) continue;
-    const r = await sb.from(tabela).insert(linhas);
+    const r = await sb.from(tabela).insert(linhasIguais(linhas));
     if (r.error) { if (tabela !== 'lancamentos') await sb.from('lancamentos').delete().eq('id', x.lancamento.id); throw r.error; }
   }
   return x.lancamento.id;

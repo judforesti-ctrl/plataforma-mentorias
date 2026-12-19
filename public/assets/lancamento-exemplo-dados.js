@@ -71,7 +71,7 @@ export function montarExemplo({ equipe = [], hoje }) {
     n++;
     const { etapas = {}, ...resto } = extra;
     pessoas.push({ id: novoId(), lancamento_id: lancId, nome, socia_id: socia, origem: socia ? 'lista' : 'site', etapa, whatsapp: null,
-      objecoes: [], utm: {}, criado_em: iso(-12 + (n % 6)), ...resto, etapas: { [etapa]: iso(-2), ...etapas } });
+      objecoes: [], utm: {}, na_antessala: false, contrato_assinado: false, criado_em: iso(-12 + (n % 6)), ...resto, etapas: { [etapa]: iso(-2), ...etapas } });
   };
   P('Renata Albuquerque', CLAU, 'matriculada', { pago_em: dia(-1), pagamento: 'pix', imersao: true, contrato_assinado: true, profissao: 'Diretora de RH', criado_em: iso(-14), etapas: { convidada: iso(-14), interessada: iso(-12), entrevista_marcada: iso(-10), entrevistada: iso(-7), aprovada: iso(-7), matriculada: iso(-5) } });
   P('Marcos Teixeira', JU, 'matriculada', { pagamento: 'cartao', parcelas: 10, contrato_assinado: true, profissao: 'Gerente comercial', criado_em: iso(-13), etapas: { convidada: iso(-13), interessada: iso(-11), entrevista_marcada: iso(-8), entrevistada: iso(-4), aprovada: iso(-4), matriculada: iso(-3) } });
@@ -139,6 +139,14 @@ export function montarExemplo({ equipe = [], hoje }) {
     visitas.push({ lancamento_id: lancId, dia: dia(i), evento: 'clique', pagina: 'Falar no WhatsApp', origem: '', campanha: '', conteudo: '', n: Math.max(1, Math.round(total * 0.04)) });
   }
   return { lancamento, pessoas, pecas, posts, decisoes, visitas };
+}
+
+// Ao gravar várias linhas de uma vez, o banco recebe as mesmas colunas em todas: a coluna que falta numa linha vira vazia (não o
+// padrão do banco). Por isso cada linha ganha todas as colunas do lote, com o padrão das que não aceitam vazio.
+const PADROES = { na_antessala: false, contrato_assinado: false, objecoes: [], utm: {}, etapas: {}, patrocinado: false, numeros: {}, numeros_origem: 'manual' };
+export function linhasIguais(linhas) {
+  const cols = [...new Set(linhas.flatMap((r) => Object.keys(r)))];
+  return linhas.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] !== undefined ? r[c] : (c in PADROES ? PADROES[c] : null)])));
 }
 
 // ---------- as pastas do Drive do exemplo (de mentira) ----------
