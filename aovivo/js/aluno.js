@@ -113,9 +113,30 @@
     if (codigoUrl) $('campoCodigo').value = codigoUrl;
     try { const n = localStorage.getItem('aovivo_nome'); if (n) $('campoNome').value = n; } catch (e) {}
     setTimeout(() => (codigoUrl ? $('campoNome') : $('campoCodigo')).focus(), 200);
+    if (codigoUrl.length === 6) conferirSala(codigoUrl);
   }
 
-  $('campoCodigo').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
+  // Dinamiquei grátis (script 110): a sala cheia (ou sem aulas grátis no mês) aparece assim que o código chega,
+  // antes de a pessoa digitar o nome
+  let salaConferida = '';
+  async function conferirSala(codigo) {
+    if (salaConferida === codigo) return;
+    salaConferida = codigo;
+    const erro = $('erroEntrada');
+    try {
+      const info = await rpc('aovivo_info', { p_codigo: codigo });
+      if ($('campoCodigo').value.replace(/\D/g, '') !== codigo) return;
+      infoAula = info;
+      if (info.lotada) falhar(erro, info.aviso || 'Esta aula não está recebendo mais pessoas agora. Avise quem está conduzindo a aula.');
+      else erro.classList.add('oculto');
+    } catch (e) { salaConferida = ''; }
+  }
+
+  $('campoCodigo').addEventListener('input', e => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    if (e.target.value.length === 6) conferirSala(e.target.value);
+    else { salaConferida = ''; $('erroEntrada').classList.add('oculto'); }
+  });
 
   $('formEntrada').addEventListener('submit', async e => {
     e.preventDefault();
@@ -128,6 +149,7 @@
     $('btnEntrar').disabled = true;
     try {
       infoAula = await rpc('aovivo_info', { p_codigo: codigo });
+      if (infoAula.lotada) { salaConferida = ''; return falhar(erro, infoAula.aviso || 'Esta aula não está recebendo mais pessoas agora. Avise quem está conduzindo a aula.'); }
       try { localStorage.setItem('aovivo_nome', nome); } catch (e2) {}
       if (infoAula.modo_equipes && (infoAula.equipes || []).length >= 2) {
         montarEquipes(codigo, nome);

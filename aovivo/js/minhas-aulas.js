@@ -124,8 +124,9 @@
       '<h2>' + (c.esgotado ? 'As aulas grátis de ' + esc(mes) + ' acabaram' : 'Seu plano grátis') + '</h2>' +
       '<div class="ma-barra"><i style="width:' + pct + '%"></i></div>' +
       '<p><b>' + c.usadas + ' de ' + c.limite + '</b> aulas ao vivo de ' + esc(mes) + ' usadas · até ' + c.limite_pessoas + ' pessoas por aula · todas as atividades.<br>' +
-      (c.esgotado ? 'As aulas voltam em ' + esc(D.diaRenova(c.renova_em)) + '. Até lá dá para montar e ensaiar com até 2 pessoas.'
-        : 'Ensaiar não gasta: a aula só conta quando 3 pessoas ou mais entram. Renova em ' + esc(D.diaRenova(c.renova_em)) + '.') + '</p></div>' +
+      (c.esgotado ? 'As aulas voltam em ' + esc(D.diaRenova(c.renova_em)) + '. Até lá, as suas aulas recebem só 2 pessoas: dá para montar e ensaiar, mas a turma não consegue entrar.'
+        : (c.limite - c.usadas === 1 ? '<b>Falta 1 aula ao vivo grátis em ' + esc(mes) + '.</b> ' : '') +
+          'Ensaiar não gasta: a aula só conta quando 3 pessoas ou mais entram. Renova em ' + esc(D.diaRenova(c.renova_em)) + '.') + '</p></div>' +
       '<div><button class="btn btn-secundario" type="button" id="btnCompleto">' + (dados.educador.interesse ? '✓ Você pediu o plano completo' : 'Quero o plano completo') + '</button></div></div>';
   }
 
@@ -173,11 +174,41 @@
     if (bc) bc.onclick = querCompleto;
     raiz.querySelectorAll('.ma-aula').forEach(el => {
       const a = aulas.find(x => x.id === el.dataset.id);
-      el.querySelector('[data-acao="link"]').onclick = () => copiar(linkAula(a), 'Link copiado! Cole no Dinamiquei do PowerPoint.');
+      // aulas do mês já usadas: o aviso aparece antes de abrir a aula (no navegador ou no PowerPoint)
+      el.querySelector('a.btn-principal').onclick = ev => {
+        const av = D.avisoLimite(c, a.ultima_vez === D.hojeBR());
+        if (!av || av.tipo !== 'esgotado') return;
+        ev.preventDefault();
+        avisoAntes(av, 'Abrir para montar ou ensaiar', () => { location.href = linkAula(a); });
+      };
+      el.querySelector('[data-acao="link"]').onclick = () => {
+        const av = D.avisoLimite(c, a.ultima_vez === D.hojeBR());
+        if (av && av.tipo === 'esgotado') return avisoAntes(av, 'Copiar o link mesmo assim', () => copiar(linkAula(a), 'Link copiado! Cole no Dinamiquei do PowerPoint.'));
+        copiar(linkAula(a), 'Link copiado! Cole no Dinamiquei do PowerPoint.');
+      };
       el.querySelector('[data-acao="copia"]').onclick = () => fazerCopia(a);
       el.querySelector('[data-acao="apagar"]').onclick = () => apagar(a);
     });
     if (bemvindo && /bemvindo=1/.test(location.search)) history.replaceState(null, '', location.pathname);
+  }
+
+  // o aviso do limite antes de abrir a aula
+  function avisoAntes(av, rotulo, seguir) {
+    modal('<h2>' + esc(av.titulo) + '</h2><p class="dica" style="margin-bottom:12px">' + esc(av.texto) + '</p>' +
+      '<div id="avResp"></div><div class="acoes"><button class="btn btn-secundario" data-quero>Quero aulas sem limite</button>' +
+      '<button class="btn btn-principal" data-seguir>' + esc(rotulo) + '</button></div>', (f, fechar) => {
+      f.querySelector('[data-seguir]').onclick = () => { fechar(); seguir(); };
+      const q = f.querySelector('[data-quero]');
+      if (dados.educador.interesse) { q.textContent = '✓ Você já pediu o plano completo'; q.disabled = true; }
+      q.onclick = async () => {
+        q.disabled = true;
+        try {
+          await D.interesse('aulas'); dados.educador.interesse = true;
+          f.querySelector('#avResp').innerHTML = '<div class="aviso-mentorei">✓ Pronto! Avisamos a equipe da Mentorei e vamos falar com você pelo e-mail da sua conta.</div>';
+          q.textContent = 'Interesse registrado';
+        } catch (e) { f.querySelector('#avResp').innerHTML = '<div class="aviso">' + esc(e.message) + '</div>'; q.disabled = false; }
+      };
+    });
   }
 
   function novaAula() {

@@ -56,5 +56,27 @@
     return c.usadas + ' de ' + c.limite + ' aulas ao vivo de ' + mes + ' usadas · até ' + c.limite_pessoas + ' pessoas por aula';
   }
 
-  window.Dinamiquei = { api, entrou, sair, eu, token: () => ler(CHAVE), interesse, nomeMes, diaRenova, textoCreditos };
+  // hoje no horário de Brasília (AAAA-MM-DD), o mesmo dia que o banco usa para contar as aulas
+  function hojeBR() {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+    catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  // o aviso do limite ANTES da aula: 'esgotado' (as aulas do mês acabaram) ou 'ultima' (esta vai usar a última)
+  // contouHoje: esta aula já contou hoje (então pode seguir sem aviso)
+  function avisoLimite(c, contouHoje) {
+    if (!c || c.plano !== 'gratis' || contouHoje || c.contou_hoje) return null;
+    const mes = nomeMes(c.mes), volta = diaRenova(c.renova_em);
+    if (c.esgotado || c.usadas >= c.limite) {
+      return { tipo: 'esgotado', titulo: 'As aulas grátis de ' + mes + ' acabaram',
+        texto: 'Você já usou as ' + c.limite + ' aulas ao vivo grátis de ' + mes + '. Até ' + volta + ', as suas aulas recebem só 2 pessoas: dá para montar e ensaiar, mas a turma não consegue entrar. Quem tentar vai ver no celular que a aula ainda não pode receber a turma.' };
+    }
+    if (c.limite - c.usadas === 1) {
+      return { tipo: 'ultima', titulo: (c.limite === 1 ? 'Esta é a sua aula grátis de ' : 'Esta é a sua última aula grátis de ') + mes,
+        texto: (c.usadas ? 'Você já usou ' + c.usadas + ' das ' + c.limite + ' aulas ao vivo grátis de ' + mes + '. ' : '') +
+          'Esta aula vai contar assim que começar com 3 pessoas ou mais. Depois dela, até ' + volta + ', as próximas aulas recebem só 2 pessoas. Cada aula recebe até ' + c.limite_pessoas + ' pessoas.' };
+    }
+    return null;
+  }
+
+  window.Dinamiquei = { api, entrou, sair, eu, token: () => ler(CHAVE), interesse, nomeMes, diaRenova, textoCreditos, hojeBR, avisoLimite };
 })();

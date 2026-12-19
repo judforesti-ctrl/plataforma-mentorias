@@ -2496,8 +2496,18 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   24 h por entrada/visto_em, educadores) e manda e-mail à Juliana em arquivos ≥ 80% e ≥ 95% de 1 GB, banco ≥ 70% e ≥ 90% de 500 MB,
   pico ≥ 150 de 200 (cada nível uma vez a cada 14 dias; estado em `configuracoes.uso_banco`), com o passo a passo do plano Pro
   (US$ 25 por mês). Em 19/12: arquivos 666 MB (65%), banco 73 MB, nenhum educador ainda.
-  FALTA: o suplemento do PowerPoint mostra a recusa do limite como "Não consegui abrir a atividade (...) Tentando de novo" (6 vezes);
-  dá para trocar por um aviso fixo no index.html do site do suplemento (fonte na Área de Trabalho dela).
+  AVISO DO LIMITE ANTES DA AULA (19/12, script 110 rodado pelo conector no mesmo dia; pedido dela: "precisamos dar o aviso de limite
+  antes dele entrar na aula"). `dinamiquei_lotacao(sessao)` = a MESMA regra do gatilho de entrada ({motivo cheia|sem_aulas, mensagem}
+  ou null; conferida no PGlite contra o gatilho: /home/claude/pgl/lot.mjs, fora do git) e `aovivo_info` devolve `lotada` e `aviso`.
+  CELULAR: o aviso aparece assim que o código chega (QR ou 6 números), antes do nome, e "Entrar na aula" não tenta entrar.
+  EDUCADOR (`Dinamiquei.avisoLimite(c, contouHoje)` e `hojeBR()` em conta.js: 'esgotado' ou 'ultima'; nada se a aula já contou hoje):
+  Minhas aulas ("Abrir" e "Link para o PowerPoint" com as aulas esgotadas abrem a janela antes; cartão "Falta 1 aula"), editor
+  ("▶ Projetar os slides" mostra a janela antes de abrir o telão: esgotado sempre, última aula uma vez por dia por aula em
+  sessionStorage; faixa "esta é a sua última aula grátis"). POWERPOINT (site dinamiquei-powerpoint, index.html; cópia de trabalho em
+  /home/claude/pp-site): o cartão de cada slide do Dinamiquei (modo edição) mostra o aviso amarelo, a tela de escolher mostra o plano,
+  na apresentação o slide da Tela de entrada avisa "só 2 pessoas conseguem entrar" e a recusa do limite vira mensagem fixa (sem as 6
+  tentativas). Créditos lidos por `aovivo_painel` e guardados 2 min por aula (localStorage dk-cred-<aula>). Testes (fora do git):
+  /home/claude/gratis/teste/t3.py (23 conferências, prints em prints3).
 
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é

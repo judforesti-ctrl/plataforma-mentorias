@@ -108,8 +108,9 @@
       return '<div class="faixa-plano esgotado"><b>Você já usou as ' + c.limite + ' aulas ao vivo grátis de ' + esc(mes) + '.</b> Dá para montar e ensaiar com até 2 pessoas; as aulas voltam em ' + esc(D ? D.diaRenova(c.renova_em) : 'o mês que vem') + '. ' +
         '<button class="link-plano" type="button" data-plano="aulas">Quero aulas sem limite</button></div>';
     }
+    const ultima = !c.contou_hoje && c.limite - c.usadas === 1;
     return '<div class="faixa-plano"><span class="selo-gratis">Plano grátis</span> ' + c.usadas + ' de ' + c.limite + ' aulas ao vivo de ' + esc(mes) + ' usadas · até ' + c.limite_pessoas + ' pessoas por aula' +
-      (c.contou_hoje ? ' · <b>a aula de hoje já contou</b>' : ' · ensaiar com até 2 pessoas não gasta') +
+      (c.contou_hoje ? ' · <b>a aula de hoje já contou</b>' : ultima ? ' · <b>esta é a sua última aula grátis de ' + esc(mes) + '</b> (conta quando 3 pessoas ou mais entram)' : ' · ensaiar com até 2 pessoas não gasta') +
       ' <button class="link-plano" type="button" data-plano="pagina">Conhecer o plano completo</button></div>';
   }
   function desenharFaixaPlano() {
@@ -1669,11 +1670,29 @@
 
   $('btnSalvar').onclick = () => salvar(false);
   $('btnIA').onclick = sugerirComIA;
-  $('btnAoVivo').onclick = async () => {
+  async function projetar() {
     if (window.MusicaEspera) MusicaEspera.preparar();
     if (!telaoVivo()) abrirJanelaTelao();
     if ((sujo || salvando) && !(await salvar(false))) return;
     abrirPainel();
+  }
+  // Dinamiquei grátis (script 110): o aviso do limite vem ANTES de a aula começar, não no meio dela
+  $('btnAoVivo').onclick = () => {
+    const rolando = painel && painel.comecou_em && painel.fase !== 'encerrada';
+    const av = !rolando && ehGratis() && D && D.avisoLimite ? D.avisoLimite(painel.creditos) : null;
+    const chave = av ? 'dinamiquei_aviso_' + atual.id + '_' + (D.hojeBR ? D.hojeBR() : '') : '';
+    let visto = false;
+    try { visto = av && av.tipo === 'ultima' && sessionStorage.getItem(chave) === '1'; } catch (e) {}
+    if (!av || visto) return projetar();
+    modal('<h2>' + esc(av.titulo) + '</h2><p class="dica" style="margin-bottom:12px">' + esc(av.texto) + '</p>' +
+      '<div class="acoes"><button class="btn btn-secundario" data-quero>' + (av.tipo === 'esgotado' ? 'Quero aulas sem limite' : 'Conhecer o plano completo') + '</button>' +
+      '<button class="btn btn-principal" data-seguir>' + (av.tipo === 'esgotado' ? '▶ Projetar para ensaiar' : '▶ Projetar os slides') + '</button></div>', (f, fechar) => {
+      f.querySelector('[data-seguir]').onclick = () => {
+        try { sessionStorage.setItem(chave, '1'); } catch (e) {}
+        fechar(); projetar();
+      };
+      f.querySelector('[data-quero]').onclick = () => { fechar(); modalCompleto('aulas'); };
+    });
   };
   // ← Plataforma: volta para o módulo da aula (avulsa: para Gestão › Aulas ao vivo)
   $('btnVoltarInicio').onclick = async () => {
