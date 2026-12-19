@@ -2340,7 +2340,7 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   produtores de Holambra" com os 14 telefones das linhas "Grupo Whats"; cada um com oportunidade em A prospectar. Os produtores que
   já são clientes (Kortstee, Van Oene, Swart, Deborah Acosta, Isidorus) continuam com segmento Agronegócio (não mexido).
 
-- PROPOSTAS DE 2025 DA PLANILHA (2026-12-19, script 107; pedido da Juliana: "traga as propostas todas; as de clientes que já estão
+- PROPOSTAS DE 2025 DA PLANILHA (2026-12-19, script 107 e carga rodados pelo conector no mesmo dia; pedido da Juliana: "traga as propostas todas; as de clientes que já estão
   na plataforma, coloque nos históricos, inclusive dos inativos; as de empresas que não estão, crie um cadastro e gere uma lista para
   a gente flegar fechou, não fechou e o motivo, assim vamos poder gerar um relatório de conversão bem melhor"). Fonte: aba "Pipeline de
   propostas 2025" da planilha "Controle de NF e recebimentos" (jan a nov/2025; não se cruza com as 26 perdidas da planilha de 2026,
@@ -2351,7 +2351,9 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   completo do cliente); repetida_de = parece o mesmo arquivo de outra linha (a parte da aba que é lista de arquivos, linhas 136 a 161;
   essas NÃO entram no histórico até alguém dizer "É outra proposta"); resultado fechou|nao_fechou|em_conversa|ja_esta|repetida,
   decidido_em, motivo_perda/motivo_texto, oportunidade_id + criou_oportunidade; só admin). CARGA (fora do git, tem contatos:
-  /home/claude/propostas25, gerar.py → carga.json, sql.py → carga.sql; 156 propostas, 125 ligadas com certeza, 19 a conferir, 12 de
+  /home/claude/propostas25, gerar.py → carga.json, sql.py → carga.sql; a carga rodada foi /home/claude/pgl/carga5.sql, testada no PGlite,
+  com o texto em 7 partes conferidas por md5 numa tabela de passagem; ATENÇÃO: textos da planilha vêm com acento em forma decomposta (NFD):
+  normalizar para NFC antes de conferir md5; 156 propostas, 125 ligadas com certeza, 19 a conferir, 12 de
   cadastros novos, 14 parecem repetidas): ligação conferida pelo nome e pelos CONTATOS (Denise/Josi = Sicoob Centro BR, que se chamava
   Unicentro Norte Brasileiro; Ana/Alvin = Cresol Integração, sede em Toledo; Aline/Rafaela = Cresol Instituto; Laisa = Cresol
   Fronteiras, sede em Realeza; Hevellyn = Sicredi Região Centro; Elidiane, DDD 65 = o cadastro "Sicoob União", que é o Sicoob União
@@ -2644,8 +2646,9 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
-- PROPOSTAS DE 2025 (19/12/2026): rodar o script 107 e a carga /home/claude/propostas25/carga.sql (o cartão de aprovação do
-  Supabase ficou sem resposta em 19/12); depois a Cintia/sócias marcam o resultado em Vendas › Relatórios › Propostas de 2025.
+- PROPOSTAS DE 2025 (19/12/2026): script 107 e carga RODADOS em 19/12 (156 propostas, 137 com cliente, 127 no histórico, 14 parecem
+  repetidas, 19 a conferir; Venflor renomeada). Falta: apagar a tabela de passagem `tmp_carga_propostas` (RLS sem políticas; o
+  cartão do Supabase para o drop ficou sem resposta) e a Cintia/sócias marcarem o resultado em Vendas › Relatórios › Propostas de 2025.
 - PAINÉIS (18/12/2026): script 102 rodado. Próximo passo possível: blocos de outras áreas no painel das sócias (ex.: Financeiro do mês,
   Conversas esperando) e o login do consultor de vendas (papel próprio com Comercial, sem Financeiro), quando ela contratar.
 - CONVERSAS (18/12/2026): script 101 rodado. Para receber mensagens falta: chip novo sem WhatsApp instalado, conta de empresa da Meta
