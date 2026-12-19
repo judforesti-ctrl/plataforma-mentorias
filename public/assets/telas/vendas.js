@@ -183,6 +183,8 @@ const AVISO_SCRIPT = `<div class="aviso erro">Para o pipeline de vendas funciona
 export async function render(ctx, el, params) {
   if (!ctx.ehAdmin) { el.innerHTML = '<div class="aviso">Só a administração vê as vendas.</div>'; return; }
   if (params[0] === 'oportunidade' && params[1]) return paginaOportunidade(ctx, el, params[1]);
+  // histórico completo do cliente (notas, pagamentos, conversas, propostas, encontros), pedido da Juliana em 19/12/2026
+  if (params[0] === 'empresa' && params[1] && params[2] === 'historico') return (await import('./cliente-historico.js')).render(ctx, el, params[1]);
   if (params[0] === 'empresa' && params[1]) return paginaEmpresa(ctx, el, params[1]);
   if (params[0] === 'proposta' && params[1]) return (await import('./proposta.js')).paginaProposta(ctx, el, params[1]);
   const aba = ABAS.some(([k]) => k === params[0]) ? params[0] : 'hoje';
@@ -782,7 +784,7 @@ async function paginaEmpresa(ctx, el, id) {
   const comNotas = 'endereco' in e;                                                 // campos do script 32 já existem
   el.innerHTML = `
     <div class="cab"><div><a class="peq" href="#/vendas/clientes">← Clientes</a><h1>${esc(e.nome)}</h1><p class="sub">${seloSituacao(situacaoDe(e, d))} ${ops.filter(aberta).length} oportunidade(s) em aberto · ${ops.filter((o) => o.etapa === 'fechado').length} fechada(s)</p></div>
-      <div class="acoes">${botaoBuscarRh(e, 'btn', '🔎 Buscar RH no LinkedIn')}<a class="btn" href="#/clientes/${id}" title="Formulário completo do cliente (pode mandar o link para o cliente preencher)">📋 Cadastro completo</a><button class="btn pri" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
+      <div class="acoes"><a class="btn pri" href="#/vendas/empresa/${id}/historico" title="Notas fiscais, pagamentos, conversas, propostas, encontros e sessões, do mais novo para o mais antigo">📜 Histórico completo</a>${botaoBuscarRh(e, 'btn', '🔎 Buscar RH no LinkedIn')}<a class="btn" href="#/clientes/${id}" title="Formulário completo do cliente (pode mandar o link para o cliente preencher)">📋 Cadastro completo</a><button class="btn" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
     <div class="grade g2" style="align-items:start">
       <div class="grade" style="gap:14px">
         <div class="cartao"><h3>Dados da empresa</h3><form id="f-emp" class="grade mt" style="gap:10px" novalidate>

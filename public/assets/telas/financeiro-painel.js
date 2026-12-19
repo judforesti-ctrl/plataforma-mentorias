@@ -118,7 +118,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
   try { Object.assign(estadoCli, JSON.parse(localStorage.getItem(CHAVE_RK) || '{}')); } catch { /* sem localStorage */ }
   if (estadoCli.por === 'faturado') estadoCli.por = 'total';
   const guardarRk = () => { try { localStorage.setItem(CHAVE_RK, JSON.stringify({ ...estadoCli, todos: false })); } catch { /* sem localStorage */ } };
-  const periodos = { ano: [`Este ano até hoje`, `${ano}-01-01`, hoje, false], doze: ['Últimos 12 meses', F.somarDias(hoje, -365), hoje, false], anoTodo: [`${ano} inteiro (com o previsto)`, `${ano}-01-01`, `${ano}-12-31`, true], anoPassado: [`${Number(ano) - 1} inteiro`, `${Number(ano) - 1}-01-01`, `${Number(ano) - 1}-12-31`, false] };
+  const periodos = { ano: [`Este ano até hoje`, `${ano}-01-01`, hoje, false], doze: ['Últimos 12 meses', F.somarDias(hoje, -365), hoje, false], anoTodo: [`${ano} inteiro (com o previsto)`, `${ano}-01-01`, `${ano}-12-31`, true], anoPassado: [`${Number(ano) - 1} inteiro`, `${Number(ano) - 1}-01-01`, `${Number(ano) - 1}-12-31`, false] , tudo: ['Desde a primeira nota (2019), só faturamento', '2000-01-01', hoje, false] };
   if (!periodos[estadoCli.periodo]) estadoCli.periodo = 'ano';
   const empresaDe = (id) => d.empresas.find((e) => e.id === id) || { id, nome: '—' };
   const temCarteira = d.empresas.some((e) => 'carteira_id' in e);
@@ -128,6 +128,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
   const nomeCarteira = (id) => { const p = d.perfis.find((x) => x.id === id); return p ? String(p.nome || '').trim().split(/\s+/)[0] : null; };
   const desenharClientes = () => {
     const [rotulo, de, ate, comPrevisto] = periodos[estadoCli.periodo];
+    if (estadoCli.periodo === 'tudo') estadoCli.por = 'total';   // desde 2019 não tem margem (despesas só dos últimos 2 anos)
     const todosClientes = RK.porCliente({ itens: itensFat(), linhas: d.receber, despesas: d.despesas, de, ate, hoje, comPrevisto, empresaDaDespesa, pct: d.aliquota.pct, ignorarPlanos: d.repetidos });
     const filtros = { segmento: estadoCli.segmento, estado: estadoCli.estado, sistema: estadoCli.sistema, carteira: estadoCli.carteira };
     const lista = RK.filtrar(todosClientes, filtros, empresaDe, nomeCarteira);
@@ -151,7 +152,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
       const extra = ver === 'cliente' ? '' : ` <small class="apagado">(${c.clientes} cliente${c.clientes === 1 ? '' : 's'}${c.maior ? `, o maior: ${esc(d.empresa(c.maior.empresa_id).nome)}` : ''})</small>`;
       const tag = ver === 'cliente' ? 'div' : 'button';
       return `<${tag} class="fn-barra"${ver === 'cliente' ? '' : ` type="button" data-abrir="${esc(c.grupo)}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit"`} title="${esc(dica(c))}">
-          <span>${i + 1}. ${esc(nome)}${extra}</span>
+          <span>${i + 1}. ${ver === 'cliente' ? `<a href="#/vendas/empresa/${c.empresa_id}/historico" title="Ver todo o histórico do cliente">${esc(nome)}</a>` : esc(nome)}${extra}</span>
           <span class="fn-trilho"><i style="width:${Math.max(0, Math.round(c[estadoCli.por] / maior * 100))}%${c[estadoCli.por] < 0 ? ';background:var(--erro)' : ''}"></i></span>
           <span class="fn-v">${valor(c)}</span></${tag}>`;
     };
@@ -160,7 +161,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
     const box = el.querySelector('#pn-clientes');
     box.innerHTML = `<div class="linha"><h3 style="flex:1">Melhores clientes</h3>
         <button class="btn peq${estadoCli.por === 'total' ? ' escuro' : ''}" type="button" data-por="total">Faturamento</button>
-        <button class="btn peq${estadoCli.por === 'margem' ? ' escuro' : ''}" type="button" data-por="margem">Margem</button></div>
+        ${estadoCli.periodo === 'tudo' ? '' : `<button class="btn peq${estadoCli.por === 'margem' ? ' escuro' : ''}" type="button" data-por="margem">Margem</button>`}</div>
       <div class="grade g2 mt" style="gap:8px">
         <div class="campo"><label for="pn-periodo" class="peq">Período</label><select id="pn-periodo">${Object.entries(periodos).map(([k, [t]]) => `<option value="${k}"${k === estadoCli.periodo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
         <div class="campo"><label for="pn-ver" class="peq">Ver por</label><select id="pn-ver">${RK.VER_POR.filter(([k]) => k !== 'carteira' || temCarteira).map(([k, t]) => `<option value="${k}"${k === ver ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -169,7 +170,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
       ${filtrosLigados.length ? `<p class="peq mt">Filtro ligado: ${filtrosLigados.map(([, v]) => `<b>${esc(v)}</b>`).join(' · ')} · ${lista.length} cliente${lista.length === 1 ? '' : 's'}, ${dinheiro(totLista)} (margem ${dinheiro(margemLista)}) · <button class="btn peq" type="button" id="pn-limpar">Limpar filtros</button></p>` : ''}
       ${mostrar.length ? `<div class="fn-barras mt">${mostrar.map(barra).join('')}</div>
         ${ver === 'cliente' && linhas.length > 10 ? `<p class="mt"><button class="btn peq" type="button" id="pn-todos">${estadoCli.todos ? 'Mostrar só os 10 maiores' : `Ver todos os ${linhas.length} clientes`}</button></p>` : ''}
-        ${ver !== 'cliente' ? '<p class="peq apagado mt">Clique num grupo para ver os clientes dele.</p>' : ''}
+        ${ver !== 'cliente' ? '<p class="peq apagado mt">Clique num grupo para ver os clientes dele.</p>' : '<p class="peq apagado mt">Clique no nome do cliente para ver todo o histórico dele: notas, pagamentos, conversas, propostas e encontros.</p>'}
         <p class="peq apagado mt">Faturamento = notas fiscais emitidas no período, pelo cliente atendido (quando o Sescoop ou a Ocepar pagam, conta para a cooperativa), a mesma conta do Desempenho${comPrevisto ? ', mais o previsto (módulos e parcelas ainda sem nota)' : ''}. Margem = faturamento − custos ligados ao cliente (mentores, viagens, impressão, material) − imposto (${pct(d.aliquota.pct)}). Passe o mouse para ver os números.</p>`
         : `<p class="apagado mt">Nenhum faturamento em: ${esc(rotulo.toLowerCase())}${filtrosLigados.length ? ' com esse filtro' : ''}.</p>`}
       ${temCarteira ? `<p class="mt"><button class="btn peq" type="button" id="pn-carteiras">👥 Escolher a carteira dos clientes</button>${semCarteira ? ` <small class="apagado">${semCarteira} cliente${semCarteira === 1 ? '' : 's'} deste período sem carteira</small>` : ''}</p>` : ''}`;

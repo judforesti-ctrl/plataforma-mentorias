@@ -1898,6 +1898,29 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   todas as abas (Relatórios antes 1.794.651,97); Unicred R$ 312.765, Centro BR R$ 196.872, Crefaz R$ 173.920. Regra para tela nova:
   faturamento SEMPRE de `d.fat`/`faturamentoNF`, nunca somando fin_receber. Teste (fora do git): /home/claude/teste-ui/comparar2.mjs
   (antigo × novo por tela) e t8.py.
+- HISTÓRICO COMPLETO DO CLIENTE E RANKING DE TODOS (2026-12-19, sem script; pedido da Juliana: "quero poder ver o ranking de todos
+  os clientes se eu quiser, não só os 10" e "entrar no cliente e ver todo o histórico dele, com contatos feitos, notas emitidas etc.").
+  RANKING: o "Ver todos os N clientes" dos Melhores clientes já tinha vindo da outra conversa do mesmo dia (MELHORES CLIENTES POR
+  SEGMENTO… acima); esta acrescentou o período "Desde a primeira nota (2019), só faturamento" (sem o botão Margem: as despesas do
+  Financeiro só vêm de 2 anos para trás) e o NOME DE CADA CLIENTE virou link para o histórico. Relatórios › 1. ganhou "Ver todos os N
+  clientes" (só nesta visita, `verTodosMaiores`). Os nomes dos Relatórios e do Desempenho também abrem o histórico.
+  HISTÓRICO DO CLIENTE (`#/vendas/empresa/<id>/historico`, `telas/cliente-historico.js`, contas puras em
+  `public/assets/historico-cliente.js`, só administração; botão "📜 Histórico completo" no alto da ficha do cliente e link no cartão
+  Notas fiscais da ficha): usa o `carregar()` do Financeiro, então o faturamento é a MESMA conta (d.fat / faturamentoNF) do ranking.
+  No alto: faturado no total (desde o mês da 1ª nota, quantas notas), no ano e no ano anterior, posição no ranking do ano
+  (`posicaoNoRanking`), última nota e "contratado e ainda sem nota" (linhas em aberto dos planos, sem os repetidos). Cartões
+  "Faturamento ano a ano" e "Vem por aí" (próximo contato combinado, em vermelho se atrasado; próximo encontro; próxima sessão;
+  próxima cobrança). Abas: LINHA DO TEMPO (`linhaDoTempo`: notas fiscais, pagamentos recebidos (linhas recebidas, por dia e nota),
+  conversas (interações da empresa e das oportunidades, sem sistema/etapa), propostas enviadas ou preparadas, vendas (oportunidade
+  aberta que não é de lista, fechada, não fechou com o motivo), encontros das turmas já dados, sessões de mentoria realizadas juntas por
+  dia com os nomes, contatos cadastrados; botões por tipo com a contagem, ano, procura (também pelo valor), 50 por vez, por mês),
+  NOTAS FISCAIS (a parte de cada nota que é deste cliente, `notasDoCliente`; emitida pela, programa, quem recebeu a nota, situação; e
+  "Notas que X recebeu pagando por outros clientes" = nota importada com tomador = X ou linha de plano com pagador = CNPJ/nome de X,
+  `notasPorOutros`/`linhasPagasPor`: contam para o cliente atendido), CONTRATOS E COBRANÇAS (`resumoDoPlano`: combinado = soma das
+  linhas, "no contrato" quando o valor_total é diferente; com nota, recebido, falta faturar, próxima; as linhas abrem), PROPOSTAS E
+  VENDAS, TURMAS E MENTORIAS (encontros feitos de quantos, próximo, nota média dos alunos com 3+ respostas; mentorados e sessões
+  feitas) e CONTATOS. "Baixar em Excel": linha do tempo, notas, pagou por outros, contratos e ano a ano. Testes (fora do git):
+  /home/claude/teste-ui (hist.mjs regras com db.json; t9.py e t10.py no Chrome sem janela, SheetJS do npm em /tmp/sheetjs).
 - RETROSPECTIVA 2026 DENTRO DA PLATAFORMA (2026-12-16, script 93; pedido da Juliana: "todos os mentores, na próxima vez que
   entrarem na plataforma, já recebam suas retrospectivas; a Cintia também, e as sócias também"). As retrospectivas são páginas
   stories feitas FORA do repositório (projeto da conversa "Retrospectiva 2026"; site próprio retrospectiva-mentorei.netlify.app,

@@ -282,6 +282,7 @@ export async function cartaoNotas(el, empresaId) {
   el.innerHTML = `<div class="linha"><h3 style="flex:1">Notas fiscais</h3><span class="selo ${ativo ? 'ok' : 'alerta'}">${ativo ? `nota nos últimos ${MESES_ATIVO} meses` : `sem nota há mais de ${MESES_ATIVO} meses`}</span></div>
     <p class="peq mt"><b>${dinheiro(total)}</b> em ${data.length} ${data.length === 1 ? 'nota' : 'notas'} · de ${mesAno(data[data.length - 1].emissao)} a ${mesAno(data[0].emissao)}</p>
     <div class="tabela mt"><table><thead><tr><th>Data</th><th>Nº</th><th>Valor</th><th>Descrição</th></tr></thead><tbody>${data.slice(0, 8).map(linha).join('')}</tbody></table></div>
-    ${data.length > 8 ? `<button class="btn peq mt" type="button" id="nf-todas">Ver as ${data.length} notas</button>` : ''}`;
+    ${data.length > 8 ? `<button class="btn peq mt" type="button" id="nf-todas">Ver as ${data.length} notas</button>` : ''}
+    <p class="peq mt"><a href="#/vendas/empresa/${empresaId}/historico">📜 Ver o histórico completo</a>: as notas emitidas pela plataforma, os pagamentos recebidos e as notas pagas por outra empresa (Sescoop, instituto) contam lá.</p>`;
   el.querySelector('#nf-todas')?.addEventListener('click', (ev) => { el.querySelector('tbody').innerHTML = data.map(linha).join(''); ev.target.remove(); });
 }

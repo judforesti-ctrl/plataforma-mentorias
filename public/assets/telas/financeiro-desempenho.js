@@ -79,7 +79,7 @@ export async function abaDesempenho(ctx, d, el, { socia = false } = {}) {
   const metaDe = (m) => { const x = d.meses.find((y) => y.mes === m); return x && x.meta != null ? Number(x.meta) : null; };
   const nomeEmp = (id) => (id ? (empresas.get(id) || d.empresa(id)).nome : 'Sem cliente');
   const razaoEmp = (id) => (id ? (empresas.get(id) || d.empresa(id) || {}).razao_social || '' : '');
-  const linkEmp = (id) => (id ? `<a href="#/vendas/empresa/${id}">${esc(nomeEmp(id))}</a>` : 'Sem cliente');
+  const linkEmp = (id) => (id ? `<a href="#/vendas/empresa/${id}/historico" title="Ver todo o histórico do cliente">${esc(nomeEmp(id))}</a>` : 'Sem cliente');
   // cliente com o nome fantasia e, embaixo, a razão social (como sai na nota fiscal; pedido da Viviane, 17/12/2026)
   const clienteCompleto = (id) => (id ? `${linkEmp(id)}${razaoEmp(id) ? `<br><small class="apagado">${esc(razaoEmp(id))}</small>` : '<br><small style="color:var(--erro)">sem razão social no cadastro · <a href="#/clientes/' + id + '">completar</a></small>'}` : 'Sem cliente');
   const nomeCnpj = (k) => (k === 'todos' ? 'Os dois CNPJs' : esc(d.cnpjs[k].apelido || d.cnpjs[k].nome));

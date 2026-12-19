@@ -13,6 +13,7 @@ import * as R from '../relatorios-financeiros.js';
 
 const CHAVE = 'mentorei.relFin';
 const PERIODOS = [['ano', 'Este ano'], ['12m', 'Últimos 12 meses'], ['ano_passado', 'Ano passado'], ['tudo', 'Desde 2019 (tudo)'], ['datas', 'Escolher as datas']];
+let verTodosMaiores = false;   // a lista dos maiores clientes mostra todos (só nesta visita)
 const est = (() => { try { return { periodo: 'ano', cnpj: 'todos', de: '', ate: '', ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch (_) { return { periodo: 'ano', cnpj: 'todos', de: '', ate: '' }; } })();
 const guardar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(est)); } catch (_) { /* sem armazenamento */ } };
 const SECOES = [['maiores', 'Maiores clientes'], ['encontros', 'Encontros'], ['horas', 'Horas contratadas'], ['ticket', 'Ticket médio'], ['sistema', 'Por sistema'],
@@ -67,7 +68,7 @@ export async function abaRelatorios(ctx, d, el) {
   const nome = (id) => (emp.get(id) || {}).nome || '—';
   const razao = (id) => (emp.get(id) || {}).razao_social || '';
   // nome fantasia + razão social embaixo (como sai na nota; pedido da Viviane, 17/12/2026)
-  const link = (id) => `<a href="#/vendas/empresa/${id}">${esc(nome(id))}</a>${razao(id) && norm(razao(id)) !== norm(nome(id)) ? `<br><small class="apagado">${esc(razao(id))}</small>` : ''}`;
+  const link = (id) => `<a href="#/vendas/empresa/${id}/historico" title="Ver todo o histórico do cliente">${esc(nome(id))}</a>${razao(id) && norm(razao(id)) !== norm(nome(id)) ? `<br><small class="apagado">${esc(razao(id))}</small>` : ''}`;
   const cnpjNome = (k) => (k === 'todos' ? 'Os dois CNPJs' : esc(d.cnpjs[k].apelido || d.cnpjs[k].nome));
 
   const desenhar = () => {
@@ -86,6 +87,7 @@ export async function abaRelatorios(ctx, d, el) {
     const nri = R.novosRecorrentesInativos(base.itens, { ...filtro, hoje });
     const conc = R.concentracao(clientes);
     const top = R.ranking(clientes);
+    const maiores = verTodosMaiores ? R.ranking(clientes, undefined, clientes.length) : top;   // "Ver todos" (pedido da Juliana, 19/12/2026)
     const semSegmento = clientes.filter((c) => !(emp.get(c.empresa_id) || {}).segmento).length;
     const programas = R.porPrograma(base.itens, filtro);
     const horasCli = new Map(enc.map((c) => [c.empresa_id, c.horas]));
@@ -113,10 +115,10 @@ export async function abaRelatorios(ctx, d, el) {
       ${est.cnpj === 'todos' ? `<div class="cartao mt"><h3>Separado por CNPJ</h3><div class="tabela mt"><table><thead><tr><th>CNPJ</th><th style="text-align:right">Faturado</th><th style="text-align:right">% do total</th></tr></thead><tbody>
         ${['principal', 'outro'].map((k) => `<tr><td><b>${esc(d.cnpjs[k].apelido || d.cnpjs[k].nome)}</b><br><small class="apagado">${esc(d.cnpjs[k].cnpj || '')}</small></td><td class="fn-num" style="text-align:right">${dinheiro(porCnpj[k])}</td><td style="text-align:right">${fmtP(total ? porCnpj[k] / total * 100 : 0)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
 
-      <div class="cartao mt" id="rf-maiores"><h3>1. Os 10 maiores clientes por faturamento</h3>
+      <div class="cartao mt" id="rf-maiores"><h3>1. ${verTodosMaiores ? `Todos os ${clientes.length} clientes` : 'Os 10 maiores clientes'} por faturamento</h3>
         ${tabela(['#', 'Cliente', 'Faturado', '% do total', '% acumulado', 'Notas e parcelas', ...(est.cnpj === 'todos' ? ['Por CNPJ'] : [])],
-          top.map((c) => [c.posicao, link(c.empresa_id), dinheiro(c.faturado), fmtP(c.pct), fmtP(c.pct_acumulado), c.qtd,
-            ...(est.cnpj === 'todos' ? [`<small>${c.principal ? `${esc(d.cnpjs.principal.apelido || 'FSK')}: ${dinheiro(c.principal)}` : ''}${c.principal && c.outro ? '<br>' : ''}${c.outro ? `${esc(d.cnpjs.outro.apelido || 'Mentorei')}: ${dinheiro(c.outro)}` : ''}</small>`] : [])]), [2, 3, 4, 5])}</div>
+          maiores.map((c) => [c.posicao, link(c.empresa_id), dinheiro(c.faturado), fmtP(c.pct), fmtP(c.pct_acumulado), c.qtd,
+            ...(est.cnpj === 'todos' ? [`<small>${c.principal ? `${esc(d.cnpjs.principal.apelido || 'FSK')}: ${dinheiro(c.principal)}` : ''}${c.principal && c.outro ? '<br>' : ''}${c.outro ? `${esc(d.cnpjs.outro.apelido || 'Mentorei')}: ${dinheiro(c.outro)}` : ''}</small>`] : [])]), [2, 3, 4, 5])}${clientes.length > 10 ? `<button class="btn peq mt" type="button" id="rf-todos-maiores">${verTodosMaiores ? 'Mostrar só os 10 maiores' : `Ver todos os ${clientes.length} clientes`}</button>` : ''}</div>
 
       <div class="grade g2 mt" style="align-items:start">
         <div class="cartao" id="rf-encontros"><h3>2. Top 10 por encontros realizados</h3>
@@ -192,6 +194,7 @@ export async function abaRelatorios(ctx, d, el) {
     el.querySelectorAll('[data-grupo]').forEach((b) => b.addEventListener('click', () => { const alvo = el.querySelector(`[data-lista="${CSS.escape(b.dataset.grupo)}"]`); if (alvo) { alvo.hidden = !alvo.hidden; b.setAttribute('aria-expanded', String(!alvo.hidden)); } }));
     el.querySelectorAll('[data-mais]').forEach((b) => b.addEventListener('click', () => { b.closest('.tabela, .rf-lista').querySelectorAll('[data-escondido]').forEach((tr) => { tr.hidden = false; }); b.remove(); }));
     el.querySelector('#rf-excel').addEventListener('click', () => baixarExcel(d, atual, nome, emp, ufNota));
+    el.querySelector('#rf-todos-maiores')?.addEventListener('click', () => { verTodosMaiores = !verTodosMaiores; desenhar(); el.querySelector('#rf-maiores')?.scrollIntoView({ block: 'start' }); });
   };
   desenhar();
 }

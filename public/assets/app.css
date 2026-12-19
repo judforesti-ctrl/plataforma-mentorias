@@ -1413,3 +1413,6 @@ input.iv-titulo:hover, input.iv-titulo:focus { border-color: var(--linha); backg
 .iv-form input[type=month] { width: 100%; border: 1px solid var(--linha); border-radius: 10px; padding: 9px 12px; background: var(--papel); color: var(--texto); font: inherit; font-size: 15px; }
 .iv-form input:disabled { background: var(--faixa); color: var(--apagado); }
 .iv-hoje .cartao.numero b { font-size: 24px; }
+/* histórico completo do cliente (telas/cliente-historico.js) */
+.hc-mes { margin: 14px 0 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--apagado); }
+.hist .hc-mes:first-child { margin-top: 0; }
