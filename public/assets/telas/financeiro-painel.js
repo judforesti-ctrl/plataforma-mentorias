@@ -9,6 +9,7 @@ import { janela } from './agenda-dados.js';
 import { dinheiro } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 import { feriadoDe } from '../agenda-regras.js';
+import * as RK from '../ranking-clientes.js';
 
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const pct = (v) => (v == null ? '—' : `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
@@ -111,36 +112,80 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
       <div class="cartao" id="pn-contas"></div>
     </div>`;
 
-  // ---- melhores clientes ----
-  const estadoCli = { por: 'faturado', periodo: 'ano' };
-  const periodos = { ano: [`Este ano até hoje`, `${ano}-01-01`, hoje], doze: ['Últimos 12 meses', F.somarDias(hoje, -365), hoje], anoTodo: [`${ano} inteiro (notas + o que falta faturar)`, `${ano}-01-01`, `${ano}-12-31`] };
-  // faturado de cada cliente = notas fiscais emitidas (d.fat, a mesma conta do Desempenho e dos Relatórios). No "ano inteiro"
-  // entram também as linhas dos planos ainda sem nota (módulos e parcelas do ano que faltam faturar).
-  const aFaturar = () => d.receber.filter((l) => l.situacao === 'aberto' && !l.sem_nota && !l.nota_emitida_em && l.empresa_id && l.data && !(d.repetidos && d.repetidos.has(l.plano_id)))
-    .map((l) => ({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor || 0) }));
+  // ---- melhores clientes (19/12/2026: mesma base das notas fiscais + ver por segmento, estado, sistema e carteira) ----
+  const CHAVE_RK = 'mentorei.melhoresClientes';
+  const estadoCli = { por: 'total', periodo: 'ano', ver: 'cliente', segmento: '', estado: '', sistema: '', carteira: '', todos: false };
+  try { Object.assign(estadoCli, JSON.parse(localStorage.getItem(CHAVE_RK) || '{}')); } catch { /* sem localStorage */ }
+  if (estadoCli.por === 'faturado') estadoCli.por = 'total';
+  const guardarRk = () => { try { localStorage.setItem(CHAVE_RK, JSON.stringify({ ...estadoCli, todos: false })); } catch { /* sem localStorage */ } };
+  const periodos = { ano: [`Este ano até hoje`, `${ano}-01-01`, hoje, false], doze: ['Últimos 12 meses', F.somarDias(hoje, -365), hoje, false], anoTodo: [`${ano} inteiro (com o previsto)`, `${ano}-01-01`, `${ano}-12-31`, true], anoPassado: [`${Number(ano) - 1} inteiro`, `${Number(ano) - 1}-01-01`, `${Number(ano) - 1}-12-31`, false] };
+  if (!periodos[estadoCli.periodo]) estadoCli.periodo = 'ano';
+  const empresaDe = (id) => d.empresas.find((e) => e.id === id) || { id, nome: '—' };
+  const temCarteira = d.empresas.some((e) => 'carteira_id' in e);
+  const equipe = d.perfis.filter((p) => p.papel === 'admin' && p.ativo !== false).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+  // faturado = notas fiscais emitidas (d.fat, a mesma conta do Desempenho e dos Relatórios); sem as notas, as linhas pela data
+  const itensFat = () => (d.fat ? d.fat.itens : d.receber.filter((l) => l.situacao !== 'cancelado' && l.empresa_id && l.data).map((l) => ({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor || 0) })));
+  const nomeCarteira = (id) => { const p = d.perfis.find((x) => x.id === id); return p ? String(p.nome || '').trim().split(/\s+/)[0] : null; };
   const desenharClientes = () => {
-    const [rotulo, de, ate] = periodos[estadoCli.periodo];
-    const itens = d.fat ? (estadoCli.periodo === 'anoTodo' ? d.fat.itens.concat(aFaturar()) : d.fat.itens) : null;
-    const lista = F.rankingClientes({ itens, linhas: d.receber, despesas: d.despesas, de, ate, empresaDaDespesa, pct: d.aliquota.pct }).filter((c) => c.faturado > 0)
-      .sort((a, b) => b[estadoCli.por] - a[estadoCli.por]);
-    const top = lista.slice(0, 10);
-    const maior = Math.max(1, ...top.map((c) => Math.abs(c[estadoCli.por])));
-    const tot = F.soma(lista, (c) => c.faturado);
-    const tres = F.soma([...lista].sort((a, b) => b.faturado - a.faturado).slice(0, 3), (c) => c.faturado);
+    const [rotulo, de, ate, comPrevisto] = periodos[estadoCli.periodo];
+    const todosClientes = RK.porCliente({ itens: itensFat(), linhas: d.receber, despesas: d.despesas, de, ate, hoje, comPrevisto, empresaDaDespesa, pct: d.aliquota.pct, ignorarPlanos: d.repetidos });
+    const filtros = { segmento: estadoCli.segmento, estado: estadoCli.estado, sistema: estadoCli.sistema, carteira: estadoCli.carteira };
+    const lista = RK.filtrar(todosClientes, filtros, empresaDe, nomeCarteira);
+    const ver = estadoCli.ver;
+    const linhas = ver === 'cliente' ? RK.ordenar(lista, estadoCli.por) : RK.ordenar(RK.agrupar(lista, ver, empresaDe, nomeCarteira), estadoCli.por);
+    const mostrar = ver === 'cliente' && !estadoCli.todos ? linhas.slice(0, 10) : linhas;
+    const maior = Math.max(1, ...mostrar.map((c) => Math.abs(c[estadoCli.por])));
+    const tot = F.soma(todosClientes, (c) => c.total);
+    const tres = F.soma(RK.ordenar(todosClientes, 'total').slice(0, 3), (c) => c.total);
+    const totLista = F.soma(lista, (c) => c.total), margemLista = F.soma(lista, (c) => c.margem);
+    const caixa = (campo, rotuloCampo) => {
+      if (ver === campo) return '';
+      const ops = RK.opcoesDoFiltro(todosClientes, campo, empresaDe, nomeCarteira);
+      if (ops.length < 2 && !estadoCli[campo]) return '';
+      return `<div class="campo"><label for="pn-f-${campo}" class="peq">${rotuloCampo}</label><select id="pn-f-${campo}" data-filtro="${campo}"><option value="">Todos</option>${ops.map((o) => `<option${o === estadoCli[campo] ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+    };
+    const valor = (c) => (estadoCli.por === 'total' ? mil(c.total) : `${mil(c.margem)} · ${pct(c.margem_pct)}`);
+    const dica = (c) => `Faturado ${dinheiro(c.faturado)}${c.previsto ? ` · previsto ${dinheiro(c.previsto)}` : ''} · custos ${dinheiro(c.custos)} · imposto ${dinheiro(c.imposto)} · margem ${dinheiro(c.margem)}`;
+    const barra = (c, i) => {
+      const nome = ver === 'cliente' ? d.empresa(c.empresa_id).nome : c.grupo;
+      const extra = ver === 'cliente' ? '' : ` <small class="apagado">(${c.clientes} cliente${c.clientes === 1 ? '' : 's'}${c.maior ? `, o maior: ${esc(d.empresa(c.maior.empresa_id).nome)}` : ''})</small>`;
+      const tag = ver === 'cliente' ? 'div' : 'button';
+      return `<${tag} class="fn-barra"${ver === 'cliente' ? '' : ` type="button" data-abrir="${esc(c.grupo)}" style="width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit"`} title="${esc(dica(c))}">
+          <span>${i + 1}. ${esc(nome)}${extra}</span>
+          <span class="fn-trilho"><i style="width:${Math.max(0, Math.round(c[estadoCli.por] / maior * 100))}%${c[estadoCli.por] < 0 ? ';background:var(--erro)' : ''}"></i></span>
+          <span class="fn-v">${valor(c)}</span></${tag}>`;
+    };
+    const filtrosLigados = Object.entries(filtros).filter(([, v]) => v);
+    const semCarteira = temCarteira ? todosClientes.filter((c) => !empresaDe(c.empresa_id).carteira_id).length : 0;
     const box = el.querySelector('#pn-clientes');
     box.innerHTML = `<div class="linha"><h3 style="flex:1">Melhores clientes</h3>
-        <button class="btn peq${estadoCli.por === 'faturado' ? ' escuro' : ''}" type="button" data-por="faturado">Faturamento</button>
+        <button class="btn peq${estadoCli.por === 'total' ? ' escuro' : ''}" type="button" data-por="total">Faturamento</button>
         <button class="btn peq${estadoCli.por === 'margem' ? ' escuro' : ''}" type="button" data-por="margem">Margem</button></div>
-      <div class="campo mt"><label for="pn-periodo" class="peq">Período</label><select id="pn-periodo">${Object.entries(periodos).map(([k, [t]]) => `<option value="${k}"${k === estadoCli.periodo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-      ${top.length ? `<div class="fn-barras mt">${top.map((c, i) => `<div class="fn-barra" title="Faturado ${dinheiro(c.faturado)} · custos ${dinheiro(c.custos)} · imposto ${dinheiro(c.imposto)} · margem ${dinheiro(c.margem)}">
-          <span>${i + 1}. ${esc(d.empresa(c.empresa_id).nome)}</span>
-          <span class="fn-trilho"><i style="width:${Math.max(0, Math.round(c[estadoCli.por] / maior * 100))}%${c[estadoCli.por] < 0 ? ';background:var(--erro)' : ''}"></i></span>
-          <span class="fn-v">${estadoCli.por === 'faturado' ? mil(c.faturado) : `${mil(c.margem)} · ${pct(c.margem_pct)}`}</span></div>`).join('')}</div>
-        <p class="peq apagado mt">Faturado = notas fiscais emitidas, com o cliente atendido (a mesma conta do Desempenho e dos Relatórios). Margem = faturado − custos ligados ao cliente (mentores, viagens, impressão, material) − imposto (${pct(d.aliquota.pct)}). Sem as horas das sócias: a margem de cada programa, com elas, está na aba <a href="#/financeiro/margem">Margem</a>. Passe o mouse para ver os números.</p>` : `<p class="apagado mt">Nenhum faturamento em: ${esc(rotulo.toLowerCase())}.</p>`}`;
-    box.querySelectorAll('[data-por]').forEach((b) => b.addEventListener('click', () => { estadoCli.por = b.dataset.por; desenharClientes(); }));
-    box.querySelector('#pn-periodo').addEventListener('change', (ev) => { estadoCli.periodo = ev.target.value; desenharClientes(); });
+      <div class="grade g2 mt" style="gap:8px">
+        <div class="campo"><label for="pn-periodo" class="peq">Período</label><select id="pn-periodo">${Object.entries(periodos).map(([k, [t]]) => `<option value="${k}"${k === estadoCli.periodo ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+        <div class="campo"><label for="pn-ver" class="peq">Ver por</label><select id="pn-ver">${RK.VER_POR.filter(([k]) => k !== 'carteira' || temCarteira).map(([k, t]) => `<option value="${k}"${k === ver ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        ${caixa('segmento', 'Segmento')}${caixa('estado', 'Estado')}${caixa('sistema', 'Sistema')}${temCarteira ? caixa('carteira', 'Carteira') : ''}
+      </div>
+      ${filtrosLigados.length ? `<p class="peq mt">Filtro ligado: ${filtrosLigados.map(([, v]) => `<b>${esc(v)}</b>`).join(' · ')} · ${lista.length} cliente${lista.length === 1 ? '' : 's'}, ${dinheiro(totLista)} (margem ${dinheiro(margemLista)}) · <button class="btn peq" type="button" id="pn-limpar">Limpar filtros</button></p>` : ''}
+      ${mostrar.length ? `<div class="fn-barras mt">${mostrar.map(barra).join('')}</div>
+        ${ver === 'cliente' && linhas.length > 10 ? `<p class="mt"><button class="btn peq" type="button" id="pn-todos">${estadoCli.todos ? 'Mostrar só os 10 maiores' : `Ver todos os ${linhas.length} clientes`}</button></p>` : ''}
+        ${ver !== 'cliente' ? '<p class="peq apagado mt">Clique num grupo para ver os clientes dele.</p>' : ''}
+        <p class="peq apagado mt">Faturamento = notas fiscais emitidas no período, pelo cliente atendido (quando o Sescoop ou a Ocepar pagam, conta para a cooperativa), a mesma conta do Desempenho${comPrevisto ? ', mais o previsto (módulos e parcelas ainda sem nota)' : ''}. Margem = faturamento − custos ligados ao cliente (mentores, viagens, impressão, material) − imposto (${pct(d.aliquota.pct)}). Passe o mouse para ver os números.</p>`
+        : `<p class="apagado mt">Nenhum faturamento em: ${esc(rotulo.toLowerCase())}${filtrosLigados.length ? ' com esse filtro' : ''}.</p>`}
+      ${temCarteira ? `<p class="mt"><button class="btn peq" type="button" id="pn-carteiras">👥 Escolher a carteira dos clientes</button>${semCarteira ? ` <small class="apagado">${semCarteira} cliente${semCarteira === 1 ? '' : 's'} deste período sem carteira</small>` : ''}</p>` : ''}`;
+    box.querySelectorAll('[data-por]').forEach((b) => b.addEventListener('click', () => { estadoCli.por = b.dataset.por; guardarRk(); desenharClientes(); }));
+    box.querySelector('#pn-periodo').addEventListener('change', (ev) => { estadoCli.periodo = ev.target.value; guardarRk(); desenharClientes(); });
+    box.querySelector('#pn-ver').addEventListener('change', (ev) => { estadoCli.ver = ev.target.value; if (estadoCli.ver !== 'cliente') estadoCli[estadoCli.ver] = ''; guardarRk(); desenharClientes(); });
+    box.querySelectorAll('[data-filtro]').forEach((s) => s.addEventListener('change', () => { estadoCli[s.dataset.filtro] = s.value; guardarRk(); desenharClientes(); }));
+    box.querySelectorAll('[data-abrir]').forEach((b) => b.addEventListener('click', () => { estadoCli[ver] = b.dataset.abrir; estadoCli.ver = 'cliente'; guardarRk(); desenharClientes(); }));
+    const limpar = box.querySelector('#pn-limpar');
+    if (limpar) limpar.addEventListener('click', () => { Object.assign(estadoCli, { segmento: '', estado: '', sistema: '', carteira: '' }); guardarRk(); desenharClientes(); });
+    const todos = box.querySelector('#pn-todos');
+    if (todos) todos.addEventListener('click', () => { estadoCli.todos = !estadoCli.todos; desenharClientes(); });
+    const cart = box.querySelector('#pn-carteiras');
+    if (cart) cart.addEventListener('click', () => janelaCarteiras(d, { equipe, desenhar: desenharClientes, hoje, itens: itensFat() }));
     el.querySelector('#pn-concentracao').innerHTML = `<b>${tot ? pct(tres / tot * 100) : '—'}</b><span>do faturamento (${esc(rotulo.toLowerCase())}) nos 3 maiores clientes${tot && tres / tot > 0.5 ? ' · <b style="font-size:13px;color:var(--erro)">muito concentrado</b>' : ''}</span>`;
-    el.querySelector('#pn-ticket').innerHTML = `<b>${lista.length ? reais(tot / lista.length) : '—'}</b><span>faturado por cliente (${lista.length} cliente${lista.length === 1 ? '' : 's'}, ${esc(rotulo.toLowerCase())})</span>`;
+    el.querySelector('#pn-ticket').innerHTML = `<b>${todosClientes.length ? reais(tot / todosClientes.length) : '—'}</b><span>faturado por cliente (${todosClientes.length} cliente${todosClientes.length === 1 ? '' : 's'}, ${esc(rotulo.toLowerCase())})</span>`;
   };
   desenharClientes();
 
@@ -320,4 +365,58 @@ async function caixaEAvisos(d, el, { mentores, socia, ultimos, fixo, outrosMedia
   if (socia && !fech.error && !(fech.data || []).length && Number(hoje.slice(8, 10)) > 10) avisos.push(['alerta', `${maiuscula(F.nomeMes(F.somarMeses(mesAtual, -1)))} ainda não foi fechado.`, `#/financeiro/fechamento/${F.somarMeses(mesAtual, -1)}`]);
   el.querySelector('#pn-atencao').innerHTML = avisos.length ? `<div class="cartao" style="margin-bottom:14px"><h3>Atenção</h3><div class="grade mt" style="gap:8px">
     ${avisos.map(([tipo, t, link]) => `<div class="aviso${tipo === 'erro' ? ' erro' : ''}" style="box-shadow:none">${t} ${link.startsWith('#/') ? `<a href="${link}">Ver</a>` : ''}</div>`).join('')}</div></div>` : '';
+}
+
+// Escolher a carteira de cada cliente (script 106, pedido da Juliana em 19/12/2026: "queremos colocar clientes nas carteiras das
+// pessoas"). Lista quem já faturou (todas as notas desde 2019), do maior dos últimos 12 meses para o menor; muda na hora em que
+// clica em Salvar. A mesma escolha aparece na ficha da empresa em Vendas, e o repasse aceito (script 103) também muda a carteira.
+function janelaCarteiras(d, { equipe, desenhar, hoje, itens }) {
+  const doze = F.somarDias(hoje, -365);
+  const tot = new Map(), tot12 = new Map();
+  for (const x of itens) {
+    if (!x.empresa_id) continue;
+    tot.set(x.empresa_id, (tot.get(x.empresa_id) || 0) + x.valor);
+    if (x.data >= doze) tot12.set(x.empresa_id, (tot12.get(x.empresa_id) || 0) + x.valor);
+  }
+  const clientes = [...tot.keys()].map((id) => d.empresas.find((e) => e.id === id)).filter(Boolean)
+    .filter((e) => !/cadastro repetido|cliente sem nome/i.test(e.nome || ''))
+    .sort((a, b) => (tot12.get(b.id) || 0) - (tot12.get(a.id) || 0) || (tot.get(b.id) || 0) - (tot.get(a.id) || 0));
+  const opcoes = (atual) => `<option value="">Sem carteira</option>${equipe.map((p) => `<option value="${p.id}"${p.id === atual ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}`;
+  const j = janela('Carteira de cada cliente', `<form novalidate>
+    <p class="apagado">Escolha de quem é cada cliente. Quem cuida da carteira aparece no filtro "Carteira" dos Melhores clientes. Nada muda até clicar em <b>Salvar</b>.</p>
+    <div class="linha mt" style="gap:10px;flex-wrap:wrap">
+      <label class="peq"><input type="checkbox" id="ct-sem"> Só os clientes sem carteira</label>
+      <span style="flex:1"></span>
+      <label class="peq" for="ct-todos">Pôr os sem carteira em</label><select id="ct-todos" style="max-width:200px"><option value="">escolha…</option>${equipe.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select>
+    </div>
+    <div class="tabela mt" style="max-height:52vh;overflow:auto"><table><thead><tr><th>Cliente</th><th style="text-align:right">Últimos 12 meses</th><th>Carteira de</th></tr></thead><tbody>
+      ${clientes.map((e) => `<tr data-linha="${e.id}"><td><b>${esc(e.nome)}</b><br><small class="apagado">${esc([e.segmento, e.uf].filter(Boolean).join(' · ') || 'sem segmento e estado')} · desde 2019: ${dinheiro(tot.get(e.id) || 0)}</small></td>
+        <td class="fn-num" style="text-align:right">${tot12.get(e.id) ? dinheiro(tot12.get(e.id)) : '—'}</td>
+        <td><select data-cliente="${e.id}" aria-label="Carteira de ${esc(e.nome)}">${opcoes(e.carteira_id || '')}</select></td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="peq apagado mt" id="ct-conta"></p>
+    <div class="linha mt"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 760 });
+  const f = j.corpo.querySelector('form');
+  const mudados = () => [...f.querySelectorAll('[data-cliente]')].filter((s) => s.value !== ((d.empresas.find((e) => e.id === s.dataset.cliente) || {}).carteira_id || ''));
+  const contar = () => { const n = mudados().length; f.querySelector('#ct-conta').textContent = n ? `${n} cliente${n === 1 ? '' : 's'} com a carteira mudada (ainda não salvo).` : ''; };
+  f.addEventListener('change', (ev) => {
+    if (ev.target.id === 'ct-sem') f.querySelectorAll('[data-linha]').forEach((tr) => { tr.hidden = ev.target.checked && !!tr.querySelector('select').value; });
+    if (ev.target.id === 'ct-todos' && ev.target.value) { f.querySelectorAll('[data-cliente]').forEach((s) => { if (!s.value) s.value = ev.target.value; }); ev.target.value = ''; }
+    contar();
+  });
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const lista = mudados();
+    if (!lista.length) { j.fechar(); return; }
+    const botao = f.querySelector('[type=submit]'); botao.disabled = true; botao.textContent = 'Salvando…';
+    for (let i = 0; i < lista.length; i += 10) {
+      const res = await Promise.all(lista.slice(i, i + 10).map((s) => sb.from('empresas').update({ carteira_id: s.value || null }).eq('id', s.dataset.cliente)));
+      const erro = res.find((r) => r.error);
+      if (erro) { avisar(explicarErro(erro.error), true); botao.disabled = false; botao.textContent = 'Salvar'; return; }
+      lista.slice(i, i + 10).forEach((s) => { const e = d.empresas.find((x) => x.id === s.dataset.cliente); if (e) e.carteira_id = s.value || null; });
+    }
+    avisar(`Pronto: ${lista.length} cliente${lista.length === 1 ? '' : 's'} com a carteira nova.`);
+    j.fechar();
+    desenhar();
+  });
 }

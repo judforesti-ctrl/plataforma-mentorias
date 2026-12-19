@@ -38,7 +38,8 @@ export async function carregar() {
   const [planos, receber, despesas, fixas, meses, config, empresas, turmas, programas, modulos, oportunidades, perfis, extratos, pendentes, notasNovas, recadosNovos, notasNF, alocacoes] = await Promise.all([
     pedir('fin_planos'), pedir('fin_receber'), pedir('fin_despesas', '*', (q) => q.gte('data', `${F.somarMeses(hojeISO().slice(0, 7), -24)}-01`)),
     pedir('fin_despesas_fixas'), pedir('fin_meses'), pedir('configuracoes', 'valor', (q) => q.eq('chave', 'financeiro').maybeSingle()),
-    pedirTodas('empresas', 'id, nome, cnpj, razao_social'), pedir('turmas', 'id, nome, empresa_id, status, inicio, fim_previsto, formato, local, viagem_padrao'),
+    // segmento, estado, sistema e carteira (script 106) para os Melhores clientes; sem o 106, sem a carteira
+    pedirTodas('empresas', 'id, nome, cnpj, razao_social, segmento, uf, sistema, carteira_id').then((r) => (r.error ? pedirTodas('empresas', 'id, nome, cnpj, razao_social, segmento, uf, sistema') : r)), pedir('turmas', 'id, nome, empresa_id, status, inicio, fim_previsto, formato, local, viagem_padrao'),
     pedir('programas', 'id, nome, empresa_id, status, inicio, fim_previsto, sessoes_por_mentorado'),
     pedir('modulos', 'id, turma_id, numero, titulo, data_hora, duracao_min, formato, local'), pedir('oportunidades', 'id, empresa_id, turma_id, programa_id, valor, etapa, titulo'),
     pedir('perfis', 'id, nome, papel, tambem_mentor, ativo, whatsapp', (q) => q.in('papel', ['admin', 'mentor'])),

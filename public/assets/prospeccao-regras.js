@@ -1,7 +1,7 @@
 // Regras puras da Prospecção (Vendas → Prospecção), testáveis no Node. Pedido da Juliana (18/12/2026): "essa parte está muito poluída e
 // meio confusa; talvez cooperativas de crédito, cooperativas agro, empresas, franqueadoras; e dentro de cada um algum tipo de filtro,
 // como nas de crédito por sistema, inativo, ativo".
-// A tela mostra primeiro os 4 GRUPOS (cartões) e, dentro do grupo escolhido, só os filtros que fazem sentido para ele:
+// A tela mostra primeiro os 5 GRUPOS (cartões; o 5º, produtores rurais, desde 19/12/2026) e, dentro do grupo escolhido, só os filtros que fazem sentido para ele:
 //   crédito: sistema (botões), central, estado, porte;  agro: estado, porte;  empresas: segmento, estado, porte;  franqueadoras: porte, estado.
 // Em todos: quem é (nunca comprou, cliente inativo, cliente ativo), em que pé está (a prospectar, em conversa, fechadas, perdidas),
 // responsável e a busca.
@@ -13,6 +13,8 @@ export const GRUPOS = [
   { id: 'agro', nome: 'Cooperativas do agro', icone: '🌾', desc: 'Cooperativas agropecuárias médias e grandes', filtros: ['uf', 'porte'] },
   { id: 'empresas', nome: 'Empresas', icone: '🏢', desc: 'Empresas, Sistema S, instituições e outros', filtros: ['segmento', 'uf', 'porte'] },
   { id: 'franquias', nome: 'Franqueadoras', icone: '🏪', desc: 'Redes de franquia', filtros: ['porte', 'uf'] },
+  // 19/12/2026, pedido da Juliana: "crie uma categoria nova de produtor rural Holambra" (149 contatos da aba Leads Holambra)
+  { id: 'produtores', nome: 'Produtores rurais', icone: '🌷', desc: 'Produtores rurais de Holambra e região', filtros: ['uf'] },
 ];
 export const NOME_GRUPO = Object.fromEntries(GRUPOS.map((g) => [g.id, g.nome]));
 
@@ -23,6 +25,7 @@ export function grupoDe(e) {
   const emp = e || {};
   const s = norm(emp.sistema), seg = norm(emp.segmento), tipo = norm(emp.tipo);
   if (s === 'franquias' || seg.includes('franquia')) return 'franquias';
+  if (seg.includes('produtor rural') || s.startsWith('produtores')) return 'produtores';
   if (s === 'agro' || (tipo === 'cooperativa' && /agro|agropecu/.test(seg))) return 'agro';
   if (SISTEMAS_CREDITO.has(s) || seg.includes('credito') || (tipo === 'cooperativa' && !seg)) return 'credito';
   return 'empresas';

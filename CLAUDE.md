@@ -2272,6 +2272,51 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   aparecer depois do clique (testado: a sugestão bate com o resultado). Textos do veredito falam "fundo de reserva" e "colchão de
   segurança (3 meses de contas fixas)". Testes (fora do git): regras.mjs, inv3.mjs, t.py ju|cintia, t2.py, t3.py, t4.py, t5.py.
 
+- MELHORES CLIENTES POR SEGMENTO, ESTADO, SISTEMA E CARTEIRA (2026-12-19, script 106 rodado pelo conector no mesmo dia). Pedido da
+  Juliana depois de conferir a planilha "Controle de NF e recebimentos" (aba Faturamento 2026): o ranking "Melhores clientes" da Visão
+  geral mostrava a Unicred com R$ 102 mil (só nov e dez) e deixava de fora o Sicoob Centro BR, porque `F.rankingClientes` lia SÓ as
+  linhas de Turmas e mentorias (fin_receber), que existem só para o que estava em andamento na carga de 30/10. Ela: "quero ver meus
+  melhores clientes por margem, por segmento, por estado, por carteira" e "não quero cometer os mesmos erros da planilha na
+  plataforma" (a planilha tinha 2 valores digitados como TEXTO, maio R$ 17.424 e novembro R$ 10.273, que a soma ignorava e que
+  ficaram fora da distribuição das sócias: o extrato confirmou que nenhum mês depois compensou).
+  DECISÃO: a plataforma NÃO copia a planilha; bate com as NOTAS FISCAIS e o EXTRATO, e a planilha só serve de conferência (o que não
+  bate vira pendência na Conferir da Cintia). A base única (`d.fat`, `d.ctxMes`) é a de "UMA CONTA SÓ DO FATURAMENTO" acima, feita
+  na mesma manhã por outra conversa; esta só acrescentou os filtros, a carteira e os dados abaixo.
+  MELHORES CLIENTES (`public/assets/ranking-clientes.js`, testado no Node com os dados reais em /home/claude/teste-ranking, fora do
+  git): `porCliente` (faturado = `d.fat.itens` no período até hoje; previsto = linhas em aberto sem nota no período, só em "ano
+  inteiro com o previsto"; custos = despesas ligadas ao cliente sem impostos nem pessoais; margem = total − custos − imposto),
+  `grupoDo`/`agrupar` (segmento, estado = uf, sistema, carteira; vazios = "Sem segmento/estado/sistema/carteira"), `filtrar`,
+  `opcoesDoFiltro`, `ordenar`. Tela (financeiro-painel.js): Faturamento/Margem, Período (este ano, 12 meses, ano inteiro com o
+  previsto, ano passado), "Ver por" (cliente, segmento, estado, sistema, carteira), caixas Segmento/Estado/Sistema/Carteira (só com 2+
+  opções), faixa "Filtro ligado" com o total e Limpar, clicar num grupo abre os clientes dele, "Ver todos os N clientes", escolhas em
+  localStorage "mentorei.melhoresClientes". Concentração nos 3 maiores e faturado por cliente usam a mesma base. Em 19/12 (este ano):
+  Unicred 312.765, Centro BR 196.872, Crefaz 173.920, Sicredi Expansão 125.000, QS Jovem 118.400, Isidorus 114.394, Cooprem 109.408,
+  Sicoob Confederação (CCS) 108.570; total 1,766 mi (faltam as notas de out a dez, ainda não importadas).
+  CARTEIRA (script 106): `empresas.carteira_id` (perfil da administração; vazio = sem carteira). Escolher: Melhores clientes → "👥
+  Escolher a carteira dos clientes" (`janelaCarteiras`: quem já faturou desde 2019, do maior dos 12 meses; "Só os sem carteira",
+  "Pôr os sem carteira em…", salva só os mudados) ou a ficha da empresa em Vendas ("Segmento" e "Carteira de", só admin nas opções).
+  `responder_repasse` (103) agora também passa a carteira para quem ACEITOU o cliente (se estava vazia ou era de quem passou/pediu).
+  Em 19/12 todos os clientes estavam sem carteira (ela vai escolher).
+  DADOS ACERTADOS em 19/12 (com o "pode criar" dela): CCS juntada na Sicoob Confederação (mesmo cliente; as notas saem para o CNPJ
+  04.891.850/0001-88): turma, plano, linha, 9 despesas, 13 alocações, oportunidade, 4 conversas e 12 avaliações passaram para
+  "Sicoob Confederação (CCS)" (41f8bacc…); o cadastro vazio virou "CCS (cadastro repetido: o certo é Sicoob Confederação (CCS))"
+  (apagar só com o sim dela; `historico` acao 'cadastro_juntado' com o que foi movido). "Sicoob · Programa QS Jovem" ganhou UF BA e
+  sistema Sicoob (estavam vazios). FINANCEIRO → CONFERIR DA CINTIA (pedido dela: "coloque as pendências na lista da Cintia"; antes
+  iam para a Vivi): 8 perguntas em fin_planos.conferir (Cresol Conexão módulos 11 e 12 de R$ 24.000 cancelados aqui e cobrados na
+  planilha + agosto com 2 módulos e 1 nota; Vale Europeu 8.400 × 8.450; Marcia permuta × pagamento sem nota e parcela 4/8 marcada como
+  recebida; Brasdiesel em qual conta paga; duas notas de 6.140 em julho, NF 553 e 556; Crefaz reembolso 525,86 e total do plano;
+  NF 597 que a planilha cita; Grandes Lagos com total R$ 11,20), 43 despesas com recado (13 JÁ LIGADAS ao cliente pela aba Contas,
+  R$ 11.495,53, recado "Já deixei na …: confira e clique em Confirmar"; 30 perguntas de cliente, divisão, PIX repetido da Yngrid em
+  25/11, PIX errado de 500 devolvido) e a NF 554 (Gestão Universidade 5 ou 10 parcelas) em nota_alocacoes.conferir.
+  PRODUTORES RURAIS (pedido dela: "crie uma categoria nova de produtor rural Holambra"): 5º grupo da Prospecção `produtores` (🌷;
+  `grupoDe`: segmento com "produtor rural" ou sistema começando com "produtores"; .pp-grupos com 5 colunas, 3 abaixo de 1240 px).
+  Importados da aba "Leads Holambra" (gerado fora do git em /home/claude/holambra): 111 cadastros novos (tipo empresa, segmento
+  "Produtor rural", sistema "Produtores rurais Holambra", Holambra/SP, origem Lista de prospecção; repetidos da planilha juntados,
+  telefones extras e "Repassado para Adriana" nas observações, celular sem o 9 corrigido), Symphony (já existia) completada, 98
+  contatos com celular ("Contato de <nome>", confirmar nome e cargo, ou o nome da planilha) e o cadastro "Grupo de WhatsApp ·
+  produtores de Holambra" com os 14 telefones das linhas "Grupo Whats"; cada um com oportunidade em A prospectar. Os produtores que
+  já são clientes (Kortstee, Van Oene, Swart, Deborah Acosta, Isidorus) continuam com segmento Agronegócio (não mexido).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

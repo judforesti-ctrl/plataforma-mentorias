@@ -807,6 +807,10 @@ async function paginaEmpresa(ctx, el, id) {
             <div class="campo"><label for="em-situacao">Situação</label><select id="em-situacao">
               <option value="">Automática: ${SITUACOES[auto][0].toLowerCase()}</option>${Object.entries(SITUACOES).map(([k, [n]]) => `<option value="${k}"${k === e.situacao ? ' selected' : ''}>${n}</option>`).join('')}</select>
               <small>Automática = ${TEXTO_ATIVO} (nota fiscal, turma, programa em andamento ou venda fechada) = ativo; já comprou antes = inativo.</small></div></div>
+          ${'carteira_id' in e ? `<div class="grade g2" style="gap:10px">
+            <div class="campo"><label for="em-segmento">Segmento</label><input type="text" id="em-segmento" placeholder="Ex.: Cooperativa de crédito" value="${esc(e.segmento || '')}"></div>
+            <div class="campo"><label for="em-carteira">Carteira de</label><select id="em-carteira"><option value="">Sem carteira</option>${d.equipe.filter((p) => p.papel === 'admin' || p.id === e.carteira_id).map((p) => `<option value="${p.id}"${p.id === e.carteira_id ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+              <small>Quem cuida deste cliente (script 106). Aparece no filtro "Carteira" dos Melhores clientes, no Financeiro.</small></div></div>` : ''}
           ${comNotas ? `<div class="grade" style="gap:10px;grid-template-columns:3fr 1fr">
             <div class="campo"><label for="em-endereco">Endereço</label><input type="text" id="em-endereco" value="${esc(e.endereco || '')}"></div>
             <div class="campo"><label for="em-cep">CEP</label><input type="text" id="em-cep" value="${esc(e.cep || '')}"></div></div>` : ''}
@@ -840,6 +844,7 @@ async function paginaEmpresa(ctx, el, id) {
     const corpo = { nome: v('nome') || e.nome, razao_social: v('razao') || null, tipo: v('tipo') || null, cidade: v('cidade') || null, uf: v('uf').toUpperCase() || null, porte: v('porte') || null, origem: v('origem') || null, site: v('site') || null, observacoes: v('obs') || null };
     if (com23) Object.assign(corpo, { telefone: v('telefone') || null, email: v('email').toLowerCase() || null, cnpj: v('cnpj') || null, sistema: v('sistema') || null, central: v('central') || null, situacao: v('situacao') || null });
     if (comNotas) Object.assign(corpo, { endereco: v('endereco') || null, cep: v('cep') || null });
+    if ('carteira_id' in e) Object.assign(corpo, { segmento: v('segmento') || null, carteira_id: v('carteira') || null });
     const { error } = await sb.from('empresas').update(corpo).eq('id', id);
     if (error) { avisar(explicarErro(error), true); return; }
     avisar('Dados da empresa salvos.'); recarregar();
