@@ -16,7 +16,7 @@
 // recebeu a nota (o tomador). Cada item leva `tomador` (quem recebeu a nota) e `programa`.
 // programaDe(linha) → programa da linha (programas-regras.js programaDaLinha) · alocacoes = [{nota_id, empresa_id, programa_nome, valor}]
 import { repartir, SEM_PROGRAMA } from './programas-regras.js';
-import { arred, soma, mesDe, somarMeses, somarDias, notasPorNumero, notaDaLinha, diasEntre } from './relatorios-financeiros.js';
+import { arred, soma, mesDe, somarMeses, somarDias, notasPorNumero, notaDaLinha, diasEntre, faturamentoNF, dataDaNota } from './relatorios-financeiros.js';
 
 export { arred, soma, mesDe, somarMeses, somarDias };
 export { SEM_PROGRAMA };
@@ -27,39 +27,8 @@ export const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 export const crescimento = (agora, antes) => (antes ? Math.round(((agora - antes) / Math.abs(antes)) * 1000) / 10 : null);
 export const mesesDoAno = (ano) => MESES_CURTOS.map((_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
 
-// a data da nota de uma linha da plataforma: a anotada; sem ela, a linha com número e nota emitida/recebida vale pela data da linha
-export function dataDaNota(l) {
-  if (l.nota_emitida_em) return l.nota_emitida_em;
-  if ((l.situacao === 'faturado' || l.situacao === 'recebido') && l.nota_numero) return l.data || null;
-  return null;
-}
-
-export function faturamentoNF({ notas = [], linhas = [], cnpjDe = () => 'principal', semNota = (l) => !!l.sem_nota, ignorarPlanos = new Map(), alocacoes = [], programaDe = (l) => l.programa_nome || null }) {
-  const corte = notas.reduce((m, n) => (n.emissao && n.emissao > m ? n.emissao : m), '');
-  const porNumero = notasPorNumero(notas);
-  const linhasDaNota = new Map();
-  const aloc = new Map();
-  for (const a of alocacoes) if (a.nota_id) (aloc.get(a.nota_id) || aloc.set(a.nota_id, []).get(a.nota_id)).push(a);
-  const itens = [];
-  for (const l of linhas) {
-    if (l.situacao === 'cancelado' || ignorarPlanos.has(l.plano_id) || semNota(l) || !(Number(l.valor) > 0)) continue;
-    const cnpj = cnpjDe(l) || 'principal';
-    if (cnpj === 'principal' && l.empresa_id) { const n = notaDaLinha(porNumero, l); if (n) (linhasDaNota.get(n) || linhasDaNota.set(n, []).get(n)).push(l); }
-    const dia = dataDaNota(l);
-    if (!dia || (cnpj === 'principal' && dia <= corte)) continue;
-    itens.push({ data: dia, mes: mesDe(dia), valor: arred(l.valor), empresa_id: l.empresa_id || null, cnpj, origem: 'plataforma', numero: l.nota_numero || null, ref: l.id, programa: programaDe(l) || null, tomador: null });
-  }
-  for (const n of notas) {
-    if (!n.emissao || !(Number(n.valor) > 0) || n.cancelada_em) continue;
-    const base = { data: n.emissao, mes: mesDe(n.emissao), cnpj: 'principal', origem: 'nota', numero: n.numero, tomador: n.empresa_id || null, nota_id: n.id || null };
-    const al = n.id ? aloc.get(n.id) : null;
-    if (al && al.length) { for (const a of al) itens.push({ ...base, valor: arred(a.valor), empresa_id: a.empresa_id || n.empresa_id || null, programa: a.programa_nome || null, alocada: true }); continue; }
-    const ls = linhasDaNota.get(n);
-    if (ls && ls.length) { for (const p of repartir(n.valor, ls)) itens.push({ ...base, valor: arred(p.valor), empresa_id: p.empresa_id || n.empresa_id || null, programa: programaDe(p) || null, ref: p.id }); continue; }
-    itens.push({ ...base, valor: arred(n.valor), empresa_id: n.empresa_id || null, programa: null });
-  }
-  return { itens: itens.sort((a, b) => a.data.localeCompare(b.data)), corte };
-}
+// a conta do faturamento (nota emitida) mora em relatorios-financeiros.js, para todas as telas usarem a mesma
+export { faturamentoNF, dataDaNota };
 
 const doCnpj = (itens, cnpj) => (cnpj && cnpj !== 'todos' ? itens.filter((x) => x.cnpj === cnpj) : itens);
 

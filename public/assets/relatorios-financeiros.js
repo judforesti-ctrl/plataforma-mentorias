@@ -1,14 +1,10 @@
 // Relatórios da visão financeira e previsão de faturamento (pedidos da Viviane pelo WhatsApp, 16/12/2026). Regras puras, sem
 // tela e sem banco: testadas no Node. Usadas por telas/financeiro-relatorios.js e telas/financeiro-previsao.js.
 //
-// DE ONDE VEM O FATURAMENTO DE CADA CLIENTE (baseFaturamento):
-//  - as notas fiscais importadas (2019 até a última nota da planilha, só o CNPJ principal, pela data de emissão);
-//  - as linhas a receber da plataforma (Financeiro), pela data do módulo ou da parcela, dos dois CNPJs.
-//  Sem contar duas vezes: a linha que tem o número de uma nota já importada (CNPJ principal) fica no lugar da nota (a linha diz a
-//  cooperativa atendida; a nota antiga às vezes diz só o Sescoop, que pagou); linha sem número de nota com data até a última nota
-//  importada fica de fora (ela já está nas notas). Depois da última nota importada, valem as linhas.
+// DE ONDE VEM O FATURAMENTO: faturamentoNF, logo abaixo (nota fiscal emitida, pela data da nota; a mesma conta em todas as telas).
 
 import { corteAtivo } from './cliente-ativo.js';
+import { repartir } from './programas-regras.js';
 
 const TZ = 'America/Sao_Paulo';
 export const arred = (v) => Math.round(Number(v || 0) * 100) / 100;
@@ -65,35 +61,57 @@ export function notasPorNumero(notas) {
   return m;
 }
 
-// Cliente atendido e programa (17/12/2026, Viviane): nota importada sem linha da plataforma fica com as alocações da nota
-// (nota_alocacoes: cliente atendido + programa + valor; uma nota pode ser dividida) e, sem elas, com quem recebeu a nota.
-// Cada item leva `programa` (programaDe(linha) ou o da alocação) e `tomador` (quem recebeu a nota, nas notas importadas).
-export function baseFaturamento({ notas = [], linhas = [], cnpjDe = () => 'principal', alocacoes = [], programaDe = (l) => l.programa_nome || null }) {
-  const porNumero = notasPorNumero(notas);
+// UMA CONTA SÓ DO FATURAMENTO (19/12/2026; antes cada tela somava de um jeito e a Unicred aparecia com R$ 102 mil na Visão da
+// direção, R$ 312 mil nos Relatórios). FATURAMENTO = NOTA FISCAL EMITIDA, pela data da nota (definição da Viviane):
+//  - até a última nota importada (planilha de notas da Contabilizei, 2019 até 02/10/2026, CNPJ principal): as notas importadas;
+//  - depois dela: as linhas da plataforma com nota emitida, pela data da nota (dos dois CNPJs);
+//  - o CNPJ novo (emite pela prefeitura) nunca está nas notas importadas: vale sempre a plataforma;
+//  - plano sem nota fiscal (permuta, script 90), linha cancelada e módulo dado sem nota ainda NÃO são faturamento; plano repetido
+//    conta uma vez (ignorarPlanos).
+// Cliente e programa de cada nota (pedido da Viviane, 17/12/2026): a nota importada fica com as alocações da nota
+// (nota_alocacoes: cliente atendido + programa + valor) > as linhas da plataforma com o mesmo número (a até 90 dias), na proporção
+// do valor de cada linha > quem recebeu a nota (o tomador). Usada pela Visão geral, Visão da direção, Desempenho, Relatórios,
+// Margem, Fechamento e Estudo de investimentos: o mesmo cliente tem o mesmo número em todo lugar.
+// Cada item: { data, mes, valor, empresa_id, cnpj, origem 'nota'|'plataforma', numero, nf, ref, plano, programa, tomador, uf }.
+export function dataDaNota(l) {
+  if (l.nota_emitida_em) return l.nota_emitida_em;
+  if ((l.situacao === 'faturado' || l.situacao === 'recebido') && l.nota_numero) return l.data || null;
+  return null;
+}
+export function faturamentoNF({ notas = [], linhas = [], cnpjDe = () => 'principal', semNota = (l) => !!l.sem_nota, ignorarPlanos = new Map(), alocacoes = [], programaDe = (l) => l.programa_nome || null }) {
   const corte = notas.reduce((m, n) => (n.emissao && n.emissao > m ? n.emissao : m), '');
+  const porNumero = notasPorNumero(notas);
+  const linhasDaNota = new Map();
   const aloc = new Map();
   for (const a of alocacoes) if (a.nota_id) (aloc.get(a.nota_id) || aloc.set(a.nota_id, []).get(a.nota_id)).push(a);
-  const usadas = new Set();
   const itens = [];
   for (const l of linhas) {
-    if (l.situacao === 'cancelado' || !l.data || !l.empresa_id || !(Number(l.valor) > 0)) continue;
+    if (l.situacao === 'cancelado' || ignorarPlanos.has(l.plano_id) || semNota(l) || !(Number(l.valor) > 0)) continue;
     const cnpj = cnpjDe(l) || 'principal';
-    const num = Number(l.nota_numero) || null;
-    const nota = cnpj === 'outro' ? null : notaDaLinha(porNumero, l);
-    let vale;
-    if (cnpj === 'outro') vale = true;                                 // o CNPJ novo nunca está nas notas importadas
-    else if (nota) { vale = true; usadas.add(nota); }                  // a linha fica no lugar da nota
-    else vale = num ? true : l.data > corte;
-    if (vale) itens.push({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor), cnpj, origem: 'plataforma', ref: l.id, nf: num, plano: l.plano_id || null, programa: programaDe(l) || null });
+    if (cnpj === 'principal' && l.empresa_id) { const n = notaDaLinha(porNumero, l); if (n) (linhasDaNota.get(n) || linhasDaNota.set(n, []).get(n)).push(l); }
+    const dia = dataDaNota(l);
+    if (!dia || (cnpj === 'principal' && dia <= corte)) continue;
+    const nf = Number(l.nota_numero) || null;
+    itens.push({ data: dia, mes: mesDe(dia), valor: arred(l.valor), empresa_id: l.empresa_id || null, cnpj, origem: 'plataforma', numero: l.nota_numero || null, nf, ref: l.id, plano: l.plano_id || null, programa: programaDe(l) || null, tomador: null, uf: null });
   }
   for (const n of notas) {
-    if (!n.emissao || !n.empresa_id || usadas.has(n) || n.cancelada_em) continue;
-    const base = { data: n.emissao, cnpj: 'principal', origem: 'nota', ref: n.numero, uf: n.uf || null, tomador: n.empresa_id };
+    if (!n.emissao || !(Number(n.valor) > 0) || n.cancelada_em) continue;
+    const base = { data: n.emissao, mes: mesDe(n.emissao), cnpj: 'principal', origem: 'nota', numero: n.numero, nf: Number(n.numero) || null, ref: n.numero, plano: null, tomador: n.empresa_id || null, nota_id: n.id || null, uf: n.uf || null };
     const al = n.id ? aloc.get(n.id) : null;
-    if (al && al.length) { for (const a of al) itens.push({ ...base, empresa_id: a.empresa_id || n.empresa_id, valor: Number(a.valor || 0), programa: a.programa_nome || null }); continue; }
-    itens.push({ ...base, empresa_id: n.empresa_id, valor: Number(n.valor || 0), programa: null });
+    if (al && al.length) { for (const a of al) itens.push({ ...base, valor: arred(a.valor), empresa_id: a.empresa_id || n.empresa_id || null, programa: a.programa_nome || null, alocada: true }); continue; }
+    const ls = linhasDaNota.get(n);
+    if (ls && ls.length) { for (const p of repartir(n.valor, ls)) itens.push({ ...base, valor: arred(p.valor), empresa_id: p.empresa_id || n.empresa_id || null, programa: programaDe(p) || null, plano: p.plano_id || null }); continue; }
+    itens.push({ ...base, valor: arred(n.valor), empresa_id: n.empresa_id || null, programa: null });
   }
   return { itens: itens.sort((a, b) => a.data.localeCompare(b.data)), corte };
+}
+// Os relatórios usam a mesma conta (o nome antigo continua valendo para quem já chamava)
+export const baseFaturamento = (args) => faturamentoNF(args);
+// faturado de cada mês (AAAA-MM → valor), de um CNPJ ou dos dois
+export function faturadoPorMes(itens, cnpj = 'todos') {
+  const m = new Map();
+  for (const x of itens) if (cnpj === 'todos' || x.cnpj === cnpj) m.set(x.mes, arred((m.get(x.mes) || 0) + x.valor));
+  return m;
 }
 
 // Faturado por programa no período (o programa de cada item: ver baseFaturamento): valor, quantos lançamentos e quantos clientes

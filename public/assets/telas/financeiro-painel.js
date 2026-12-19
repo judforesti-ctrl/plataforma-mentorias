@@ -32,7 +32,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
   };
 
   // ---- números de base ----
-  const ctxMes = { inicio: d.config.inicio, linhas: d.receber, meses: d.meses };
+  const ctxMes = d.ctxMes || { inicio: d.config.inicio, linhas: d.receber, meses: d.meses };
   const mesesDoAno = Array.from({ length: Number(mesAtual.slice(5)) }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
   const faturadoAno = F.soma(mesesDoAno, (m) => F.faturadoNoMes(m, ctxMes));
   const despAno = d.despesas.filter((x) => x.data >= `${ano}-01-01` && x.data <= hoje && x.categoria !== 'socia');
@@ -113,10 +113,15 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
 
   // ---- melhores clientes ----
   const estadoCli = { por: 'faturado', periodo: 'ano' };
-  const periodos = { ano: [`Este ano até hoje`, `${ano}-01-01`, hoje], doze: ['Últimos 12 meses', F.somarDias(hoje, -365), hoje], anoTodo: [`${ano} inteiro (com o previsto)`, `${ano}-01-01`, `${ano}-12-31`] };
+  const periodos = { ano: [`Este ano até hoje`, `${ano}-01-01`, hoje], doze: ['Últimos 12 meses', F.somarDias(hoje, -365), hoje], anoTodo: [`${ano} inteiro (notas + o que falta faturar)`, `${ano}-01-01`, `${ano}-12-31`] };
+  // faturado de cada cliente = notas fiscais emitidas (d.fat, a mesma conta do Desempenho e dos Relatórios). No "ano inteiro"
+  // entram também as linhas dos planos ainda sem nota (módulos e parcelas do ano que faltam faturar).
+  const aFaturar = () => d.receber.filter((l) => l.situacao === 'aberto' && !l.sem_nota && !l.nota_emitida_em && l.empresa_id && l.data && !(d.repetidos && d.repetidos.has(l.plano_id)))
+    .map((l) => ({ empresa_id: l.empresa_id, data: l.data, valor: Number(l.valor || 0) }));
   const desenharClientes = () => {
     const [rotulo, de, ate] = periodos[estadoCli.periodo];
-    const lista = F.rankingClientes({ linhas: d.receber, despesas: d.despesas, de, ate, empresaDaDespesa, pct: d.aliquota.pct }).filter((c) => c.faturado > 0)
+    const itens = d.fat ? (estadoCli.periodo === 'anoTodo' ? d.fat.itens.concat(aFaturar()) : d.fat.itens) : null;
+    const lista = F.rankingClientes({ itens, linhas: d.receber, despesas: d.despesas, de, ate, empresaDaDespesa, pct: d.aliquota.pct }).filter((c) => c.faturado > 0)
       .sort((a, b) => b[estadoCli.por] - a[estadoCli.por]);
     const top = lista.slice(0, 10);
     const maior = Math.max(1, ...top.map((c) => Math.abs(c[estadoCli.por])));
@@ -131,7 +136,7 @@ export async function painelDirecao(d, el, recarregar, mentores, { socia = false
           <span>${i + 1}. ${esc(d.empresa(c.empresa_id).nome)}</span>
           <span class="fn-trilho"><i style="width:${Math.max(0, Math.round(c[estadoCli.por] / maior * 100))}%${c[estadoCli.por] < 0 ? ';background:var(--erro)' : ''}"></i></span>
           <span class="fn-v">${estadoCli.por === 'faturado' ? mil(c.faturado) : `${mil(c.margem)} · ${pct(c.margem_pct)}`}</span></div>`).join('')}</div>
-        <p class="peq apagado mt">Margem = faturado − custos ligados ao cliente (mentores, viagens, impressão, material) − imposto (${pct(d.aliquota.pct)}). Ainda sem as horas das sócias e a viagem estimada (etapa 4). Passe o mouse para ver os números.</p>` : `<p class="apagado mt">Nenhum faturamento em: ${esc(rotulo.toLowerCase())}.</p>`}`;
+        <p class="peq apagado mt">Faturado = notas fiscais emitidas, com o cliente atendido (a mesma conta do Desempenho e dos Relatórios). Margem = faturado − custos ligados ao cliente (mentores, viagens, impressão, material) − imposto (${pct(d.aliquota.pct)}). Sem as horas das sócias: a margem de cada programa, com elas, está na aba <a href="#/financeiro/margem">Margem</a>. Passe o mouse para ver os números.</p>` : `<p class="apagado mt">Nenhum faturamento em: ${esc(rotulo.toLowerCase())}.</p>`}`;
     box.querySelectorAll('[data-por]').forEach((b) => b.addEventListener('click', () => { estadoCli.por = b.dataset.por; desenharClientes(); }));
     box.querySelector('#pn-periodo').addEventListener('change', (ev) => { estadoCli.periodo = ev.target.value; desenharClientes(); });
     el.querySelector('#pn-concentracao').innerHTML = `<b>${tot ? pct(tres / tot * 100) : '—'}</b><span>do faturamento (${esc(rotulo.toLowerCase())}) nos 3 maiores clientes${tot && tres / tot > 0.5 ? ' · <b style="font-size:13px;color:var(--erro)">muito concentrado</b>' : ''}</span>`;
@@ -260,7 +265,9 @@ async function caixaEAvisos(d, el, { mentores, socia, ultimos, fixo, outrosMedia
       if (v && (pagar >= hoje || m === F.somarMeses(mesAtual, -1))) movs.push({ dia: depois(pagar), valor: -v, rotulo: `Mentores parceiros de ${F.nomeMes(m)}`, tipo: 'mentores' });
     }
     const jaPagou = d.despesas.some((x) => x.categoria === 'impostos' && F.mesDe(x.data) === F.somarMeses(m, 1));
-    const fat = F.faturadoNoMes(m, { inicio: d.config.inicio, linhas: d.receber, meses: d.meses }) || 0;
+    // imposto do mês: sobre as notas já emitidas + o que ainda falta faturar daquele mês (módulos e parcelas sem nota)
+    const fat = (F.faturadoNoMes(m, d.ctxMes || { inicio: d.config.inicio, linhas: d.receber, meses: d.meses }) || 0)
+      + (d.fat ? F.soma(d.receber.filter((l) => l.situacao === 'aberto' && !l.sem_nota && !l.nota_emitida_em && F.mesDe(l.data) === m), (l) => l.valor) : 0);
     if (imp >= hoje && imp <= fim && !jaPagou && fat) movs.push({ dia: imp, valor: -F.impostoSobre(fat, d.aliquota.pct), rotulo: `Imposto sobre ${F.nomeMes(m)} (${String(d.aliquota.pct).replace('.', ',')}%)`, tipo: 'imposto' });
   }
   for (const m of meses) {

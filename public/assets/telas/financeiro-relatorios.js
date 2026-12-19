@@ -5,8 +5,8 @@
 //  8) clientes novos, recorrentes e inativos · 9) concentração nos 5 e 10 maiores.
 // 17/12/2026 (Viviane): cliente = quem foi ATENDIDO (não quem recebeu a nota), com a razão social embaixo, e 10) faturamento por
 // programa. Cliente e programa de cada nota em Financeiro → Notas fiscais (nota_alocacoes, script 98).
-// Contas em ../relatorios-financeiros.js (testadas no Node). Faturamento = notas fiscais importadas + linhas da plataforma, sem
-// contar duas vezes (ver o começo de relatorios-financeiros.js).
+// Contas em ../relatorios-financeiros.js (testadas no Node). Faturamento = notas fiscais emitidas, a conta única faturamentoNF
+// (desde 19/12/2026; antes os relatórios também contavam módulos dados ainda sem nota).
 import { sb, esc, dataBR, hojeISO, avisar, explicarErro } from '../base.js';
 import { dinheiro, norm } from './vendas.js';
 import * as R from '../relatorios-financeiros.js';
@@ -103,7 +103,7 @@ export async function abaRelatorios(ctx, d, el) {
         <select id="rf-cnpj" aria-label="CNPJ" data-busca="nao"><option value="todos">Os dois CNPJs</option>${['principal', 'outro'].map((k) => `<option value="${k}"${k === est.cnpj ? ' selected' : ''}>${esc(d.cnpjs[k].apelido || d.cnpjs[k].nome)}</option>`).join('')}</select>
         <span style="flex:1"></span><button class="btn peq" type="button" id="rf-excel">Baixar em Excel</button></div>
       <nav class="chips" aria-label="Ir para o relatório" style="margin-bottom:12px">${SECOES.map(([k, n]) => `<a class="btn peq" href="#rf-${k}" data-pular="${k}">${n}</a>`).join('')}</nav>
-      <p class="peq apagado" style="margin:-4px 0 12px">${esc(fx.nome)} · ${cnpjNome(est.cnpj)}. Faturamento = notas fiscais emitidas até ${dataBR(base.corte)} + o que está no Financeiro da plataforma depois disso, pela data do módulo ou da parcela.</p>
+      <p class="peq apagado" style="margin:-4px 0 12px">${esc(fx.nome)} · ${cnpjNome(est.cnpj)}. Faturamento = notas fiscais emitidas, pela data da nota, com o cliente atendido (até ${dataBR(base.corte)}, as notas importadas; depois, as notas marcadas no Financeiro). A mesma conta da Visão geral e do Desempenho.</p>
       <div class="grade g4">
         <div class="cartao numero destaque"><b>${dinheiro(total)}</b><span>faturado no período</span></div>
         <div class="cartao numero"><b>${clientes.length}</b><span>clientes que compraram</span></div>
@@ -179,7 +179,7 @@ export async function abaRelatorios(ctx, d, el) {
 
       <details class="cartao mt"><summary><b>Como os números são feitos</b></summary><ul class="peq" style="margin:8px 0 0 18px">
         <li>Cliente = quem foi atendido, mesmo quando a nota saiu para outro (o Sescoop ou o Instituto Cresol, que pagam pelas cooperativas). Nota dividida entre várias cooperativas conta a parte de cada uma.</li>
-        <li>Faturamento: notas fiscais importadas (CNPJ ${esc(d.cnpjs.principal.apelido || 'principal')}, até ${dataBR(base.corte)}) + linhas do Financeiro (os dois CNPJs) pela data do módulo ou da parcela. A linha que já tem o número de uma nota importada fica no lugar da nota, sem contar duas vezes. Canceladas não contam; o que ainda vai acontecer também não (só até hoje).</li>
+        <li>Faturamento = nota fiscal emitida, pela data da nota: as notas importadas (CNPJ ${esc(d.cnpjs.principal.apelido || 'principal')}, até ${dataBR(base.corte)}) e, depois, as notas marcadas no Financeiro (os dois CNPJs). Cada nota fica com o cliente atendido e o programa (Financeiro → Notas fiscais). Módulo dado e ainda sem nota não conta; permuta (plano sem nota fiscal) e nota cancelada também não. A mesma conta da Visão geral, da Visão da direção e do Desempenho.</li>
         <li>Encontros e horas: só o que está na plataforma (turmas e mentorias cadastradas). Módulo sem duração: presencial 8 h, online 3 h. Sessão sem duração: a do programa, senão 60 min.</li>
         <li>Sistema e segmento vêm do cadastro do cliente; sem segmento, cooperativa de crédito é reconhecida pelo sistema. Estado: o do cadastro, senão o da última nota.</li>
         <li>Novo = primeira compra da história dentro do período. Recorrente = comprou no período e já tinha comprado antes. Inativo = comprou antes e nada no período.</li></ul></details>`;

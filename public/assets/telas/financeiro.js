@@ -9,6 +9,7 @@ import { janela, faltaScript } from './agenda-dados.js';
 import { dinheiro, norm } from './vendas.js';
 import * as F from '../financeiro-regras.js';
 import * as PR from '../programas-regras.js';
+import * as R from '../relatorios-financeiros.js';
 
 const ABAS = [['geral', 'Visão geral'], ['desempenho', 'Desempenho'], ['relatorios', 'Relatórios'], ['previsao', 'Previsão'], ['conferir', 'Conferir'], ['emitir', 'Emitir nota'], ['receber', 'A receber'], ['notas', 'Notas fiscais'], ['pagamentos', 'Agenda de pagamentos'], ['planos', 'Turmas e mentorias'], ['margem', 'Margem'], ['despesas', 'Despesas'], ['extratos', 'Extratos'], ['mentores', 'Mentores'], ['fechamento', 'Fechamento']];
 // sócia = administração que também é mentora (a Cintia não é): só elas veem o fechamento e a distribuição
@@ -32,7 +33,9 @@ export async function carregar() {
   const pedir = (t, sel = '*', f = (q) => q) => f(sb.from(t).select(sel));
   // empresas passam de 1.000 (prospecção): o Supabase devolve no máximo 1.000 por pedido, então lê em páginas
   const pedirTodas = async (t, sel) => { const out = []; for (let de = 0; de < 50000; de += 1000) { const r = await sb.from(t).select(sel).order('id').range(de, de + 999); if (r.error) return r; out.push(...(r.data || [])); if ((r.data || []).length < 1000) break; } return { data: out, error: null }; };
-  const [planos, receber, despesas, fixas, meses, config, empresas, turmas, programas, modulos, oportunidades, perfis, extratos, pendentes, notasNovas, recadosNovos] = await Promise.all([
+  // notas fiscais e o cliente/programa de cada uma (script 98): o faturamento de todas as abas sai delas (faturamentoNF)
+  const lerNotas = () => pedirTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor, uf, cancelada_em').then((r) => (r.error ? pedirTodas('notas_fiscais', 'id, numero, emissao, empresa_id, valor, uf') : r));
+  const [planos, receber, despesas, fixas, meses, config, empresas, turmas, programas, modulos, oportunidades, perfis, extratos, pendentes, notasNovas, recadosNovos, notasNF, alocacoes] = await Promise.all([
     pedir('fin_planos'), pedir('fin_receber'), pedir('fin_despesas', '*', (q) => q.gte('data', `${F.somarMeses(hojeISO().slice(0, 7), -24)}-01`)),
     pedir('fin_despesas_fixas'), pedir('fin_meses'), pedir('configuracoes', 'valor', (q) => q.eq('chave', 'financeiro').maybeSingle()),
     pedirTodas('empresas', 'id, nome, cnpj, razao_social'), pedir('turmas', 'id, nome, empresa_id, status, inicio, fim_previsto, formato, local, viagem_padrao'),
@@ -45,6 +48,7 @@ export async function carregar() {
     pedir('fin_notas_mentor', 'id', (q) => q.eq('situacao', 'recebida')),
     // recados dos mentores sobre pagamento ainda não vistos (script 60)
     pedir('fin_mentor_recados', 'id', (q) => q.is('lido_em', null)),
+    lerNotas(), pedirTodas('nota_alocacoes', 'id, nota_id, empresa_id, programa_nome, valor, conferir'),
   ]);
   const falta = [planos, receber, despesas, fixas, meses].some((r) => r.error && faltaScript(r.error));
   for (const r of [planos, receber, despesas, fixas, meses, config, empresas, turmas, programas, modulos, oportunidades]) if (r.error && !faltaScript(r.error)) throw r.error;
@@ -69,6 +73,14 @@ export async function carregar() {
   // programa de cada linha para os relatórios (pedido da Viviane, 17/12/2026; script 98): o da linha > o do plano > sugestão pelo nome
   d.programaDe = (l) => { const p = d.plano(l.plano_id); return PR.programaDaLinha(l, p, { turma: p && d.turmas.find((t) => t.id === p.turma_id), programa: p && d.programas.find((x) => x.id === p.programa_id) }); };
   d.listaProgramas = () => PR.listaDeProgramas(d.planos.map((p) => p.programa_nome), d.receber.map((l) => l.programa_nome));
+  // FATURAMENTO = NOTA FISCAL EMITIDA, a mesma conta em todas as abas (19/12/2026: a Visão da direção somava só as linhas dos
+  // planos e mostrava a Unicred com R$ 102 mil e nem listava o Sicoob Centro BR). Sem as notas (erro ao ler), fica o jeito antigo.
+  d.repetidos = R.planosRepetidos(d.planos, d.receber);
+  d.notasNF = notasNF.error ? null : notasNF.data || [];
+  d.alocacoes = alocacoes.error ? [] : alocacoes.data || [];
+  d.fat = d.notasNF ? R.faturamentoNF({ notas: d.notasNF, linhas: d.receber, cnpjDe: d.cnpjDe, ignorarPlanos: d.repetidos, alocacoes: d.alocacoes, programaDe: d.programaDe }) : null;
+  d.fatPorMes = d.fat ? R.faturadoPorMes(d.fat.itens) : null;
+  d.ctxMes = { inicio: d.config.inicio, linhas: d.receber, meses: d.meses, porMes: d.fatPorMes };
   // quem recebe a nota: o pagador do plano (Sescoop, Instituto Cresol…) ou o próprio cliente. Uma nota pode juntar linhas de
   // clientes diferentes quando quem recebe é o mesmo (a nota do Instituto Cresol que paga o Ativa Idade de 3 cooperativas)
   d.tomadorDe = (l) => { const p = d.plano(l.plano_id); const doc = String((p && p.pagador_cnpj) || '').replace(/\D/g, '');
@@ -79,7 +91,7 @@ export async function carregar() {
     : d.perfis.filter((p) => p.ativo !== false && SOCIAS_NOMES.test(p.nome || ''));
   d.aConferir = { planos: d.planos.filter((p) => p.conferir), despesas: d.despesas.filter((x) => x.conferir) };
   // imposto: a alíquota real dos 3 últimos meses (Simples pago ÷ faturado); sem histórico, a de Ajustes
-  const real = F.aliquotaReal({ despesas: d.despesas, hoje: hojeISO(), faturado: (m) => F.faturadoNoMes(m, { inicio: d.config.inicio, linhas: d.receber, meses: d.meses }) });
+  const real = F.aliquotaReal({ despesas: d.despesas, hoje: hojeISO(), faturado: (m) => F.faturadoNoMes(m, d.ctxMes) });
   d.aliquota = real ? { ...real, estimada: false } : { pct: Number(d.config.imposto_pct) || 0, estimada: true };
   // reembolsos que o cliente paga e ainda não foram cobrados (coluna do script 55)
   d.temReembolso = d.despesas.some((x) => 'reembolso_receber_id' in x);
@@ -188,7 +200,7 @@ const modulosSemLinha = (d, plano) => (plano.modo !== 'modulo' || !plano.turma_i
 function abaGeral(d, el, recarregar, mesParam) {
   const hoje = hojeISO();
   const mes = /^\d{4}-\d{2}$/.test(mesParam || '') ? mesParam : hoje.slice(0, 7);
-  const ctxMes = { inicio: d.config.inicio, linhas: d.receber, meses: d.meses };
+  const ctxMes = d.ctxMes;
   const faturado = F.faturadoNoMes(mes, ctxMes);
   const meta = (d.meses.find((m) => m.mes === mes) || {}).meta;
   const anoPassado = F.faturadoNoMes(F.somarMeses(mes, -12), ctxMes);
@@ -201,12 +213,12 @@ function abaGeral(d, el, recarregar, mesParam) {
   const despesas = F.soma(despMes, (x) => x.valor);
   const faltaPlano = semPlano(d);
   const novos = d.planos.map((p) => ({ p, ms: modulosSemLinha(d, p) })).filter((x) => x.ms.length);
-  const antesDoInicio = mes < d.config.inicio;
+  const antesDoInicio = !d.fatPorMes && mes < d.config.inicio;
 
   const ano = mes.slice(0, 4);
   const doAno = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`).map((m) => ({ m, v: F.faturadoNoMes(m, ctxMes), meta: (d.meses.find((x) => x.mes === m) || {}).meta }));
   const maior = Math.max(1, ...doAno.map((x) => Math.max(Number(x.v || 0), Number(x.meta || 0))));
-  const anos = [...new Set(d.meses.map((m) => m.mes.slice(0, 4)).concat(ano))].sort();
+  const anos = [...new Set(d.meses.map((m) => m.mes.slice(0, 4)).concat(ano).concat(d.fatPorMes ? [...d.fatPorMes.keys()].map((m) => m.slice(0, 4)) : []))].filter((a) => a >= '2021').sort();
   const totalAno = (a) => F.soma(Array.from({ length: 12 }, (_, i) => F.faturadoNoMes(`${a}-${String(i + 1).padStart(2, '0')}`, ctxMes)));
 
   el.innerHTML = `
@@ -246,7 +258,7 @@ function abaGeral(d, el, recarregar, mesParam) {
             <span>${maiuscula(F.nomeMes(x.m, true).slice(0, 3))}</span>
             <span class="fn-trilho"><i style="width:${Math.round(Number(x.v || 0) / maior * 100)}%"></i>${x.meta ? `<em style="left:${Math.round(Number(x.meta) / maior * 100)}%"></em>` : ''}</span>
             <span class="fn-v">${x.v == null ? '—' : `${Math.round(x.v / 1000).toLocaleString('pt-BR')} mil`}</span></a>`).join('')}</div>
-        <p class="peq apagado mt">Barra = faturado · traço = meta do mês. Clique num mês para ver os números dele.</p>
+        <p class="peq apagado mt">Barra = faturado (notas fiscais emitidas no mês, a mesma conta do Desempenho e dos Relatórios) · traço = meta do mês. Clique num mês para ver os números dele.</p>
         <div class="tabela mt"><table><thead><tr><th>Ano</th><th style="text-align:right">Faturado</th></tr></thead><tbody>
           ${anos.map((a) => `<tr><td>${a}</td><td style="text-align:right" class="fn-num">${dinheiro(totalAno(a))}</td></tr>`).join('')}</tbody></table></div>
       </div>
@@ -262,9 +274,10 @@ function abaGeral(d, el, recarregar, mesParam) {
 function blocoPorCnpj(d, mes, { aEmitir, aReceber, atrasado }) {
   const doCnpj = (k, lista) => lista.filter((l) => d.cnpjDe(l) === k);
   const linhas = F.CHAVES_CNPJ.map((k) => {
-    const doMes = doCnpj(k, d.receber.filter((l) => l.situacao !== 'cancelado' && F.mesDe(l.data) === mes));
     const receb = doCnpj(k, d.receber.filter((l) => l.situacao === 'recebido' && F.mesDe(l.recebido_em) === mes));
-    return { k, faturado: F.soma(doMes, (l) => l.valor), recebido: F.soma(receb, (l) => l.valor_recebido ?? l.valor),
+    const faturado = d.fat ? F.soma(d.fat.itens.filter((x) => x.cnpj === k && x.mes === mes), (x) => x.valor)
+      : F.soma(doCnpj(k, d.receber.filter((l) => l.situacao !== 'cancelado' && F.mesDe(l.data) === mes)), (l) => l.valor);
+    return { k, faturado, recebido: F.soma(receb, (l) => l.valor_recebido ?? l.valor),
       aReceber: F.soma(doCnpj(k, aReceber), (l) => l.valor), atrasado: F.soma(doCnpj(k, atrasado), (l) => l.valor), aEmitir: F.soma(doCnpj(k, aEmitir), (l) => l.valor), nEmitir: doCnpj(k, aEmitir).length };
   });
   return `<div class="cartao mt"><h3>Separado por CNPJ</h3>
@@ -274,7 +287,7 @@ function blocoPorCnpj(d, mes, { aEmitir, aReceber, atrasado }) {
       <td class="fn-num" style="text-align:right">${x.nEmitir ? `${dinheiro(x.aEmitir)}<br><small>${x.nEmitir} linha${x.nEmitir > 1 ? 's' : ''}</small>` : '—'}</td></tr>`; }).join('')}
     </tbody></table></div>
     <p class="peq apagado mt">As notas emitidas esperando pagamento ficam só em <a href="#/financeiro/receber">A receber</a>.</p>
-    ${mes < d.config.inicio ? `<p class="peq apagado mt">Antes de ${F.nomeMes(d.config.inicio)} o total do mês vem da planilha (sem CNPJ); aqui aparecem só as linhas que estão na plataforma.</p>` : ''}</div>`;
+    ${!d.fat && mes < d.config.inicio ? `<p class="peq apagado mt">Antes de ${F.nomeMes(d.config.inicio)} o total do mês vem da planilha (sem CNPJ); aqui aparecem só as linhas que estão na plataforma.</p>` : ''}</div>`;
 }
 
 function barrasCategorias(lista) {
@@ -1179,7 +1192,7 @@ function janelaMeses(d, ano, recarregar) {
   const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
   const de = (m) => d.meses.find((x) => x.mes === m) || {};
   const j = janela(`Metas e meses antigos · ${ano}`, `<form novalidate>
-    <p class="apagado">A meta vale para qualquer mês. O faturado só conta nos meses antes de ${F.nomeMes(d.config.inicio)}; depois disso, a plataforma soma sozinha.</p>
+    <p class="apagado">${d.fat ? 'A meta vale para qualquer mês. O faturado de cada mês vem das notas fiscais emitidas; o "Faturado (planilha)" fica guardado só para comparar (aparece no Desempenho, na coluna da planilha de controle).' : `A meta vale para qualquer mês. O faturado só conta nos meses antes de ${F.nomeMes(d.config.inicio)}; depois disso, a plataforma soma sozinha.`}</p>
     <div class="linha mt"><button class="btn peq" type="button" data-ano="${Number(ano) - 1}">‹ ${Number(ano) - 1}</button><button class="btn peq" type="button" data-ano="${Number(ano) + 1}">${Number(ano) + 1} ›</button></div>
     <div class="tabela mt"><table><thead><tr><th>Mês</th><th>Faturado (planilha)</th><th>Meta</th></tr></thead><tbody>
       ${meses.map((m) => `<tr><td>${maiuscula(F.nomeMes(m))}</td>

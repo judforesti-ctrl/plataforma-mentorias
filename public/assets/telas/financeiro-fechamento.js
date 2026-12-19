@@ -16,7 +16,7 @@ export const ehSocia = (perfil) => perfil && perfil.papel === 'admin' && !!perfi
 
 // Números do mês (vivos)
 export function numerosDoMes(d, mes) {
-  const faturado = F.faturadoNoMes(mes, { inicio: d.config.inicio, linhas: d.receber, meses: d.meses }) || 0;
+  const faturado = F.faturadoNoMes(mes, d.ctxMes || { inicio: d.config.inicio, linhas: d.receber, meses: d.meses }) || 0;
   return F.fechamento({ faturado, despesas: d.despesas.filter((x) => F.mesDe(x.data) === mes), socias: d.socias, cfg: F.custos(d.config) });
 }
 
@@ -61,7 +61,7 @@ export async function abaFechamento(ctx, d, el, recarregar, params) {
           ${linha(`Caixa da empresa (${pct(n.caixa_pct)})`, n.caixa)}
           <tr class="fn-forte"><td>Para distribuir</td><td class="fn-num" style="text-align:right">${dinheiro(n.distribuir)}</td></tr>
         </tbody></table></div>
-        <p class="peq apagado mt">Faturamento pela data dos módulos e parcelas${mes < d.config.inicio ? ' (antes do início do Financeiro: o da planilha)' : ''}. Impostos = os pagos no mês (despesas do tipo Impostos; INSS pelo nome). O pró-labore sai antes do líquido e volta inteiro para cada sócia. Despesa pessoal de sócia sai do que ela tem a receber.</p>
+        <p class="peq apagado mt">${d.fat ? 'Faturamento = notas fiscais emitidas no mês (a mesma conta do Desempenho e dos Relatórios).' : `Faturamento pela data dos módulos e parcelas${mes < d.config.inicio ? ' (antes do início do Financeiro: o da planilha)' : ''}.`} Impostos = os pagos no mês (despesas do tipo Impostos; INSS pelo nome). O pró-labore sai antes do líquido e volta inteiro para cada sócia. Despesa pessoal de sócia sai do que ela tem a receber.</p>
         ${salvo ? `<p class="peq apagado">Fechado por ${esc((d.pessoa(salvo.fechado_por) || {}).nome || '—')} em ${dataHoraBR(salvo.fechado_em)}. Os números ficaram guardados como estavam.</p>` : ''}
         <div class="linha mt">${semScript ? '' : salvo ? '<button class="btn" type="button" id="fc-reabrir">Reabrir o mês</button>' : '<button class="btn pri" type="button" id="fc-fechar">Fechar o mês</button>'}</div>
       </div>

@@ -1882,6 +1882,22 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   (15%) no jeito do imposto do DRE (número no texto vira imposto_pct).
   Testes (fora do git): /home/claude/teste-ui (dre.mjs, ticket.mjs no Node com db.json de 18/12; t.py e t7.py no Chrome sem janela:
   fluxo nos 4 períodos, abrir cliente, possíveis, estado clicável, respostas da Vivi).
+- UMA CONTA SÓ DO FATURAMENTO (2026-12-19, sem script; reclamação da Juliana com print da Visão da direção: "a Unicred já faturou
+  mais de 140 mil este ano, por que o painel está errado?" e "o Sicoob Centro Norte Brasileiro nem está na lista"). CAUSA: cada tela
+  somava de um jeito: "Melhores clientes", concentração, ticket e margem do ano (Visão da direção), o faturado do mês, as barras do
+  ano, o total por ano e o bloco por CNPJ (Visão geral), a alíquota real e o Fechamento usavam SÓ as linhas dos planos pela data do
+  módulo (a Unicred tinha R$ 102 mil das turmas de nov/dez e ficavam de fora as 9 notas de R$ 23.400 de mar/abr; o Centro BR, 20
+  notas e R$ 196.872 até 15/07, não tem plano e sumia); os Relatórios contavam também módulos dados ainda sem nota; só o Desempenho
+  usava a nota emitida. AGORA: `faturamentoNF` + `dataDaNota` moram em relatorios-financeiros.js (desempenho-regras.js reexporta;
+  `baseFaturamento` virou a mesma conta) e os itens levam também nf, plano e uf. financeiro.js carregar() lê notas_fiscais e
+  nota_alocacoes (em páginas) e monta `d.fat` (itens), `d.fatPorMes` (`R.faturadoPorMes`), `d.repetidos` e `d.ctxMes`;
+  `F.faturadoNoMes(mes, { porMes })` usa as notas (sem as notas, o jeito antigo); `F.rankingClientes({ itens })`. Na Visão da
+  direção, "2026 inteiro" = notas + as linhas ainda sem nota do ano; o imposto previsto no caixa de 90 dias = notas do mês + o que
+  falta faturar dele. O Fechamento passa a usar a nota emitida (outubro: R$ 184.185,36 em vez dos R$ 182.960,36 da planilha; nenhum
+  mês estava fechado em fin_fechamentos). Conferido com os dados de 18/12 (iguais aos do banco em 19/12): 2026 = R$ 1.766.366,97 em
+  todas as abas (Relatórios antes 1.794.651,97); Unicred R$ 312.765, Centro BR R$ 196.872, Crefaz R$ 173.920. Regra para tela nova:
+  faturamento SEMPRE de `d.fat`/`faturamentoNF`, nunca somando fin_receber. Teste (fora do git): /home/claude/teste-ui/comparar2.mjs
+  (antigo × novo por tela) e t8.py.
 - RETROSPECTIVA 2026 DENTRO DA PLATAFORMA (2026-12-16, script 93; pedido da Juliana: "todos os mentores, na próxima vez que
   entrarem na plataforma, já recebam suas retrospectivas; a Cintia também, e as sócias também"). As retrospectivas são páginas
   stories feitas FORA do repositório (projeto da conversa "Retrospectiva 2026"; site próprio retrospectiva-mentorei.netlify.app,

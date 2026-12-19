@@ -164,7 +164,11 @@ export function linhaContabilidade(n) {
 // ---------- números do mês ----------
 // Faturamento do mês: antes do "inicio" do Financeiro vale a planilha; dali em diante, as linhas da plataforma pela data
 // (módulo dado ou parcela do mês), menos as canceladas.
-export function faturadoNoMes(mes, { inicio, linhas, meses }) {
+// Faturado do mês = notas fiscais emitidas (porMes, montado por faturadoPorMes em relatorios-financeiros.js a partir de
+// faturamentoNF: a mesma conta do Desempenho e dos Relatórios). Só sem as notas (tabela que não abriu) vale o jeito antigo:
+// a planilha antes do início do Financeiro e, depois, as linhas pela data do módulo ou da parcela.
+export function faturadoNoMes(mes, { inicio, linhas, meses, porMes = null }) {
+  if (porMes) return porMes.get(mes) || 0;
   if (inicio && mes < inicio) { const m = meses.find((x) => x.mes === mes); return m && m.faturado_planilha != null ? Number(m.faturado_planilha) : null; }
   return soma(linhas.filter((l) => l.situacao !== 'cancelado' && mesDe(l.data) === mes), (l) => l.valor);
 }
@@ -369,14 +373,16 @@ export const impostoSobre = (valor, pct) => arred(Number(valor || 0) * Number(pc
 export const comImpostoIncluido = (valor, pct) => (Number(pct) >= 100 ? null : arred(Number(valor || 0) / (1 - Number(pct || 0) / 100)));
 
 // ---------- visão da direção (30/10: pedido dela, "como CEO, o que devo ter à vista") ----------
-// Faturado, custos diretos, imposto e margem de cada cliente no período [de, ate]. Faturado = linhas a receber (não canceladas)
-// pela data; custos = despesas ligadas ao cliente (direto ou pela turma/programa; empresaDaDespesa resolve), menos impostos
+// Faturado, custos diretos, imposto e margem de cada cliente no período [de, ate]. Faturado = itens de faturamentoNF (notas
+// fiscais emitidas, com o cliente atendido; 19/12/2026: antes eram só as linhas da plataforma, e a Unicred e o Sicoob Centro BR,
+// com notas de antes dos planos, apareciam com menos ou nem apareciam); sem itens, as linhas a receber pela data (jeito antigo); custos = despesas ligadas ao cliente (direto ou pela turma/programa; empresaDaDespesa resolve), menos impostos
 // (entram pela alíquota) e despesas pessoais das sócias. pct = alíquota real do imposto.
-export function rankingClientes({ linhas, despesas, de, ate, empresaDaDespesa, pct = 0 }) {
+export function rankingClientes({ itens = null, linhas = [], despesas, de, ate, empresaDaDespesa, pct = 0 }) {
   const por = new Map();
   const pega = (id) => { if (!por.has(id)) por.set(id, { empresa_id: id, faturado: 0, custos: 0 }); return por.get(id); };
   const dentro = (dia) => dia && dia >= de && dia <= ate;
-  for (const l of linhas) if (l.situacao !== 'cancelado' && l.empresa_id && dentro(l.data)) pega(l.empresa_id).faturado += Number(l.valor || 0);
+  if (itens) { for (const x of itens) if (x.empresa_id && dentro(x.data)) pega(x.empresa_id).faturado += Number(x.valor || 0); }
+  else for (const l of linhas) if (l.situacao !== 'cancelado' && l.empresa_id && dentro(l.data)) pega(l.empresa_id).faturado += Number(l.valor || 0);
   for (const x of despesas) {
     if (x.categoria === 'impostos' || x.categoria === 'socia' || !dentro(x.data)) continue;
     const id = empresaDaDespesa(x);
