@@ -73,9 +73,10 @@ export default async (req) => {
     if (!lista(pq).length) return;
     filtroAluno = `&id=eq.${b.participante}`;
   }
-  const sq = await supa(`/rest/v1/aovivo_sessoes?id=eq.${sessao}&select=titulo,fase,modulo_id`);
+  const sq = await supa(`/rest/v1/aovivo_sessoes?id=eq.${sessao}&select=titulo,fase,modulo_id,educador_id`);
   const s = lista(sq)[0];
   if (!s || s.fase !== 'encerrada') return;
+  if (s.educador_id) return; // Dinamiquei grátis (script 109): aula de educador de fora não manda e-mail da Mentorei
 
   // separa cada aluno antes de mandar (quem já está na lista não recebe de novo, nem se a função for chamada duas vezes)
   const agora = new Date().toISOString();

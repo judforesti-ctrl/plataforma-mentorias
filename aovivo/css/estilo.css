@@ -1114,3 +1114,17 @@ html.com-ferramenta, html.com-ferramenta body { overflow: hidden; }
 .pendente.leve { background: rgba(207,247,232,.06); border-color: var(--borda); padding: 10px 14px; }
 .pendente.leve b { font-size: 15px; }
 .pendente.leve p { margin-bottom: 8px; }
+
+/* ---------- Dinamiquei grátis (script 109) ---------- */
+.faixa-plano { margin: 0 0 16px; padding: 10px 14px; border-radius: 14px; background: rgba(168, 219, 10, .08); border: 1px solid rgba(168, 219, 10, .35);
+  color: var(--texto-2); font-size: 14px; line-height: 1.5; }
+.faixa-plano b { color: var(--texto); }
+.faixa-plano.esgotado { background: rgba(242, 193, 78, .1); border-color: rgba(242, 193, 78, .45); }
+.selo-gratis { display: inline-block; padding: 2px 9px; margin-right: 6px; border-radius: 999px; background: #A8DB0A; color: #071F1A; font-weight: 700; font-size: 12px; letter-spacing: .02em; }
+.link-plano { background: none; border: 0; padding: 0; margin-left: 4px; color: #C9EE52; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.btn-ia-trancado { background: rgba(207, 247, 232, .08); color: var(--texto-2); border: 1px dashed rgba(207, 247, 232, .35); }
+.ia-vitrine { margin: 4px 0 16px; padding: 14px; border-radius: 16px; background: rgba(183, 156, 255, .08); border: 1px solid rgba(183, 156, 255, .3); display: flex; flex-direction: column; gap: 8px; }
+.ia-vitrine-item { font-size: 13.5px; line-height: 1.45; color: var(--texto-2); padding: 8px 10px; border-radius: 10px; background: rgba(7, 31, 26, .5); }
+.ia-vitrine-item b { display: block; color: var(--texto); font-size: 13px; margin-bottom: 2px; }
+.caixa-presente { background: rgba(168, 219, 10, .07); border: 1px solid rgba(168, 219, 10, .3); border-radius: 24px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; margin: 18px 0 0; text-align: left; }
+.caixa-presente p { color: var(--texto-2); font-size: 14.5px; line-height: 1.5; }

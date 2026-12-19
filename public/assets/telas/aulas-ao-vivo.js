@@ -1,4 +1,4 @@
-// Gestão › Aulas ao vivo (pedido da Juliana, 15/11/2026; script 77). Só a administração (sócias e Cintia).
+// Gestão › Aulas ao vivo (pedido da Juliana, 15/11/2026; script 77). Aba "Dinamiquei grátis" (script 109): telas/dinamiquei-gratis.js. Só a administração (sócias e Cintia).
 // Todas as aulas do Mentorei Ao Vivo num lugar só, com pesquisa por mentor, cliente, turma ou nome da aula. Daqui dá para abrir
 // qualquer aula, criar uma aula avulsa a qualquer momento (sem módulo), fazer uma cópia, ligar a aula a um módulo (ou trocar,
 // ou desligar) e esconder da lista. O mentor não vê esta tela: ele entra só pelo módulo dele ("▶ Deixar a aula mais dinâmica"), e o
@@ -56,10 +56,22 @@ export async function render(ctx, el) {
     el.innerHTML = '<div class="vazio">Esta lista é só da coordenação. Para dar a sua aula ao vivo, abra o módulo da sua turma e clique em <b>▶ Deixar a aula mais dinâmica</b>.</div>';
     return;
   }
+  // abas: as aulas da Mentorei e o Dinamiquei grátis (educadores de fora, script 109)
+  const abas = `<nav class="abas" aria-label="Partes das aulas ao vivo">${[['mentorei', 'Aulas da Mentorei'], ['gratis', 'Dinamiquei grátis']]
+    .map(([k, t]) => `<button type="button" data-aba="${k}" class="${(est.aba || 'mentorei') === k ? 'atual' : ''}">${t}</button>`).join('')}</nav>`;
+  const ligarAbas = () => el.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => { est.aba = b.dataset.aba; guardar(); render(ctx, el); }));
+  if (est.aba === 'gratis') {
+    el.innerHTML = `<div class="cab"><div><h1>Aulas ao vivo</h1></div></div>${abas}<div id="aav-gratis"></div>`;
+    ligarAbas();
+    const { renderGratis } = await import('./dinamiquei-gratis.js');
+    return renderGratis(ctx, el.querySelector('#aav-gratis'));
+  }
   el.innerHTML = `
     <div class="cab"><div><h1>Aulas ao vivo</h1><p class="sub">Todas as aulas do Dinamiquei: as dos módulos das turmas e as avulsas. Os mentores entram só pelo módulo deles; esta lista é só das sócias e da coordenação.</p></div>
       <div class="acoes"><button class="btn pri" type="button" id="aav-nova">+ Nova aula avulsa</button></div></div>
+    ${abas}
     <p class="carregando">Carregando as aulas…</p>`;
+  ligarAbas();
   el.querySelector('#aav-nova').addEventListener('click', () => novaAvulsa(ctx, () => render(ctx, el)));
 
   const { data, error } = await sb.rpc('aovivo_gestao_lista');

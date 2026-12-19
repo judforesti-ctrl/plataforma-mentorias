@@ -94,6 +94,75 @@
   const espera = ms => new Promise(r => setTimeout(r, ms));
 
   /* =========================================================
+     DINAMIQUEI GRÁTIS (script 109): aula de quem ensina e criou conta na página do presente
+     ========================================================= */
+  const ehEducador = () => !!(painel && painel.plano);          // aula de educador de fora da Mentorei
+  const ehGratis = () => !!(painel && painel.plano === 'gratis');
+  const D = window.Dinamiquei;
+
+  function faixaPlanoHTML() {
+    const c = painel && painel.creditos;
+    if (!ehGratis() || !c) return '';
+    const mes = D ? D.nomeMes(c.mes) : '';
+    if (c.esgotado) {
+      return '<div class="faixa-plano esgotado"><b>Você já usou as ' + c.limite + ' aulas ao vivo grátis de ' + esc(mes) + '.</b> Dá para montar e ensaiar com até 2 pessoas; as aulas voltam em ' + esc(D ? D.diaRenova(c.renova_em) : 'o mês que vem') + '. ' +
+        '<button class="link-plano" type="button" data-plano="aulas">Quero aulas sem limite</button></div>';
+    }
+    return '<div class="faixa-plano"><span class="selo-gratis">Plano grátis</span> ' + c.usadas + ' de ' + c.limite + ' aulas ao vivo de ' + esc(mes) + ' usadas · até ' + c.limite_pessoas + ' pessoas por aula' +
+      (c.contou_hoje ? ' · <b>a aula de hoje já contou</b>' : ' · ensaiar com até 2 pessoas não gasta') +
+      ' <button class="link-plano" type="button" data-plano="pagina">Conhecer o plano completo</button></div>';
+  }
+  function desenharFaixaPlano() {
+    [['faixaPlanoEd', '#vistaEditor main'], ['faixaPlanoPn', '#vistaPainel .pn-esq']].forEach(([id, onde]) => {
+      let el = $(id);
+      const html = faixaPlanoHTML();
+      if (!html) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement('div'); el.id = id; const pai = document.querySelector(onde); if (!pai) return; pai.insertBefore(el, pai.firstChild); }
+      if (el._html !== html) { el.innerHTML = html; el._html = html; el.querySelectorAll('[data-plano]').forEach(b => b.onclick = () => modalCompleto(b.dataset.plano)); }
+    });
+    const bi = $('btnIA');
+    if (bi) {
+      bi.innerHTML = ehGratis() ? '🔒 Deixar do jeito Mentorei' : '✨ Deixar do jeito Mentorei!';
+      bi.classList.toggle('btn-ia-trancado', ehGratis());
+      bi.title = ehGratis() ? 'No plano completo, a IA lê os seus slides e monta as interações sozinha' : 'A IA lê os slides e sugere as interações na medida certa: uma a cada 3 ou 4 slides de conteúdo';
+    }
+    const bv = $('btnVoltarInicio');
+    if (bv) { bv.textContent = ehEducador() ? '← Minhas aulas' : '← Plataforma'; bv.title = ehEducador() ? 'Volta para a lista das suas aulas' : 'Volta para o módulo na plataforma'; }
+  }
+
+  // vitrine do plano completo (a IA, aulas sem limite, mais pessoas)
+  const TEXTO_COMPLETO = {
+    ia: { titulo: '🔒 Deixar do jeito Mentorei', texto: 'No plano completo, a IA lê o texto e as anotações dos seus slides e monta as interações na medida certa: mais ou menos uma a cada 3 ou 4 slides, já com as perguntas, as alternativas e as instruções dos exercícios em grupo. Você só marca o que quer usar.' },
+    aulas: { titulo: 'Aulas ao vivo sem limite', texto: 'No plano grátis são 2 aulas ao vivo por mês. No plano completo você usa o Dinamiquei em todas as aulas, sem contar.' },
+    pessoas: { titulo: 'Turmas maiores', texto: 'No plano grátis cada aula recebe até 30 pessoas. No plano completo cabem turmas grandes, palestras e eventos.' },
+    pagina: { titulo: 'O plano completo do Dinamiquei', texto: 'A IA que monta as interações lendo os seus slides, aulas ao vivo sem limite, turmas maiores e os materiais da aula por e-mail para a turma.' },
+  };
+  function modalCompleto(onde, aviso) {
+    const t = TEXTO_COMPLETO[onde] || TEXTO_COMPLETO.pagina;
+    const exemplo = onde === 'ia' ? '<div class="ia-vitrine"><span class="etiqueta">Assim fica no plano completo</span>' +
+      '<div class="ia-vitrine-item"><b>Depois do slide 3 · Nuvem de palavras</b>"Em uma palavra: o que mais trava uma conversa difícil?"</div>' +
+      '<div class="ia-vitrine-item"><b>Depois do slide 7 · Quiz</b>"Qual destes passos vem primeiro num feedback?" com 4 alternativas e a certa marcada</div>' +
+      '<div class="ia-vitrine-item"><b>Depois do slide 11 · Exercício em grupo</b>Passo a passo, 12 minutos e o que cada grupo traz de volta</div></div>' : '';
+    modal('<h2>' + esc(t.titulo) + '</h2>' + (aviso ? '<div class="aviso">' + esc(aviso) + '</div>' : '') +
+      '<p class="dica" style="margin-bottom:12px">' + esc(t.texto) + '</p>' + exemplo +
+      '<div id="planoResp"></div>' +
+      '<div class="acoes"><button class="btn btn-secundario" data-fechar>' + (onde === 'ia' ? 'Montar eu mesmo(a)' : 'Agora não') + '</button>' +
+      '<button class="btn btn-principal" data-quero>Quero conhecer o plano completo</button></div>', (f, fechar) => {
+      f.querySelector('[data-quero]').onclick = async ev => {
+        const b = ev.currentTarget; b.disabled = true;
+        try {
+          const ok = D && (await D.interesse(onde));
+          f.querySelector('#planoResp').innerHTML = ok
+            ? '<div class="aviso-mentorei">✓ Pronto! Avisamos a equipe da Mentorei e vamos falar com você pelo e-mail da sua conta.</div>'
+            : '<div class="aviso">Para isso, entre na sua conta em <a href="/minhas-aulas.html" target="_blank" rel="noopener">Minhas aulas</a> neste navegador.</div>';
+          b.textContent = ok ? 'Interesse registrado' : 'Quero conhecer o plano completo';
+          if (!ok) b.disabled = false;
+        } catch (e) { f.querySelector('#planoResp').innerHTML = '<div class="aviso">' + esc(e.message) + '</div>'; b.disabled = false; }
+      };
+    });
+  }
+
+  /* =========================================================
      MINHAS AULAS
      ========================================================= */
   // Início (15/11/2026, decisão da Juliana): o Ao Vivo não cria aula sozinho. Mentor abre pelo módulo dele na plataforma;
@@ -170,6 +239,7 @@
     atualizarBotaoAoVivo();
     desenharAvaliacao();
     desenharSala();
+    desenharFaixaPlano();
     if (nova) setTimeout(() => $('campoTitulo').focus(), 100);
     if (doModulo && !moduloTrazido && !rascunho.itens.some(i => i.tipo === 'slide')) setTimeout(trazerSlidesDoModulo, 300);
     if (sel && idAtual) setTimeout(() => { const el = document.querySelector('.ed-item.selecionado'); if (el) el.scrollIntoView({ block: 'center' }); }, 50);
@@ -457,6 +527,7 @@
   function faixaInteracoes(n) { return [Math.max(2, Math.floor(n / 5)), Math.max(3, Math.ceil(n / 4))]; }
 
   async function sugerirComIA() {
+    if (ehGratis()) return modalCompleto('ia');
     const { slides, roteiro } = slidesParaIA();
     if (!slides.length) return toast('Envie os slides primeiro: a IA lê o texto deles para sugerir as atividades.', true);
     if ((sujo || salvando) && !(await salvar(true))) return toast('Complete o roteiro antes de pedir à IA: ' + (validar() || ''), true);
@@ -1607,7 +1678,7 @@
   // ← Plataforma: volta para o módulo da aula (avulsa: para Gestão › Aulas ao vivo)
   $('btnVoltarInicio').onclick = async () => {
     if (sujo && !(await salvar(false))) return;
-    location.href = PLATAFORMA + (painel && painel.modulo_id ? '/app.html#/modulo/' + painel.modulo_id : '/app.html#/aulas-ao-vivo');
+    location.href = ehEducador() ? '/minhas-aulas.html' : PLATAFORMA + (painel && painel.modulo_id ? '/app.html#/modulo/' + painel.modulo_id : '/app.html#/aulas-ao-vivo');
   };
   window.addEventListener('beforeunload', e => { if (sujo || importando) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -1732,7 +1803,12 @@
       desenharPainel();
       if (msgOk) toast(msgOk);
       return true;
-    } catch (e) { toast(e.message, true); return false; }
+    } catch (e) {
+      // plano grátis: as aulas do mês acabaram (o banco recusa seguir com 3 pessoas ou mais na sala)
+      if (ehGratis() && /aulas ao vivo grátis/i.test(e.message)) modalCompleto('aulas', e.message);
+      else toast(e.message, true);
+      return false;
+    }
     finally { ocupado = false; }
   }
 
@@ -1772,7 +1848,7 @@
   function encerrar() {
     const extra = (painel.avaliacao ? ' O celular de cada aluno vibra e mostra o botão "Avaliar a aula", e o telão mostra o QR code da avaliação.' : '') +
       (painel.modulo ? ' A presença de quem entrou pela plataforma (ou com o nome igual ao da lista de alunos) vai para o módulo.' : '') +
-      ' Quem pediu os materiais pelo celular recebe o e-mail com os PDFs da aula e o que fez.';
+      (ehEducador() ? '' : ' Quem pediu os materiais pelo celular recebe o e-mail com os PDFs da aula e o que fez.');
     modal('<h2>Encerrar a aula?</h2><p class="dica">O telão mostra o resultado final e o celular dos alunos mostra a posição de cada um.' + extra + ' Dá para reabrir depois, se precisar.</p>' +
       '<div class="acoes"><button class="btn btn-secundario" data-fechar>Cancelar</button><button class="btn btn-principal" data-ok>Encerrar e mostrar o resultado</button></div>', (f, fechar) => {
       f.querySelector('[data-ok]').onclick = async () => {
@@ -1798,6 +1874,7 @@
 
   // e-mail com os materiais para quem não está na plataforma e pediu pelo celular (a plataforma manda; cada um recebe uma vez)
   function mandarEmailsDosAlunos() {
+    if (ehEducador()) return;   // aula de educador de fora: sem e-mail da Mentorei
     fetch('/api/aovivo-email', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessao: atual.id, chave: atual.chave }) }).catch(() => {});
   }
@@ -1949,7 +2026,8 @@
 
     $('pTitulo').textContent = p.titulo;
     $('pCodigo').querySelector('b').textContent = A.formatarCodigo(p.codigo);
-    $('pPessoas').textContent = '👤 ' + p.participantes.length + ' na sala';
+    $('pPessoas').textContent = '👤 ' + p.participantes.length + (p.limite_pessoas ? ' de ' + p.limite_pessoas : '') + ' na sala';
+    desenharFaixaPlano();
     const ps = $('pSala');
     ps.classList.toggle('oculto', !p.sala);
     if (p.sala) {

@@ -27,3 +27,16 @@
   to = "https://plataforma.mentorei.com.br/api/aovivo-email"
   status = 200
   force = true
+
+# Dinamiquei grátis (script 109): a conta dos educadores fica na plataforma; o Ao Vivo só repassa o pedido.
+[[redirects]]
+  from = "/api/dinamiquei"
+  to = "https://plataforma.mentorei.com.br/api/dinamiquei"
+  status = 200
+  force = true
+
+# endereço curto da página do presente (link da bio)
+[[redirects]]
+  from = "/gratis"
+  to = "/presente/"
+  status = 301

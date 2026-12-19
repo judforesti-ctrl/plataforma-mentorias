@@ -126,7 +126,13 @@ export default async (req) => {
 
   // contexto do módulo da plataforma (quando a aula foi aberta por ele)
   let contexto = `Título da aula: ${limpo(b.titulo, 120) || 'sem título'}`;
-  const sq = await supa(`/rest/v1/aovivo_sessoes?id=eq.${sessao}&select=modulo_id,titulo`);
+  const sq = await supa(`/rest/v1/aovivo_sessoes?id=eq.${sessao}&select=modulo_id,titulo,educador_id`);
+  // Dinamiquei grátis (script 109): a IA é do plano completo (o banco já recusa o pedido; aqui é a segunda trava)
+  const edu = sq.ok && sq.dados && sq.dados[0] && sq.dados[0].educador_id;
+  if (edu) {
+    const pq = await supa(`/rest/v1/dinamiquei_educadores?id=eq.${edu}&select=plano`);
+    if (!(pq.ok && pq.dados && pq.dados[0] && pq.dados[0].plano === 'completo')) return falhar('A IA que monta as atividades sozinha é do plano completo do Dinamiquei.');
+  }
   const moduloId = sq.ok && sq.dados && sq.dados[0] && sq.dados[0].modulo_id;
   let duracao = Number(b.duracao_min) || 0;
   if (moduloId) {

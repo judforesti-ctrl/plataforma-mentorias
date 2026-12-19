@@ -244,7 +244,7 @@
     const som = !somLigado ? '<button class="btn-som" id="btnSom" type="button">🔕 Som desligado</button>'
       : somPronto() ? '<button class="btn-som" id="btnSom" type="button">🔔 Som ligado</button>'
       : '<button class="btn-som atencao" id="btnSom" type="button">🔔 Toque para ativar o som</button>';
-    const mail = me.identificado ? '' : '<button class="btn-som' + (me.email ? ' ok' : '') + '" id="btnEmail" type="button">📩 ' + (me.email ? 'E-mail ✓' : 'Materiais por e-mail') + '</button>';
+    const mail = me.identificado || e.plano ? '' : '<button class="btn-som' + (me.email ? ' ok' : '') + '" id="btnEmail" type="button">📩 ' + (me.email ? 'E-mail ✓' : 'Materiais por e-mail') + '</button>';
     const html = '<span>' + esc(me.nome) + '</span>' + (me.equipe
       ? '<span class="selo-equipe"><i style="background:' + corEquipe(e.equipes, me.equipe) + '"></i>' + esc(me.equipe) + '</span>' : '') + som + mail;
     if ($('rodape')._html !== html) { $('rodape').innerHTML = html; $('rodape')._html = html; }
@@ -855,7 +855,7 @@
   /* ---------- Materiais da aula por e-mail (para quem não entrou pela plataforma) ---------- */
   function caixaEmail(fim) {
     const me = estado && estado.eu;
-    if (!me || me.identificado) return '';
+    if (!me || me.identificado || estado.plano) return '';   // aula de educador de fora da Mentorei: sem e-mail
     if (me.email) {
       const txt = me.email_enviado ? 'Os materiais foram para <b>' + esc(me.email) + '</b>. Não chegou? Olhe também o spam e a aba Promoções.'
         : fim ? 'Mandando os materiais para <b>' + esc(me.email) + '</b>. Chega em alguns minutos.'
@@ -1075,7 +1075,15 @@
     return aval + '<div class="feedback neutro"><div class="emoji">💚</div><h2>Aula encerrada</h2><p>Obrigado por participar, ' + esc(primeiroNome(me.nome)) + '!</p>' +
       '<p style="margin-top:14px">Você terminou em <b>' + ordinal(me.posicao) + ' lugar</b> com <b>' + me.pontos.toLocaleString('pt-BR') + ' pontos</b>.</p></div>' +
       medalhas + '<button class="btn btn-principal btn-bloco" id="btnCartao" type="button">📸 Criar o meu cartão para compartilhar</button>' +
-      caixaEmail(true) + '<button class="btn btn-secundario btn-bloco" id="btnSair" style="margin-top:16px">Entrar em outra aula</button>';
+      caixaEmail(true) + convitePresente() + '<button class="btn btn-secundario btn-bloco" id="btnSair" style="margin-top:16px">Entrar em outra aula</button>';
+  }
+
+  // aula do plano grátis: no fim, um convite discreto para quem também ensina (a página do presente)
+  function convitePresente() {
+    if (!estado || estado.plano !== 'gratis') return '';
+    return '<div class="caixa-presente"><span class="etiqueta">🎁 Você também ensina?</span>' +
+      '<p>Professores, mentores, consultores e treinadores usam o Dinamiquei de graça para a turma participar pelo celular.</p>' +
+      '<a class="btn btn-secundario btn-bloco" href="/presente/?utm_source=aula&utm_medium=celular" target="_blank" rel="noopener">Quero usar nas minhas aulas</a></div>';
   }
 
   function primeiroNome(n) { return String(n || '').split(' ')[0]; }

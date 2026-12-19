@@ -1,0 +1,61 @@
+/* Dinamiquei grátis · cadastro, entrada e Minhas aulas (usa as cores de estilo.css) */
+:root { --lima: #A8DB0A; --lima-clara: #C9EE52; --creme: #EEE7DE; }
+
+.cad-form { display: flex; flex-direction: column; gap: 16px; text-align: left; }
+.cad-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 640px) { .cad-linha { grid-template-columns: 1fr; } }
+.cad-campo { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.cad-campo label, .cad-rotulo { font-size: 14px; color: var(--texto-2); font-weight: 600; }
+.cad-campo small { font-weight: 400; opacity: .8; }
+.cad-campo input:not([type=radio]) { width: 100%; font: inherit; font-size: 16px; color: var(--texto); background: rgba(7, 31, 26, .55);
+  border: 1px solid rgba(207, 247, 232, .22); border-radius: 12px; padding: 12px 14px; outline: none; }
+.cad-campo input:not([type=radio]):focus { border-color: var(--lima); box-shadow: 0 0 0 3px rgba(168, 219, 10, .18); }
+.cad-senha { position: relative; }
+.cad-senha input { padding-right: 92px !important; }
+.cad-ver { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: rgba(207, 247, 232, .1); border: 0; border-radius: 8px;
+  color: var(--texto-2); font: inherit; font-size: 13px; padding: 6px 10px; cursor: pointer; }
+.cad-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cad-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.cad-chip span { display: inline-block; padding: 8px 13px; border-radius: 999px; border: 1px solid rgba(207, 247, 232, .22); color: var(--texto-2);
+  font-size: 14px; cursor: pointer; user-select: none; transition: .15s; }
+.cad-chip input:checked + span { background: var(--lima); border-color: var(--lima); color: #071F1A; font-weight: 700; }
+.cad-chip input:focus-visible + span { outline: 2px solid var(--lima-clara); outline-offset: 2px; }
+.cad-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: var(--texto-2); cursor: pointer; }
+.cad-check input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--lima); flex: none; }
+.cad-check a, .cad-rodape a, .cad-erro a { color: var(--lima-clara); }
+.cad-bot { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.cad-erro { padding: 10px 14px; border-radius: 12px; background: rgba(255, 138, 128, .12); border: 1px solid rgba(255, 138, 128, .4); color: #FFC9C2; font-size: 14px; }
+.cad-enviar { background: var(--lima); color: #071F1A; box-shadow: 0 10px 28px rgba(168, 219, 10, .25); font-size: 17px; min-height: 54px; }
+.cad-enviar:hover:not(:disabled) { background: var(--lima-clara); }
+.cad-rodape { text-align: center; font-size: 14px; color: var(--texto-2); }
+
+/* ---------- Minhas aulas ---------- */
+.ma-caixa { max-width: 560px; margin: 0 auto; }
+.ma-abas { display: flex; gap: 6px; padding: 5px; border-radius: 999px; background: rgba(7, 31, 26, .5); border: 1px solid var(--borda); margin-bottom: 20px; }
+.ma-abas button { flex: 1; border: 0; border-radius: 999px; padding: 10px 12px; font: inherit; font-weight: 700; color: var(--texto-2); background: none; cursor: pointer; }
+.ma-abas button.ativa { background: var(--lima); color: #071F1A; }
+.ma-plano { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; background: linear-gradient(135deg, rgba(168, 219, 10, .12), rgba(111, 227, 184, .06));
+  border: 1px solid rgba(168, 219, 10, .35); border-radius: 22px; padding: 20px 22px; margin-bottom: 22px; }
+@media (max-width: 700px) { .ma-plano { grid-template-columns: 1fr; } }
+.ma-plano h2 { font-size: 20px; margin-bottom: 6px; }
+.ma-plano p { color: var(--texto-2); font-size: 14.5px; line-height: 1.5; }
+.ma-barra { height: 10px; border-radius: 99px; background: rgba(7, 31, 26, .6); overflow: hidden; margin: 10px 0 6px; max-width: 360px; }
+.ma-barra i { display: block; height: 100%; background: var(--lima); border-radius: 99px; }
+.ma-plano.esgotado { background: rgba(242, 193, 78, .1); border-color: rgba(242, 193, 78, .45); }
+.ma-plano.esgotado .ma-barra i { background: var(--dourado); }
+.ma-cab { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 14px; }
+.ma-cab h2 { font-size: 22px; }
+.ma-cab .espaco { flex: 1; }
+.ma-aula .codigo { font-family: var(--titulo); font-weight: 800; letter-spacing: .06em; color: var(--lima-clara); }
+.ma-aula .exemplo { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(183, 156, 255, .16); color: #D9CCFF; margin-left: 6px; vertical-align: middle; }
+.ma-vazio { text-align: center; padding: 30px; color: var(--texto-2); }
+.ma-pp { display: grid; grid-template-columns: auto 1fr; gap: 12px 16px; align-items: center; }
+.ma-pp .btn { grid-column: 1 / -1; justify-self: start; }
+.ma-pp img { width: 56px; height: 56px; border-radius: 14px; }
+.ma-passos { counter-reset: p; display: flex; flex-direction: column; gap: 10px; list-style: none; }
+.ma-passos li { counter-increment: p; display: flex; gap: 12px; align-items: flex-start; color: var(--texto-2); line-height: 1.5; font-size: 15px; }
+.ma-passos li::before { content: counter(p); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--lima); color: #071F1A; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+.ma-hist { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--texto-2); }
+.ma-hist span b { color: var(--texto); }
+.ma-sair { background: none; border: 1px solid var(--borda); color: var(--texto-2); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.ma-ola { font-size: 30px; margin-bottom: 6px; }

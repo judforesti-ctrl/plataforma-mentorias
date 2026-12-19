@@ -2440,6 +2440,65 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Testes (fora do git): /home/claude/teste-lanc (sql.mjs no PGlite, regras.mjs, servidor.mjs com Google/Meta/Supabase de mentira) e a
   prévia /home/claude/previa-lanc (montar.sh copia public/ com supabase-falso.js e dados de exemplo; tela.py tira as fotos no Chrome).
 
+- DINAMIQUEI GRÁTIS PARA QUEM ENSINA ADULTOS (2026-12-19, script 109 rodado pelo conector no mesmo dia, com a aprovação dela; pedido
+  da Juliana: "disponibilizar o Dinamiquei de graça para professores, consultores, mentores e treinadores como um presente da Mentorei",
+  captar os contatos para o funil e convidar depois para a Formação). DECISÕES DELA (19/12): plano grátis = 2 AULAS AO VIVO POR MÊS COM
+  ATÉ 30 PESSOAS; conta com E-MAIL E SENHA; a IA "Deixar do jeito Mentorei" fica trancada como vitrine do plano completo; o instalador
+  do PowerPoint fica dentro da área, depois do cadastro (o controle de uso é todo no servidor, vale igual no PowerPoint); Supabase
+  continua no plano grátis até perto do limite ("você me avisa": função diária abaixo). O que entra no plano completo além da IA (aulas
+  sem limite, turmas maiores, materiais por e-mail) foi sugestão do Claude, mostrada como "Em breve" na página: confirmar com ela.
+  CONTA (não é o login da plataforma: quem é de fora nunca recebe um login que enxergue algo da Mentorei): tabelas
+  `dinamiquei_educadores` (nome, e-mail único sem maiúsculas, WhatsApp, atuacao, area, onde, turma, quer_conteudos, senha_hash scrypt,
+  plano gratis|completo, limite_aulas 2, limite_pessoas 30, limite_salvas 10, tentativas/bloqueado_ate (8 erros = 15 min),
+  interesse_em/vezes/onde/avisado_em, origem, utm), `dinamiquei_tokens` (sha256 do token; tipo sessao 60 dias, renovada no uso, ou senha
+  2 h, uma vez) e `dinamiquei_usos` (uma linha por aula por dia que contou). Todas com RLS e SEM política: só o servidor (chave secreta).
+  `/api/dinamiquei` (`netlify/functions/dinamiquei.mjs` + `netlify/lib/dinamiquei.mjs`; o site do Ao Vivo repassa): cadastrar (cria a aula
+  de exemplo com nuvem/quiz/votação/escala, grava em Vendas › Pessoa física como "Dinamiquei grátis" com p_conteudos true ou null para não
+  apagar um sim antigo, põe no funil se pediu conteúdos, e-mail de boas-vindas), entrar, sair, eu, nova_aula, duplicar, apagar (apaga a
+  linha pela REST e a pasta aovivo-slides/<aula>/ se nenhuma cópia usa as imagens), esqueci (link `minhas-aulas.html#senha=`, 1 e-mail a
+  cada 2 min, mesma resposta com ou sem conta), nova_senha (derruba as outras entradas) e interesse ("quero o plano completo": avisa por
+  e-mail quem está em `configuracoes.dinamiquei.avisar`, hoje a Juliana, uma vez por pessoa). Testes (fora do git):
+  /home/claude/gratis/teste/funcao.mjs (Supabase e Brevo de mentira, 28 conferências).
+  LIMITES NO BANCO (gatilhos, valem no navegador e no PowerPoint): `aovivo_sessoes.educador_id` (cascade). Uma aula CONTA quando está
+  acontecendo (depois do 1º slide ou atividade, fora do QR/lobby) com 3 PESSOAS OU MAIS vistas nos últimos 30 min
+  (`dinamiquei_presentes`); ensaio com até 2 não conta; cada dia conta uma vez por aula; meses de Brasília. `dinamiquei_aula` (antes de
+  mudar aovivo_sessoes) conta ou recusa seguir ("Você já usou as 2 aulas ao vivo grátis deste mês..."); `dinamiquei_entrada` (antes de
+  entrar participante) recusa a 31ª pessoa ("A aula está cheia...") e, com as aulas do mês esgotadas, deixa só o ensaio (2 pessoas);
+  `dinamiquei_entrou` conta a aula na hora em que a 3ª pessoa entra numa aula já começada. Plano completo = sem limites e com a IA.
+  `aovivo_publico` devolve `plano` e `limite_pessoas`; `aovivo_painel` devolve `creditos` (`dinamiquei_creditos`: usadas, limite, mes,
+  renova_em, contou_hoje, esgotado) e `presentes`. `aovivo_pedir_sugestao` recusa a IA no grátis (aovivo-sugerir.mjs confere de novo);
+  `aovivo_pedir_email` e aovivo-email.mjs não mandam e-mail em aula de educador (a turma de outra pessoa nunca entra nos e-mails da
+  Mentorei). `aovivo_gestao_lista` mostra só as aulas da Mentorei. Testado no banco num bloco desfeito no fim (exemplo com 4 atividades,
+  2 pessoas não conta, 3ª conta, 2ª aula conta, 3ª aula recusa a 3ª pessoa, IA trancada, 5ª pessoa com limite 4 recusada).
+  SITE DO AO VIVO (aovivo/): PÁGINA DO PRESENTE `/presente/` (atalho `/gratis`; presente.css, presente.js; imagem de compartilhar
+  presente/compartilhar.png): abertura "Nenhuma aula precisa ser um monólogo.", demonstração com o telão DE VERDADE (telao-render.js com
+  dados de exemplo; o QR da demo leva ao cadastro; carrega só quando aparece na tela), manifesto "O que a Mentorei quer deixar para a
+  educação de adultos no Brasil" (assinado Equipe Mentorei; usa ideias da versão da Juliana no Posicionamento, como "sobrar mais gente
+  na aula"), atividades, 3 passos, grátis × completo (em breve), cadastro (`js/cadastro.js`: nome, WhatsApp, e-mail, senha, atua como,
+  tema, on-line/presencial, tamanho da turma, caixa DESMARCADA de conteúdos, termos obrigatórios), perguntas e rodapé. Termos e
+  privacidade em `presente/termos.html` (escritos pelo Claude, sem revisão jurídica). VÍDEO: em presente.js, `VIDEO = ''`; com o
+  endereço do .mp4 ele toma o lugar da demonstração (o vídeo dos mentores v8 fala de "mentorias em grupo na Mentorei": precisa adaptar).
+  MINHAS AULAS `/minhas-aulas.html` (`js/minhas-aulas.js`, `js/conta.js` = window.Dinamiquei: token em localStorage
+  'dinamiquei_token'): entrar / criar conta / esqueci a senha / senha nova, cartão do plano (barra das aulas do mês, renova em 1º),
+  "Quero o plano completo", aulas (Abrir = apresentar.html#s=&k=, Link para o PowerPoint, Fazer uma cópia, Apagar), "+ Nova aula", como
+  funciona, download `powerpoint/Dinamiquei-para-PowerPoint.zip` (manual genérico de 10 páginas feito do manual dos mentores, gerado em
+  /home/claude/pp: manual-publico.html + scripts/prints_publico.py; instalador e desinstalador do site do suplemento) e aulas que
+  contaram. EDITOR/PAINEL (apresentar.js) em aula de educador: faixa "Plano grátis · 1 de 2 aulas..." (editor e painel), botão "🔒
+  Deixar do jeito Mentorei" com a vitrine do plano completo e "Quero conhecer o plano completo", recusa do limite vira a mesma janela,
+  "← Minhas aulas", chip "12 de 30 na sala", sem e-mail de materiais. CELULAR (aluno.js): sem "Materiais por e-mail"; no fim da aula
+  grátis, convite discreto "Você também ensina?" para /presente/. Testes de tela (fora do git): /home/claude/gratis/teste/t.py.
+  PLATAFORMA: Gestão › Aulas ao vivo ganhou as abas "Aulas da Mentorei" e "Dinamiquei grátis" (`telas/dinamiquei-gratis.js`, rpc
+  `dinamiquei_gestao`, só admin): números, uso do banco (arquivos, banco, pico de celulares), lista dos educadores com WhatsApp/e-mail e
+  "Plano…" (`dinamiquei_mudar_plano`: grátis/completo, limites, desligar; fica no historico). FUNIL "Educadores · Dinamiquei grátis"
+  (5d1f0c3e-9a2b-4c7d-8e61-d1a9e0b2c419, clientes, ter a qui 9h a 12h) criado PARADO com 5 e-mails (dicas, adulto aprende quando fala,
+  exercício em grupo, convite para a Formação de Mentores, plano completo); ela revisa e liga em Vendas › Funis de e-mail.
+  AVISO DO BANCO: `uso-banco-agendada` (todo dia 7h) chama `uso_do_banco()` (arquivos por pasta, tamanho do banco, pico de celulares nas
+  24 h por entrada/visto_em, educadores) e manda e-mail à Juliana em arquivos ≥ 80% e ≥ 95% de 1 GB, banco ≥ 70% e ≥ 90% de 500 MB,
+  pico ≥ 150 de 200 (cada nível uma vez a cada 14 dias; estado em `configuracoes.uso_banco`), com o passo a passo do plano Pro
+  (US$ 25 por mês). Em 19/12: arquivos 666 MB (65%), banco 73 MB, nenhum educador ainda.
+  FALTA: o suplemento do PowerPoint mostra a recusa do limite como "Não consegui abrir a atividade (...) Tentando de novo" (6 vezes);
+  dá para trocar por um aviso fixo no index.html do site do suplemento (fonte na Área de Trabalho dela).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as
