@@ -585,6 +585,10 @@ async function formulario(ctx, el, a) {
       if (rascunho && rascunho.origem && rascunho.origem.tipo === 'investimento' && rascunho.origem.id) {
         await sb.from('investimentos_estudos').update({ aprovacao_id: id, situacao: 'aprovacao' }).eq('id', rascunho.origem.id).then(() => {}, () => {});
       }
+      // a decisão pendente do lançamento que foi para votação guarda o pedido (script 108)
+      if (rascunho && rascunho.origem && rascunho.origem.tipo === 'lancamento_decisao' && rascunho.origem.id) {
+        await sb.from('lancamento_decisoes').update({ aprovacao_id: id }).eq('id', rascunho.origem.id).then(() => {}, () => {});
+      }
       const p = await sb.from('aprovacao_pessoas').insert(pessoas.map((pid) => ({ aprovacao_id: id, perfil_id: pid })));
       if (p.error) { avisar(`O pedido foi criado, mas não consegui marcar as pessoas: ${explicarErro(p.error)}`, true); location.hash = `#/aprovacoes/${id}`; return; }
     } else {

@@ -2382,6 +2382,49 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   de 2025 esperando…" com "Marcar agora" (`avisoPendentes`). Teste (fora do git): /home/claude/teste-tela (t2.py no Chrome sem janela
   com web/assets/teste-falso.js e web/db.js montado da carga).
 
+- LANÇAMENTOS (2026-12-19, script 108 rodado pelo conector no mesmo dia + 108b com os índices inteiros; pedido da Juliana: "uma
+  maneira de fazer a gestão do lançamento completo dentro da plataforma; dentro da aba Gestão cabe Lançamentos; a primeira coisa é um
+  painel" com o site e os números dele, as artes das redes (patrocinadas ou não) com os números, reels, vídeos, artes e materiais de
+  marketing, e o comercial com o funil e a conversão de vários jeitos; em cada parte clicar, abrir a pasta e "inserir novo"). No mesmo
+  dia ela aceitou o que o Claude sugeriu a mais (placar da meta, lista de cada sócia, linha do tempo com tarefas e alertas, entrevistas,
+  matrícula e pagamento, objeções ouvidas, dinheiro do lançamento, decisões pendentes, fechamento) e decidiu: vídeos e reels no Google
+  Drive "por enquanto", com um clique o painel entra direto na pasta certa. Gestão › "Lançamentos" (`#/lancamentos`, ícone rocket,
+  só administração). Telas: `telas/lancamentos.js` (lista, painel, dados do lançamento, dinheiro, decisões, tarefas, linha do tempo,
+  fechamento), `telas/lancamento-comercial.js` (funil e conversão por sócia/origem/anúncio, pessoas com "Colar uma lista", ficha da
+  pessoa, entrevistas, objeções com "resposta que funciona" em lancamentos.config.respostas), `telas/lancamento-midia.js` (site com o
+  celular em iframe e os números do contador, redes com posts e anúncios + Antessala, pastas do Drive), `telas/lancamento-dados.js`
+  (carregar, api, cabecalho, formatos). Contas puras em `public/assets/lancamento-regras.js` (funil por ALCANCE: maior etapa entre a atual
+  e as anotadas em `etapas`; quem saiu conta até onde foi; ritmo supõe 50% de entrevistada → matrícula até haver 5 decididas; alertas).
+  BANCO (108): `lancamentos` (slug do contador, meta, preço, opcional à parte = imersão, início, site, empresa_id = cadastro de Vendas onde
+  o site põe os candidatos, grupo_checklist, prefixo_anuncios, verba, marcos jsonb, drive jsonb, config jsonb {hashtag, meta, respostas},
+  licoes), `lancamento_pessoas` (etapas a_convidar → convidada → interessada → entrevista_marcada → entrevistada → aprovada → matriculada;
+  saídas agora_nao e nao_aprovada; gatilho anota `etapas`; matrícula conta no placar e pagamento por `pago_em`), `lancamento_pecas`
+  (arquivo do Drive por drive_id + situação, código, quem cuida), `lancamento_posts` (rede, patrocinado, numeros jsonb, externo_id
+  "ad:…"/"ig:…", rede 'antessala' = calendário do grupo), `lancamento_decisoes` (aprovacao_id quando vai para votação: aprovacoes.js
+  grava pelo rascunho origem 'lancamento_decisao'), `lancamento_visitas` (soma por dia/evento/página/origem/campanha/conteúdo),
+  `fin_despesas.lancamento_id` (gastos lançados pelo painel, origem 'manual'). RLS: só eh_admin(). GATILHOS: venda nova no cadastro
+  do lançamento (a função lead-formacao-mentores do site) entra sozinha como pessoa 'site'/'interessada'; pessoa com oportunidade_id que
+  vira matriculada FECHA a venda (valor ou preço) e agora_nao/nao_aprovada PERDE a venda com o motivo (momento/sem_perfil); nunca
+  impedem de gravar. CONTADOR DO SITE: rpc pública `contar_visita_lancamento(slug, evento visita|clique, pagina, origem, campanha,
+  conteudo)` (anon pode executar; limpa o texto; no máximo 3.000 combinações por dia); o site sejamentor chama no fim do `rastreio.js`
+  (ramo `contador-lancamento` até a aprovação), sem cookie e com ou sem o "Aceitar". Primeiro lançamento gravado: "Formação de Mentores ·
+  turma de janeiro de 2027" (slug formacao-mentores-2027, meta 20, R$ 15.000 + imersão R$ 6.900, começa 26/01/2027, prefixo FM, 10 marcos
+  do calendário de 19/12 e 10 decisões pendentes do briefing).
+  DRIVE: `/api/lancamento` (`netlify/functions/lancamento.mjs` + `netlify/lib/lancamento.mjs`, só admin): 'pastas' cria no Drive da conta
+  Google conectada (contato@) "Lançamento · <nome>" com Reels, Vídeos, Artes e Materiais de marketing e dá acesso de editor à
+  administração ativa SEM e-mail do Google (e-mail sem conta Google = erro guardado e botão "Mandar o convite do Google por e-mail",
+  com confirmação); o painel chama sozinho na 1ª vez. 'listar' (arquivos da pasta: miniatura, duração, quem subiu), 'subir' (até 4 MB,
+  base64; artes e materiais; vídeo vai direto no Drive), 'acesso', 'situacao'. A conta conectada tinha só `drive.file` em 19/12: a
+  plataforma vê o que ela criou/subiu; para ver o que as sócias sobem direto no Drive, reconectar o Google no Painel (o escopo pedido
+  já é `drive`). O BANCO DO SUPABASE ESTÁ NO PLANO GRÁTIS e o Storage passava de 1 GB em 19/12 (1.050 MB: turmas 396, certificados 386,
+  aovivo-slides 198): por isso nada do lançamento vai para o Storage.
+  META: 'meta' lê anúncios (insights por anúncio das campanhas com o prefixo; cadastros = maior entre as ações de lead/cadastro) e posts do
+  Instagram (cadastrados pelo link ou com a hashtag) quando existirem META_TOKEN (ou WHATSAPP_TOKEN) com ads_read e
+  instagram_manage_insights, META_ADS_CONTA e META_IG_ID (META_API_VERSAO opcional, padrão v26.0). Até lá os números entram à mão.
+  Anúncio liga à peça pelo código no nome (ex.: "FM-R03 · Os erros"). Prévia aprovada: (ver abaixo, preencher quando ela aprovar).
+  Testes (fora do git): /home/claude/teste-lanc (sql.mjs no PGlite, regras.mjs, servidor.mjs com Google/Meta/Supabase de mentira) e a
+  prévia /home/claude/previa-lanc (montar.sh copia public/ com supabase-falso.js e dados de exemplo; tela.py tira as fotos no Chrome).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as

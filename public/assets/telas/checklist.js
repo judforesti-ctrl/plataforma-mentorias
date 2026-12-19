@@ -161,12 +161,13 @@ export async function render(ctx, el, params) {
 
 // "+ Atividade no checklist" de outra tela (a Agenda): abre o mesmo formulário de criar, ali mesmo, sem sair da tela.
 // aoMudar: o que fazer depois de criar (a Agenda se redesenha para mostrar o bloqueio ou a reunião, se for o caso).
-export async function novaAtividade(ctx, { aoMudar = () => {} } = {}) {
+// grupo e titulo (opcionais): já vêm preenchidos (Gestão › Lançamentos cria as tarefas no grupo do lançamento, script 108).
+export async function novaAtividade(ctx, { aoMudar = () => {}, grupo = '', titulo = '' } = {}) {
   const { lista, falta, erro } = await lerAtividades();
   if (falta || erro) { avisar(falta ? 'Para usar o checklist, falta rodar o script 25-viagens-relatorio-checklist.sql no Supabase.' : explicarErro(erro), true); return; }
   const equipe = await lerEquipe(ctx);
   const grupos = [...new Set(lista.map((a) => a.grupo).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
-  abrirAtividade(ctx, null, { equipe, grupos, aoMudar });
+  abrirAtividade(ctx, null, { equipe, grupos, aoMudar, grupoInicial: grupo, tituloInicial: titulo });
 }
 
 async function marcarFeita(ctx, a, feita) {
@@ -180,9 +181,9 @@ async function marcarFeita(ctx, a, feita) {
 }
 
 // ---------- criar ou mudar uma atividade ----------
-async function abrirAtividade(ctx, a, { equipe, grupos, aoMudar, grupoInicial = '' }) {
+async function abrirAtividade(ctx, a, { equipe, grupos, aoMudar, grupoInicial = '', tituloInicial = '' }) {
   const nova = !a;
-  const at = a || { titulo: '', descricao: '', responsaveis: [ctx.perfil.id], prazo: null, prazo_hora: null, hora_fim: null, grupo: grupoInicial || '', passos: [], situacao: 'aberta',
+  const at = a || { titulo: tituloInicial || '', descricao: '', responsaveis: [ctx.perfil.id], prazo: null, prazo_hora: null, hora_fim: null, grupo: grupoInicial || '', passos: [], situacao: 'aberta',
     categoria: null, na_agenda: 'prazo', convidados: [] };
   const modo0 = at.na_agenda || 'prazo';
   const p = nova ? { mudar: true, apagar: false } : pode(ctx, at);
