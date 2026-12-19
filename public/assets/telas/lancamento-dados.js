@@ -23,6 +23,42 @@ export async function api(corpo) {
   } catch (_) { return { ok: false, mensagem: 'Sem conexão com o servidor da plataforma.' }; }
 }
 
+// Sobe um arquivo de qualquer tamanho (vídeo inclusive) para a pasta do lançamento no Drive: abre o envio no Google,
+// manda em partes de 3 MB (cada parte tenta 3 vezes) e anota a peça no painel. `aoAndar(feito, total)` mostra o progresso.
+export async function subirParaPasta(lancamentoId, pasta, arquivo, { titulo = '', codigo = '', situacao = 'pronto' } = {}, aoAndar = () => {}) {
+  if (EXEMPLOS.has(lancamentoId)) { await new Promise((ok) => setTimeout(ok, 250)); return respostaExemplo({ acao: 'subir' }); }
+  const ini = await api({ acao: 'subir-inicio', lancamento_id: lancamentoId, pasta, nome: arquivo.name, mime: arquivo.type, tamanho: arquivo.size });
+  if (!ini.ok) return ini;
+  const parte = ini.parte || 3 * 1024 * 1024;
+  let inicio = 0;
+  let arq = null;
+  let parado = 0;
+  aoAndar(0, arquivo.size);
+  while (!arq) {
+    const pedaco = arquivo.slice(inicio, Math.min(arquivo.size, inicio + parte));
+    let r = null;
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      const { data: { session } } = await sb.auth.getSession();
+      try {
+        const resp = await fetch('/api/lancamento', { method: 'POST', body: pedaco, headers: {
+          'Content-Type': 'application/octet-stream', Authorization: `Bearer ${session ? session.access_token : ''}`,
+          'X-Lancamento': lancamentoId, 'X-Sessao': ini.sessao, 'X-Inicio': String(inicio), 'X-Total': String(arquivo.size) } });
+        r = { status: resp.status, ...(await resp.json().catch(() => ({}))) };
+        if (resp.ok) break;
+        if (resp.status < 500) break; // pedido recusado: não adianta tentar de novo
+      } catch (_) { r = { mensagem: 'A conexão caiu no meio do envio.' }; }
+      await new Promise((ok) => setTimeout(ok, 1500 * (tentativa + 1)));
+    }
+    if (!r || !(r.proximo != null || r.arquivo)) return { ok: false, mensagem: (r && r.mensagem) || 'Não consegui mandar o arquivo para o Drive.' };
+    if (r.arquivo) arq = r.arquivo;
+    else if (r.proximo > inicio) { inicio = r.proximo; parado = 0; }
+    else if (++parado >= 3) return { ok: false, mensagem: 'O Google parou de receber o arquivo. Tente subir de novo.' };
+    aoAndar(arq ? arquivo.size : inicio, arquivo.size);
+  }
+  const a = await api({ acao: 'anotar', lancamento_id: lancamentoId, pasta, drive_id: arq.id, titulo: titulo || arquivo.name, codigo, situacao });
+  return a.ok ? a : { ok: true, arquivo: arq, aviso: a.mensagem || 'O arquivo subiu, mas não deu para anotar no painel.' };
+}
+
 // Tudo o que o painel usa de um lançamento. Cada parte que falhar fica vazia (o painel mostra o resto).
 export async function carregar(id) {
   const lr = await sb.from('lancamentos').select('*').eq('id', id).maybeSingle();

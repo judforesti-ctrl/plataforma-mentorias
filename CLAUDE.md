@@ -2418,6 +2418,19 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   plataforma vê o que ela criou/subiu; para ver o que as sócias sobem direto no Drive, reconectar o Google no Painel (o escopo pedido
   já é `drive`). O BANCO DO SUPABASE ESTÁ NO PLANO GRÁTIS e o Storage passava de 1 GB em 19/12 (1.050 MB: turmas 396, certificados 386,
   aovivo-slides 198): por isso nada do lançamento vai para o Storage.
+  SUBIR E BAIXAR QUALQUER ARQUIVO (19/12/2026, pedido dela: "todos os materiais e vídeos devem ter a possibilidade de dar upload e
+  download"; sem script novo): as 4 pastas (Reels, Vídeos, Artes, Materiais) sobem pela plataforma arquivos de QUALQUER tamanho (até
+  5 GB, vários de uma vez, com barra de progresso): 'subir-inicio' abre o "upload retomável" do Drive (`iniciarEnvio`), o navegador
+  manda partes de 3 MB (`PARTE`, múltiplo de 256 KB) para /api/lancamento com Content-Type application/octet-stream e os cabeçalhos
+  X-Lancamento, X-Sessao (só aceita https://www.googleapis.com/upload/drive/v3/files?…upload_id, `ehSessaoDoDrive`), X-Inicio e
+  X-Total; o servidor repassa ao Google (`enviarParte`: 308 = falta, devolve `proximo`; no fim, o arquivo); 'anotar' confere que o
+  arquivo está na pasta e grava a peça. Cada parte tenta 3 vezes (`subirParaPasta` em telas/lancamento-dados.js). Nada vai para o
+  Supabase (Storage no limite) nem passa dos 6 MB por pedido da Netlify. 'subir' (até 4 MB, base64) continua para quem ainda o chama.
+  Cada cartão tem "↓ Baixar" (`linkBaixar`: arquivo comum = webContentLink; documento/apresentação do Google = PDF, planilha = Excel;
+  baixa pelo Google, com a conta Google que tem acesso à pasta) e "Abrir ↗"; peça só com link (sem arquivo) mostra "Abrir".
+  Testes (fora do git): /home/claude/teste-envio (t.mjs: servidor com Google e Supabase de mentira; web/teste.html + t_ui.py: tela).
+  Materiais do lançamento de verdade: "Apresentação completa online (link para mandar)" = peça só com link para
+  https://sejamentor.mentorei.com.br/programa-completo/ (gravada pelo conector em 19/12).
   META: 'meta' lê anúncios (insights por anúncio das campanhas com o prefixo; cadastros = maior entre as ações de lead/cadastro) e posts do
   Instagram (cadastrados pelo link ou com a hashtag) quando existirem META_TOKEN (ou WHATSAPP_TOKEN) com ads_read e
   instagram_manage_insights, META_ADS_CONTA e META_IG_ID (META_API_VERSAO opcional, padrão v26.0). Até lá os números entram à mão.

@@ -5,9 +5,14 @@
 // acao 'acesso' {lancamento_id, email, avisar}: dá acesso a mais alguém (avisar = o Google manda o convite por e-mail).
 // acao 'listar' {lancamento_id, pasta}: o que está na pasta do Drive.
 // acao 'subir' {lancamento_id, pasta, nome, mime, conteudo (base64, até 4 MB), titulo, codigo}: sobe para o Drive e anota a peça.
+// Arquivo de qualquer tamanho (vídeos inclusive, até 5 GB), em 3 passos: acao 'subir-inicio' {lancamento_id, pasta, nome, mime,
+//   tamanho} → {sessao, parte}; partes de até 3 MB em POST com Content-Type application/octet-stream e os cabeçalhos X-Lancamento,
+//   X-Sessao, X-Inicio, X-Total → {proximo} ou, na última, {arquivo}; acao 'anotar' {lancamento_id, pasta, drive_id, titulo,
+//   codigo, situacao} guarda a peça. Nada passa pelo Supabase.
 // acao 'meta' {lancamento_id}: puxa os números dos anúncios (campanhas com o prefixo) e dos posts do Instagram.
 import { json, quemPede, supa, acessoGoogle, contaGoogle, env } from '../lib/google.mjs';
-import { garantirPastas, darAcesso, listarPasta, subirArquivo, driveCompleto, temDrive, situacaoMeta, anunciosMeta, postsInstagram, pecaDoAnuncio, codigoInstagram, PASTAS } from '../lib/lancamento.mjs';
+import { garantirPastas, darAcesso, listarPasta, subirArquivo, driveCompleto, temDrive, situacaoMeta, anunciosMeta, postsInstagram, pecaDoAnuncio, codigoInstagram, PASTAS,
+  PARTE, ehSessaoDoDrive, iniciarEnvio, enviarParte, lerArquivo } from '../lib/lancamento.mjs';
 
 export const config = { path: '/api/lancamento', method: 'POST' };
 
@@ -25,6 +30,8 @@ export default async (req) => {
   const eu = await quemPede(req);
   if (!eu) return json({ mensagem: 'Faça login de novo.' }, 401);
   if (eu.papel !== 'admin') return json({ mensagem: 'Só a administração.' }, 403);
+  // parte de um arquivo grande (corpo = os bytes; o resto vem nos cabeçalhos): vai direto para a sessão de envio do Google
+  if (/application\/octet-stream/i.test(req.headers.get('content-type') || '')) return parteDoEnvio(req);
   let b = {}; try { b = await req.json(); } catch (_) { return json({ mensagem: 'Pedido inválido.' }, 400); }
   if (!UUID.test(String(b.lancamento_id || ''))) return json({ mensagem: 'Lançamento inválido.' }, 400);
   const l = await lerLancamento(b.lancamento_id);
@@ -133,6 +140,27 @@ export default async (req) => {
     } catch (e) { return json({ mensagem: String(e.message || e) }, 502); }
   }
 
+  // arquivo de qualquer tamanho: 1) 'subir-inicio' abre o envio no Google; 2) o navegador manda as partes (octet-stream, acima);
+  // 3) 'anotar' guarda a peça no painel com o arquivo que chegou
+  if (b.acao === 'subir-inicio') {
+    const nome = String(b.nome || '').trim().slice(0, 200);
+    const tamanho = Number(b.tamanho);
+    if (!nome || !Number.isFinite(tamanho) || tamanho <= 0) return json({ mensagem: 'Escolha o arquivo.' }, 400);
+    if (tamanho > 5 * 1024 * 1024 * 1024) return json({ mensagem: 'Arquivo grande demais (até 5 GB).' }, 413);
+    try {
+      const sessao = await iniciarEnvio(acesso.token, d[pasta].id, nome, String(b.mime || ''), tamanho);
+      return json({ ok: true, sessao, parte: PARTE });
+    } catch (e) { return json({ mensagem: String(e.message || e) }, 502); }
+  }
+
+  if (b.acao === 'anotar') {
+    const id = String(b.drive_id || '');
+    if (!/^[\w-]{10,}$/.test(id)) return json({ mensagem: 'Arquivo inválido.' }, 400);
+    const f = await lerArquivo(acesso.token, id);
+    if (!f || !(f.parents || []).includes(d[pasta].id)) return json({ mensagem: 'O arquivo não está na pasta do lançamento.' }, 400);
+    return anotarPeca(l, pasta, f, b, eu);
+  }
+
   if (b.acao === 'subir') {
     const nome = String(b.nome || '').trim().slice(0, 200);
     const conteudo = String(b.conteudo || '');
@@ -141,13 +169,41 @@ export default async (req) => {
     if (buffer.length > 4.2 * 1024 * 1024) return json({ mensagem: 'Arquivo grande demais para subir por aqui (até 4 MB). Abra a pasta no Drive e suba lá.' }, 413);
     try {
       const f = await subirArquivo(acesso.token, d[pasta].id, nome, String(b.mime || ''), buffer);
-      const r = await supa('/rest/v1/lancamento_pecas?on_conflict=lancamento_id,drive_id', { metodo: 'POST', prefer: 'resolution=merge-duplicates,return=representation', corpo: {
-        lancamento_id: l.id, pasta, titulo: String(b.titulo || '').trim().slice(0, 200) || nome, drive_id: f.id, link: f.link, mime: f.mime, tamanho: f.tamanho,
-        codigo: String(b.codigo || '').trim().slice(0, 40) || null, situacao: ['ideia', 'gravar', 'editar', 'aprovar', 'pronto', 'publicado', 'pausado'].includes(b.situacao) ? b.situacao : 'pronto',
-        criado_por: eu.id } });
-      return json({ ok: true, arquivo: f, peca: r.ok && r.dados ? r.dados[0] : null });
+      return anotarPeca(l, pasta, f, b, eu);
     } catch (e) { return json({ mensagem: String(e.message || e) }, 502); }
   }
 
   return json({ mensagem: 'Ação desconhecida.' }, 400);
 };
+
+const SITUACOES = ['ideia', 'gravar', 'editar', 'aprovar', 'pronto', 'publicado', 'pausado'];
+// guarda (ou atualiza) a peça do painel ligada ao arquivo do Drive
+async function anotarPeca(l, pasta, f, b, eu) {
+  const r = await supa('/rest/v1/lancamento_pecas?on_conflict=lancamento_id,drive_id', { metodo: 'POST', prefer: 'resolution=merge-duplicates,return=representation', corpo: {
+    lancamento_id: l.id, pasta, titulo: String(b.titulo || '').trim().slice(0, 200) || f.nome, drive_id: f.id, link: f.link, mime: f.mime, tamanho: f.tamanho,
+    codigo: String(b.codigo || '').trim().slice(0, 40) || null, situacao: SITUACOES.includes(b.situacao) ? b.situacao : 'pronto',
+    criado_por: eu.id } });
+  const { parents, ...arquivo } = f;
+  return json({ ok: true, arquivo, peca: r.ok && r.dados ? r.dados[0] : null });
+}
+
+// uma parte do arquivo: cabeçalhos X-Lancamento, X-Sessao (endereço do Google), X-Inicio e X-Total; corpo = até 3 MB
+async function parteDoEnvio(req) {
+  const h = (k) => req.headers.get(k) || '';
+  const id = h('x-lancamento');
+  const sessao = h('x-sessao');
+  const inicio = Number(h('x-inicio'));
+  const total = Number(h('x-total'));
+  if (!UUID.test(id) || !(await lerLancamento(id))) return json({ mensagem: 'Lançamento inválido.' }, 400);
+  if (!ehSessaoDoDrive(sessao)) return json({ mensagem: 'Envio inválido.' }, 400);
+  if (!Number.isInteger(inicio) || inicio < 0 || !Number.isInteger(total) || total <= 0) return json({ mensagem: 'Parte inválida.' }, 400);
+  const buffer = Buffer.from(await req.arrayBuffer());
+  if (!buffer.length || buffer.length > PARTE || inicio + buffer.length > total) return json({ mensagem: 'Parte inválida.' }, 400);
+  if (inicio + buffer.length < total && buffer.length % (256 * 1024) !== 0) return json({ mensagem: 'Parte inválida.' }, 400);
+  const acesso = await acessoGoogle();
+  if (!acesso || acesso.erro) return json({ mensagem: (acesso && acesso.erro) || 'O Google não está conectado.', semGoogle: true }, 400);
+  try {
+    const r = await enviarParte(acesso.token, sessao, buffer, inicio, total);
+    return json({ ok: true, ...r });
+  } catch (e) { return json({ mensagem: String(e.message || e) }, 502); }
+}

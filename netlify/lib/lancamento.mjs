@@ -64,7 +64,7 @@ export async function darAcesso(token, pastaId, email, { avisar = false } = {}) 
 
 // Arquivos de uma pasta (os mais novos primeiro).
 export async function listarPasta(token, pastaId) {
-  const campos = 'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,webViewLink,iconLink,videoMediaMetadata(durationMillis),owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress))';
+  const campos = 'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,webViewLink,webContentLink,exportLinks,iconLink,videoMediaMetadata(durationMillis),owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress))';
   const q = encodeURIComponent(`'${pastaId}' in parents and trashed=false`);
   const out = [];
   let pagina = '';
@@ -77,11 +77,76 @@ export async function listarPasta(token, pastaId) {
   }
   return out.filter((f) => f.mimeType !== PASTA_MIME).map((f) => ({
     id: f.id, nome: f.name, mime: f.mimeType, tamanho: f.size ? Number(f.size) : null, criado: f.createdTime, mudado: f.modifiedTime,
-    miniatura: f.thumbnailLink || null, link: f.webViewLink, icone: f.iconLink || null,
+    miniatura: f.thumbnailLink || null, link: f.webViewLink, baixar: linkBaixar(f), icone: f.iconLink || null,
     duracao: f.videoMediaMetadata && f.videoMediaMetadata.durationMillis ? Math.round(Number(f.videoMediaMetadata.durationMillis) / 1000) : null,
     quem: (f.lastModifyingUser && (f.lastModifyingUser.displayName || f.lastModifyingUser.emailAddress)) || (f.owners && f.owners[0] && (f.owners[0].displayName || f.owners[0].emailAddress)) || null,
   }));
 }
+
+// ---------- envio em partes (qualquer tamanho, vídeos inclusive) ----------
+// O navegador manda o arquivo em pedaços de 3 MB para /api/lancamento e o servidor repassa cada pedaço para o Google
+// ("upload retomável" do Drive). Assim nada passa do limite de 6 MB por pedido da Netlify e nada vai para o Supabase.
+export const PARTE = 3 * 1024 * 1024; // múltiplo de 256 KB, como o Google pede
+export const ehSessaoDoDrive = (u) => {
+  try {
+    const x = new URL(String(u || ''));
+    return x.protocol === 'https:' && x.hostname === 'www.googleapis.com' && x.pathname === '/upload/drive/v3/files' && !!x.searchParams.get('upload_id');
+  } catch (_) { return false; }
+};
+const CAMPOS_ARQUIVO = 'id,name,mimeType,size,createdTime,thumbnailLink,webViewLink,webContentLink,parents';
+
+// abre o envio no Google e devolve o endereço da sessão (onde vão as partes)
+export async function iniciarEnvio(token, pastaId, nome, mime, tamanho) {
+  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=${encodeURIComponent(CAMPOS_ARQUIVO)}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime || 'application/octet-stream', 'X-Upload-Content-Length': String(tamanho) },
+    body: JSON.stringify({ name: nome, parents: [pastaId] }),
+  });
+  const sessao = r.headers.get('location');
+  if (!r.ok || !sessao) throw new Error(r.status === 403 ? 'O Google não deu permissão de Drive: no Painel, conecte o Google de novo e aceite o Drive.' : `O Google Drive não deixou começar o envio (${r.status}).`);
+  return sessao;
+}
+
+// manda uma parte; devolve { proximo } enquanto falta, ou { arquivo } quando o Google termina de receber
+export async function enviarParte(token, sessao, buffer, inicio, total) {
+  const fim = inicio + buffer.length - 1;
+  const r = await fetch(sessao, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Range': `bytes ${inicio}-${fim}/${total}` },
+    body: buffer,
+  });
+  if (r.status === 308) {
+    const faixa = r.headers.get('range'); // "bytes=0-3145727"
+    const m = faixa && faixa.match(/-(\d+)$/);
+    return { proximo: m ? Number(m[1]) + 1 : 0 };
+  }
+  const t = await r.text();
+  let f = null; try { f = t ? JSON.parse(t) : null; } catch (_) { f = null; }
+  if (!r.ok || !f || !f.id) throw new Error(r.status === 404 || r.status === 410 ? 'O envio expirou no Google. Tente subir de novo.' : `O Google Drive recusou o arquivo (${r.status}).`);
+  return { arquivo: formatarArquivo(f) };
+}
+
+// dados de um arquivo do Drive (para anotar a peça depois do envio)
+export async function lerArquivo(token, id) {
+  const r = await drive(token, `/drive/v3/files/${encodeURIComponent(id)}?fields=${encodeURIComponent(CAMPOS_ARQUIVO + ',exportLinks')}&supportsAllDrives=true`);
+  return r.ok && r.dados ? { ...formatarArquivo(r.dados), parents: r.dados.parents || [] } : null;
+}
+
+// link para baixar: arquivo comum baixa direto; documento do Google sai em PDF (ou Excel, para planilha)
+export function linkBaixar(f) {
+  const mime = String(f.mimeType || f.mime || '');
+  const id = encodeURIComponent(f.id);
+  if (!mime.startsWith('application/vnd.google-apps')) return f.webContentLink || `https://drive.google.com/uc?export=download&id=${id}`;
+  const ex = f.exportLinks || {};
+  if (/spreadsheet/.test(mime)) return ex['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] || `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`;
+  if (/presentation/.test(mime)) return ex['application/pdf'] || `https://docs.google.com/presentation/d/${id}/export/pdf`;
+  if (/document/.test(mime)) return ex['application/pdf'] || `https://docs.google.com/document/d/${id}/export?format=pdf`;
+  return ex['application/pdf'] || Object.values(ex)[0] || null;
+}
+const formatarArquivo = (f) => ({
+  id: f.id, nome: f.name, mime: f.mimeType, tamanho: f.size ? Number(f.size) : null, criado: f.createdTime,
+  miniatura: f.thumbnailLink || null, link: f.webViewLink, baixar: linkBaixar(f),
+});
 
 export async function subirArquivo(token, pastaId, nome, mime, buffer) {
   const limite = `mentorei${Date.now()}`;
@@ -90,12 +155,12 @@ export async function subirArquivo(token, pastaId, nome, mime, buffer) {
     Buffer.from(`--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${limite}\r\nContent-Type: ${mime || 'application/octet-stream'}\r\n\r\n`),
     buffer, Buffer.from(`\r\n--${limite}--`),
   ]);
-  const r = await drive(token, '/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,size,createdTime,thumbnailLink,webViewLink', {
+  const r = await drive(token, `/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=${encodeURIComponent(CAMPOS_ARQUIVO)}`, {
     metodo: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${limite}` }, corpo,
   });
   if (!r.ok) throw new Error(`O Google Drive recusou o arquivo (${r.status}).`);
-  const f = r.dados;
-  return { id: f.id, nome: f.name, mime: f.mimeType, tamanho: f.size ? Number(f.size) : buffer.length, criado: f.createdTime, miniatura: f.thumbnailLink || null, link: f.webViewLink };
+  const f = formatarArquivo(r.dados);
+  return { ...f, tamanho: f.tamanho == null ? buffer.length : f.tamanho };
 }
 
 // ---------- Meta (Instagram e anúncios) ----------
