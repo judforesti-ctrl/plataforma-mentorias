@@ -1,6 +1,7 @@
 // Gestão › Lançamentos (script 108): leitura do banco e peças comuns das telas do lançamento.
 import { sb, esc, hojeISO, explicarErro } from '../base.js';
 import { faltaScript } from './agenda-dados.js';
+import { ehExemplo, respostaExemplo, faixaExemplo, ligarBotoesExemplo } from './lancamento-exemplo.js';
 
 export const reais = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }));
 export const centavos = (v) => (v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -9,7 +10,11 @@ export const pct = (v) => (v == null || !Number.isFinite(v) ? '—' : v > 0 && v
 export const num = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR'));
 export const AVISO_108 = '<div class="aviso">Falta rodar o script <b>108-lancamentos.sql</b> no Supabase. Até lá os lançamentos não aparecem.</div>';
 
+// lançamentos de exemplo abertos nesta visita: o servidor nunca é chamado por eles (nada vai para o Drive nem para a Meta)
+const EXEMPLOS = new Set();
+
 export async function api(corpo) {
+  if (corpo && EXEMPLOS.has(corpo.lancamento_id)) { await new Promise((ok) => setTimeout(ok, 250)); return respostaExemplo(corpo); }
   const { data: { session } } = await sb.auth.getSession();
   try {
     const r = await fetch('/api/lancamento', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session ? session.access_token : ''}` }, body: JSON.stringify(corpo) });
@@ -25,6 +30,8 @@ export async function carregar(id) {
   if (!lr.data) return { naoAchou: true };
   const l = lr.data;
   const hoje = hojeISO();
+  const exemplo = ehExemplo(l);
+  if (exemplo) { EXEMPLOS.add(l.id); ligarBotoesExemplo(); }
   const desdeVisitas = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
   const [pes, pec, pos, dec, vis, desp, eq, tar] = await Promise.all([
     sb.from('lancamento_pessoas').select('*').eq('lancamento_id', id).order('criado_em'),
@@ -32,13 +39,15 @@ export async function carregar(id) {
     sb.from('lancamento_posts').select('*').eq('lancamento_id', id).order('publicado_em', { ascending: false }),
     sb.from('lancamento_decisoes').select('*').eq('lancamento_id', id).order('ordem'),
     sb.from('lancamento_visitas').select('*').eq('lancamento_id', id).gte('dia', desdeVisitas),
-    sb.from('fin_despesas').select('id, data, descricao, valor, categoria, pago_em, criado_em').eq('lancamento_id', id).order('data', { ascending: false }),
+    exemplo ? Promise.resolve({ data: [...(l.config.exemplo.despesas || [])].sort((a, b) => String(b.data).localeCompare(String(a.data))) })
+      : sb.from('fin_despesas').select('id, data, descricao, valor, categoria, pago_em, criado_em').eq('lancamento_id', id).order('data', { ascending: false }),
     sb.from('perfis').select('id, nome, email, foto_url, papel, tambem_mentor, ativo').eq('papel', 'admin').eq('ativo', true).order('nome'),
-    l.grupo_checklist ? sb.from('atividades').select('id, titulo, prazo, situacao, responsaveis, responsaveis_nomes, feita_em').eq('grupo', l.grupo_checklist).order('prazo') : Promise.resolve({ data: [] }),
+    exemplo ? Promise.resolve({ data: [...(l.config.exemplo.tarefas || [])] })
+      : l.grupo_checklist ? sb.from('atividades').select('id, titulo, prazo, situacao, responsaveis, responsaveis_nomes, feita_em').eq('grupo', l.grupo_checklist).order('prazo') : Promise.resolve({ data: [] }),
   ]);
   const equipe = eq.data || [];
   return {
-    l, hoje,
+    l, hoje, exemplo,
     pessoas: pes.data || [], pecas: pec.data || [], posts: pos.data || [], decisoes: dec.data || [], visitas: vis.data || [],
     despesas: desp.data || [], equipe, socias: equipe.filter((p) => p.tambem_mentor), tarefas: tar.data || [],
     erros: [pes, pec, pos, dec, vis, desp, tar].filter((x) => x.error).map((x) => explicarErro(x.error)),
@@ -50,7 +59,7 @@ export const nomeDe = (equipe, id) => { const p = (equipe || []).find((x) => x.i
 // faixa clara do alto das páginas de dentro do lançamento
 export function cabecalho(l, titulo, { sub = '', acoes = '' } = {}) {
   return `<div class="cab"><div><p class="peq"><a href="#/lancamentos/${l.id}">‹ ${esc(l.nome)}</a></p><h1>${esc(titulo)}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
-    ${acoes ? `<div class="acoes">${acoes}</div>` : ''}</div>`;
+    ${acoes ? `<div class="acoes">${acoes}</div>` : ''}</div>${ehExemplo(l) ? faixaExemplo() : ''}`;
 }
 
 // lê um arquivo do computador como base64 (sem o "data:...;base64,")

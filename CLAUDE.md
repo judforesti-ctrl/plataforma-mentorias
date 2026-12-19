@@ -2421,7 +2421,22 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   META: 'meta' lê anúncios (insights por anúncio das campanhas com o prefixo; cadastros = maior entre as ações de lead/cadastro) e posts do
   Instagram (cadastrados pelo link ou com a hashtag) quando existirem META_TOKEN (ou WHATSAPP_TOKEN) com ads_read e
   instagram_manage_insights, META_ADS_CONTA e META_IG_ID (META_API_VERSAO opcional, padrão v26.0). Até lá os números entram à mão.
-  Anúncio liga à peça pelo código no nome (ex.: "FM-R03 · Os erros"). Prévia aprovada: (ver abaixo, preencher quando ela aprovar).
+  Anúncio liga à peça pelo código no nome (ex.: "FM-R03 · Os erros"). Prévia aprovada por ela em 19/12 ("ok coloca no ar"):
+  https://claude.ai/artifact/VH9xTNj15N5QQdiSPQrZgK.
+  LANÇAMENTO DE EXEMPLO (19/12, mesmo dia, pedido dela: "dá pra deixar um modelo de exemplo também, pra eu poder mostrar pras minhas
+  sócias como vai funcionar?"). Sem script novo. "Exemplo · Formação de Mentores" = um lançamento de verdade no banco com
+  `config.exemplo` (selo "Exemplo", por último na lista); pessoas, números, peças, posts, decisões e visitas inventados, com as datas
+  contadas a partir do dia em que foi criado (a turma começa 12 dias depois; entrevistas e matrículas "agora"). Os dados saem de UM
+  lugar só: `public/assets/lancamento-exemplo-dados.js` (`montarExemplo({ equipe, hoje })`, puro, também roda no Node, e
+  `arquivosExemplo(pasta, hoje)` com as miniaturas desenhadas). `telas/lancamento-exemplo.js`: faixa "Lançamento de exemplo…" em todas as
+  páginas (`faixaExemplo`, dentro de `cabecalho` e no painel) com "Começar o exemplo de novo" (apaga os exemplos e cria outro com as
+  datas de hoje) e "Tirar o exemplo da lista"; sem exemplo, a lista mostra "Criar um lançamento de exemplo". NADA DO EXEMPLO SAI DO
+  LANÇAMENTO: `api()` (lancamento-dados.js) nunca chama o servidor para um exemplo aberto (`respostaExemplo`: pastas do Drive de
+  mentira, Meta, subir e dar acesso só explicam, com `exemplo: true` = aviso comum, não erro); gastos e tarefas ficam em
+  `config.exemplo.despesas`/`tarefas` (não vão para fin_despesas nem para o Checklist; tela própria `tarefasExemplo` com caixinha de
+  feita); "Levar para votação" só explica; sem `empresa_id` (o campo some em Dados do lançamento) e sem WhatsApp nem e-mail nas pessoas.
+  Teste (fora do git): /home/claude/teste-exemplo (montar.sh + t.py no Chrome sem janela: nenhuma chamada ao /api, fin_despesas e
+  atividades intocados; gerar.mjs gera o SQL do exemplo pelo mesmo montador).
   Testes (fora do git): /home/claude/teste-lanc (sql.mjs no PGlite, regras.mjs, servidor.mjs com Google/Meta/Supabase de mentira) e a
   prévia /home/claude/previa-lanc (montar.sh copia public/ com supabase-falso.js e dados de exemplo; tela.py tira as fotos no Chrome).
 

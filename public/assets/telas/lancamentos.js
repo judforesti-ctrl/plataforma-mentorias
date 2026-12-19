@@ -14,6 +14,7 @@ import { janela, faltaScript } from './agenda-dados.js';
 import * as L from '../lancamento-regras.js';
 import { carregar, api, reais, centavos, pct, num, cabecalho, nomeDe, lerQuery, AVISO_108 } from './lancamento-dados.js';
 import { CATEGORIAS } from '../financeiro-regras.js';
+import { ehExemplo, faixaExemplo, soNoDeVerdade, linkCriarExemplo, ligarCriarExemplo } from './lancamento-exemplo.js';
 
 const SITUACOES = { preparando: ['Preparando', 'neutro'], no_ar: ['No ar', 'ok'], encerrado: ['Encerrado', 'escuro'] };
 const seloSit = (s) => { const [t, c] = SITUACOES[s] || SITUACOES.preparando; return `<span class="selo ${c}">${t}</span>`; };
@@ -50,11 +51,13 @@ async function lista(ctx, el) {
   const ids = (r.data || []).map((l) => l.id);
   const pr = ids.length ? await sb.from('lancamento_pessoas').select('lancamento_id, etapa, etapas, pago_em').in('lancamento_id', ids) : { data: [] };
   const hoje = hojeISO();
-  const cartoes = (r.data || []).map((l) => {
+  const todos = [...(r.data || []).filter((l) => !ehExemplo(l)), ...(r.data || []).filter(ehExemplo)];
+  const cartoes = todos.map((l) => {
     const ps = (pr.data || []).filter((p) => p.lancamento_id === l.id);
     const pl = L.placar(l, ps, hoje);
     return `<a class="cartao lc-lanc" href="#/lancamentos/${l.id}">
-      <div class="linha" style="justify-content:space-between"><h3>${esc(l.nome)}</h3>${seloSit(l.situacao)}</div>
+      <div class="linha" style="justify-content:space-between"><h3>${esc(l.nome)}</h3>${ehExemplo(l) ? '<span class="selo alerta">Exemplo</span>' : seloSit(l.situacao)}</div>
+      ${ehExemplo(l) ? '<p class="peq">Pessoas e números inventados, para mostrar como o painel funciona.</p>' : ''}
       <p class="peq apagado">${l.inicio_turma ? `Turma começa em ${L.diaComSemana(l.inicio_turma)}${pl.faltam != null && pl.faltam >= 0 ? ` · faltam ${pl.faltam} dias` : ''}` : 'Sem data de início'}</p>
       ${pl.meta ? `<div class="lc-barra mt" aria-hidden="true"><i style="width:${Math.round((pl.parte || 0) * 100)}%"></i></div>
         <p class="peq mt" style="margin-top:6px"><b>${pl.matriculas} de ${pl.meta}</b> matrículas · ${ps.length} pessoas no lançamento</p>` : `<p class="peq mt">${ps.length} pessoas no lançamento</p>`}
@@ -62,7 +65,9 @@ async function lista(ctx, el) {
   }).join('');
   el.innerHTML = `<div class="cab"><div><h1>Lançamentos</h1><p class="sub">Tudo de cada lançamento num painel só: site, redes, peças, comercial, dinheiro e decisões.</p></div>
     <div class="acoes"><button class="btn pri" type="button" id="lc-novo">+ Novo lançamento</button></div></div>
-    ${cartoes ? `<div class="grade g2">${cartoes}</div>` : '<div class="vazio">Nenhum lançamento ainda. Clique em <b>+ Novo lançamento</b>.</div>'}`;
+    ${cartoes ? `<div class="grade g2">${cartoes}</div>` : '<div class="vazio">Nenhum lançamento ainda. Clique em <b>+ Novo lançamento</b>.</div>'}
+    ${todos.some(ehExemplo) ? '' : linkCriarExemplo()}`;
+  ligarCriarExemplo(el);
   el.querySelector('#lc-novo').addEventListener('click', () => editar(ctx, null, async (novo) => { location.hash = `#/lancamentos/${novo.id}`; }));
 }
 
@@ -84,7 +89,7 @@ async function editar(ctx, l, aoSalvar) {
       <div class="campo"><label for="lc-site">Site do lançamento</label><input type="url" id="lc-site" maxlength="300" value="${esc(x.site_url || '')}" placeholder="https://"></div>
       <div class="campo"><label for="lc-pref">Nome das campanhas começa com</label><input type="text" id="lc-pref" maxlength="20" value="${esc(x.prefixo_anuncios || '')}" placeholder="Ex.: FM"><small>Assim o painel acha os anúncios deste lançamento na Meta.</small></div>
       <div class="campo"><label for="lc-tag">Hashtag dos posts (opcional)</label><input type="text" id="lc-tag" maxlength="60" value="${esc((x.config || {}).hashtag || '')}" placeholder="#sejamentor"><small>Post do Instagram com ela entra sozinho nas redes.</small></div>
-      <div class="campo"><label for="lc-emp">Candidatos do site caem em</label><select id="lc-emp"><option value="">Nenhum cadastro</option>${(emps.data || []).map((e) => `<option value="${e.id}"${e.id === x.empresa_id ? ' selected' : ''}>${esc(e.nome)}</option>`).join('')}</select><small>O cadastro em Vendas onde o formulário do site põe quem se candidata.</small></div>
+      ${ehExemplo(x) ? '' : `<div class="campo"><label for="lc-emp">Candidatos do site caem em</label><select id="lc-emp"><option value="">Nenhum cadastro</option>${(emps.data || []).map((e) => `<option value="${e.id}"${e.id === x.empresa_id ? ' selected' : ''}>${esc(e.nome)}</option>`).join('')}</select><small>O cadastro em Vendas onde o formulário do site põe quem se candidata.</small></div>`}
     </div>
     <div class="linha"><button class="btn pri" type="submit">${l ? 'Salvar' : 'Criar o lançamento'}</button><button class="btn" type="button" data-fechar>Desistir</button></div>
   </form>`;
@@ -97,7 +102,7 @@ async function editar(ctx, l, aoSalvar) {
     if (!v('#lc-nome')) { avisar('Escreva o nome do lançamento.', true); return; }
     const dados = { nome: v('#lc-nome'), produto: v('#lc-prod') || null, situacao: v('#lc-sit'), inicio_turma: v('#lc-inicio') || null, meta_alunos: n('#lc-meta'),
       preco: n('#lc-preco'), verba_anuncios: n('#lc-verba'), nome_extra: v('#lc-extra-n') || null, preco_extra: n('#lc-extra'), site_url: v('#lc-site') || null,
-      prefixo_anuncios: v('#lc-pref') || null, empresa_id: v('#lc-emp') || null, config: { ...(x.config || {}), hashtag: v('#lc-tag') } };
+      prefixo_anuncios: v('#lc-pref') || null, empresa_id: f.querySelector('#lc-emp') ? v('#lc-emp') || null : null, config: { ...(x.config || {}), hashtag: v('#lc-tag') } };
     const botao = f.querySelector('button[type=submit]'); botao.disabled = true;
     const r = l ? await sb.from('lancamentos').update(dados).eq('id', l.id).select().single()
       : await sb.from('lancamentos').insert({ ...dados, slug: `${slugDe(dados.nome)}-${uid()}`, grupo_checklist: `Lançamento ${dados.nome}`.slice(0, 80) }).select().single();
@@ -157,6 +162,7 @@ function painel(ctx, el, d, recarregar) {
     <div class="cab"><div><p class="peq"><a href="#/lancamentos">‹ Lançamentos</a></p><h1>${esc(l.nome)}</h1>
       <p class="sub">${l.inicio_turma ? `A turma começa em ${L.diaComSemana(l.inicio_turma)}${pl.faltam != null ? (pl.faltam > 0 ? ` · faltam <b>${pl.faltam} dias</b>` : pl.faltam === 0 ? ' · <b>é hoje!</b>' : '') : ''}` : 'Sem data de início'} · ${seloSit(l.situacao)}</p></div>
       <div class="acoes"><button class="btn" type="button" id="lc-editar">Dados do lançamento</button></div></div>
+    ${d.exemplo ? faixaExemplo() : ''}
 
     <div class="cartao destaque lc-placar">
       <div class="lc-placar-meta">
@@ -254,7 +260,7 @@ function dinheiro(ctx, el, d, recarregar) {
   const dn = L.dinheiro(l, { posts, despesas, pessoas }, hoje);
   const pl = L.placar(l, pessoas, hoje);
   const cat = (k) => (CATEGORIAS.find(([c]) => c === k) || [k, k || 'Outros'])[1];
-  el.innerHTML = `${cabecalho(l, 'Dinheiro do lançamento', { sub: 'Quanto foi gasto, quanto entra e quanto custou cada resultado. Os gastos lançados aqui também aparecem no Financeiro.', acoes: '<button class="btn pri" type="button" id="dn-novo">+ Lançar um gasto</button>' })}
+  el.innerHTML = `${cabecalho(l, 'Dinheiro do lançamento', { sub: `Quanto foi gasto, quanto entra e quanto custou cada resultado. ${d.exemplo ? 'No exemplo, os gastos ficam só aqui (no lançamento de verdade, também aparecem no Financeiro).' : 'Os gastos lançados aqui também aparecem no Financeiro.'}`, acoes: '<button class="btn pri" type="button" id="dn-novo">+ Lançar um gasto</button>' })}
     <div class="grade g4">
       <div class="cartao numero"><b>${reais(dn.custo)}</b><span>gasto até agora</span></div>
       <div class="cartao numero"><b>${reais(dn.previsto)}</b><span>faturamento previsto (${pl.matriculas} matrículas)</span></div>
@@ -300,6 +306,13 @@ function dinheiro(ctx, el, d, recarregar) {
       ev.preventDefault();
       const desc = f.querySelector('#dn-desc').value.trim(), valor = Number(f.querySelector('#dn-valor').value), dia = f.querySelector('#dn-data').value;
       if (!desc || !(valor > 0) || !dia) { avisar('Preencha o que foi, o valor e a data.', true); return; }
+      if (d.exemplo) {
+        const ex = l.config.exemplo;
+        const novo = { id: `g${Date.now()}`, data: dia, descricao: desc.slice(0, 300), valor, categoria: f.querySelector('#dn-cat').value, pago_em: f.querySelector('#dn-pago').checked ? dia : null };
+        const re = await sb.from('lancamentos').update({ config: { ...l.config, exemplo: { ...ex, despesas: [...(ex.despesas || []), novo] } } }).eq('id', l.id);
+        if (re.error) { avisar(explicarErro(re.error), true); return; }
+        j.fechar(); avisar('Gasto lançado no exemplo.'); recarregar(); return;
+      }
       const r = await sb.from('fin_despesas').insert({ descricao: `${desc} (lançamento ${l.nome})`.slice(0, 300), valor, data: dia, categoria: f.querySelector('#dn-cat').value,
         pago_em: f.querySelector('#dn-pago').checked ? dia : null, lancamento_id: l.id, origem: 'manual', criado_por: ctx.perfil.id, competencia: dia.slice(0, 7) });
       if (r.error) { avisar(explicarErro(r.error), true); return; }
@@ -344,6 +357,7 @@ function decisoes(ctx, el, d, recarregar) {
     });
     const votar = c.querySelector('[data-votar]');
     if (votar) votar.addEventListener('click', () => {
+      if (d.exemplo) { soNoDeVerdade('No lançamento de verdade, este botão abre o pedido em Operações › Aprovações já preenchido, e as sócias votam (concordo, com ressalvas, discordo ou pedir reunião).'); return; }
       try {
         sessionStorage.setItem('mentorei.aprovacaoRascunho', JSON.stringify({
           titulo: x.pergunta.slice(0, 200),
@@ -389,6 +403,7 @@ const SUGESTOES_TAREFAS = [
   'Preparar o roteiro da entrevista de seleção', 'Preparar o contrato e o link de pagamento', 'Mensagem de boas-vindas para quem se matricular',
 ];
 function tarefas(ctx, el, d, recarregar) {
+  if (d.exemplo) return tarefasExemplo(ctx, el, d, recarregar);
   const { l, hoje, tarefas: lista } = d;
   const abertas = lista.filter((t) => t.situacao !== 'feita').sort((a, b) => String(a.prazo || '9').localeCompare(String(b.prazo || '9')));
   const feitas = lista.filter((t) => t.situacao === 'feita');
@@ -402,6 +417,49 @@ function tarefas(ctx, el, d, recarregar) {
     <div class="cartao mt2"><h3>Sugestões para este lançamento</h3><p class="peq apagado">Clique para criar já com o nome preenchido. Você escolhe quem faz e a data.</p>
       <div class="chips mt">${SUGESTOES_TAREFAS.filter((s) => !lista.some((t) => t.titulo === s)).map((s) => `<button class="chip lc-sug" type="button" data-sug="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div></div>`;
   const nova = async (titulo = '') => { const { novaAtividade } = await import('./checklist.js'); novaAtividade(ctx, { grupo: l.grupo_checklist || '', titulo, aoMudar: recarregar }); };
+  el.querySelector('#tf-nova').addEventListener('click', () => nova());
+  el.querySelectorAll('[data-sug]').forEach((b) => b.addEventListener('click', () => nova(b.dataset.sug)));
+}
+
+// no exemplo as tarefas ficam dentro do próprio exemplo (não vão para o Checklist nem para a agenda de ninguém)
+function tarefasExemplo(ctx, el, d, recarregar) {
+  const { l, hoje, tarefas: lista, equipe } = d;
+  const abertas = lista.filter((t) => t.situacao !== 'feita').sort((a, b) => String(a.prazo || '9').localeCompare(String(b.prazo || '9')));
+  const feitas = lista.filter((t) => t.situacao === 'feita');
+  const linhaT = (t) => `<div class="item"><button class="lc-ck ${t.situacao === 'feita' ? 'ok' : t.prazo && t.prazo < hoje ? 'atrasada' : ''}" type="button" data-marcar="${esc(t.id)}" title="${t.situacao === 'feita' ? 'Voltar para a fazer' : 'Marcar como feita'}" aria-label="${t.situacao === 'feita' ? 'Voltar para a fazer' : 'Marcar como feita'}">${t.situacao === 'feita' ? '✓' : ''}</button>
+    <div><div class="nome">${esc(t.titulo)}</div><div class="info">${esc((t.responsaveis_nomes || []).join(', ') || 'Sem responsável')}</div></div>
+    <span class="peq ${t.prazo && t.prazo < hoje && t.situacao !== 'feita' ? 'lc-vermelho' : 'apagado'}">${t.prazo ? (t.situacao !== 'feita' && t.prazo < hoje ? `atrasada · ${L.diaCurto(t.prazo)}` : L.diaComSemana(t.prazo)) : 'sem data'}</span></div>`;
+  el.innerHTML = `${cabecalho(l, 'Tarefas do lançamento', { sub: 'No lançamento de verdade, as tarefas ficam no Checklist e entram na agenda de quem é responsável. No exemplo, ficam só aqui.', acoes: '<button class="btn pri" type="button" id="tf-nova">+ Nova tarefa</button>' })}
+    ${abertas.length ? `<div class="lista">${abertas.map(linhaT).join('')}</div>` : '<div class="vazio">Nenhuma tarefa em aberto.</div>'}
+    ${feitas.length ? `<details class="mt2" open><summary><b>Feitas (${feitas.length})</b></summary><div class="lista mt">${feitas.map(linhaT).join('')}</div></details>` : ''}
+    <div class="cartao mt2"><h3>Sugestões para este lançamento</h3><p class="peq apagado">Clique para criar já com o nome preenchido.</p>
+      <div class="chips mt">${SUGESTOES_TAREFAS.filter((s) => !lista.some((t) => t.titulo === s)).map((s) => `<button class="chip lc-sug" type="button" data-sug="${esc(s)}">+ ${esc(s)}</button>`).join('')}</div></div>`;
+  const gravar = async (tarefas_) => {
+    const r = await sb.from('lancamentos').update({ config: { ...l.config, exemplo: { ...l.config.exemplo, tarefas: tarefas_ } } }).eq('id', l.id);
+    if (r.error) { avisar(explicarErro(r.error), true); return false; }
+    return true;
+  };
+  el.querySelectorAll('[data-marcar]').forEach((b) => b.addEventListener('click', async () => {
+    const novas = lista.map((t) => (t.id === b.dataset.marcar ? { ...t, situacao: t.situacao === 'feita' ? 'aberta' : 'feita', feita_em: t.situacao === 'feita' ? null : new Date().toISOString() } : t));
+    if (await gravar(novas)) recarregar();
+  }));
+  const nova = (titulo = '') => {
+    const j = janela('Nova tarefa (exemplo)', `<form id="tx-f" class="grade" style="gap:12px" novalidate>
+      <div class="campo"><label for="tx-t">O que fazer *</label><input type="text" id="tx-t" maxlength="200" value="${esc(titulo)}"></div>
+      <div class="grade g2" style="gap:12px"><div class="campo"><label for="tx-q">Quem faz</label><select id="tx-q" data-busca="nao"><option value="">A definir</option>${equipe.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></div>
+        <div class="campo"><label for="tx-p">Prazo</label><input type="date" id="tx-p"></div></div>
+      <p class="peq apagado">No lançamento de verdade, este formulário é o do Checklist: a pessoa recebe a tarefa por e-mail e ela entra na agenda.</p>
+      <div class="linha"><button class="btn pri" type="submit">Criar</button><button class="btn" type="button" data-fechar>Desistir</button></div></form>`, { largura: 620 });
+    const f = j.corpo.querySelector('#tx-f');
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const t = f.querySelector('#tx-t').value.trim();
+      if (!t) { avisar('Escreva a tarefa.', true); return; }
+      const q = f.querySelector('#tx-q').value;
+      const nova_ = { id: `t${Date.now()}`, titulo: t.slice(0, 200), prazo: f.querySelector('#tx-p').value || null, situacao: 'aberta', responsaveis: q ? [q] : [], responsaveis_nomes: q ? [nomeDe(equipe, q)] : [] };
+      if (await gravar([...lista, nova_])) { j.fechar(); avisar('Tarefa criada no exemplo.'); recarregar(); }
+    });
+  };
   el.querySelector('#tf-nova').addEventListener('click', () => nova());
   el.querySelectorAll('[data-sug]').forEach((b) => b.addEventListener('click', () => nova(b.dataset.sug)));
 }

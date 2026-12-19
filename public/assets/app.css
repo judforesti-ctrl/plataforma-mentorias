@@ -1494,6 +1494,8 @@ tr.lc-rep td { color: var(--apagado); text-decoration: line-through; }
 .lc-acessos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 14px; }
 .lc-ck { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--linha); display: grid; place-items: center; font-weight: 800; color: #fff; }
 .lc-ck.ok { background: var(--ok); border-color: var(--ok); } .lc-ck.atrasada { border-color: var(--erro); }
+button.lc-ck { background: #fff; cursor: pointer; padding: 0; flex: none; } button.lc-ck.ok { background: var(--ok); } button.lc-ck:hover { border-color: var(--ok); }
+.lc-exemplo { border-left: 4px solid var(--bege, #C8AE7C); }
 .lc-sug { border: 1px dashed var(--bege-escuro); cursor: pointer; font: inherit; font-size: 13px; }
 .mb { margin-bottom: 14px; }
 .lc-minis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .lc-minis img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; border: 1px solid var(--linha); }

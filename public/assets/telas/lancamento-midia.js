@@ -108,7 +108,7 @@ function redes(ctx, el, d, soAntessala, recarregar) {
       bt.disabled = false; bt.textContent = 'Puxar os números da Meta';
       if (r.ok) { avisar(`Números atualizados: ${r.anuncios} anúncios e ${r.instagram} posts.`); recarregar(); return; }
       if (r.falta) { el.querySelector('#rd-como').open = true; el.querySelector('#rd-como').scrollIntoView({ behavior: 'smooth' }); avisar('A ligação com a Meta ainda não foi feita. Veja como logo abaixo.', true); return; }
-      avisar(r.mensagem || (r.avisos || []).join(' · ') || 'Não consegui ler a Meta.', true);
+      avisar(r.mensagem || (r.avisos || []).join(' · ') || 'Não consegui ler a Meta.', !r.exemplo);
     });
   }
   el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { location.hash = b.dataset.ir; }));
@@ -170,7 +170,7 @@ async function pasta(ctx, el, d, qual, recarregar) {
   const dr = (l.drive || {})[qual];
   const ehVideo = qual === 'reels' || qual === 'videos';
   el.innerHTML = `${cabecalho(l, nome, { sub: ehVideo ? 'Os arquivos ficam na pasta do lançamento no Google Drive. Suba lá; aqui aparecem com a situação de cada um.' : 'Os arquivos ficam na pasta do lançamento no Google Drive.',
-    acoes: `${dr ? `<a class="btn ${ehVideo ? 'pri' : ''}" href="${esc(dr.link)}" target="_blank" rel="noopener">Abrir a pasta no Drive ↗</a>` : ''}<button class="btn ${ehVideo ? '' : 'pri'}" type="button" id="pa-novo">+ Inserir ${qual === 'artes' ? 'nova' : 'novo'}</button>` })}
+    acoes: `${dr && dr.link ? `<a class="btn ${ehVideo ? 'pri' : ''}" href="${esc(dr.link)}" target="_blank" rel="noopener">Abrir a pasta no Drive ↗</a>` : d.exemplo ? `<button class="btn ${ehVideo ? 'pri' : ''}" type="button" id="pa-drive-ex">Abrir a pasta no Drive ↗</button>` : ''}<button class="btn ${ehVideo ? '' : 'pri'}" type="button" id="pa-novo">+ Inserir ${qual === 'artes' ? 'nova' : 'novo'}</button>` })}
     <div id="pa-aviso"></div><div id="pa-grade"><p class="carregando">Lendo a pasta no Drive…</p></div>
     <div id="pa-acesso" class="mt2"></div>`;
   if (!dr) {
@@ -191,7 +191,7 @@ async function pasta(ctx, el, d, qual, recarregar) {
       const mini = a && a.miniatura ? `<img src="${esc(a.miniatura)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'lc-peca-ic',textContent:'${ehVideo ? '🎬' : '📄'}'}))">`
         : `<span class="lc-peca-ic">${ehVideo ? '🎬' : it.mime && /image/.test(it.mime) ? '🖼' : '📄'}</span>`;
       return `<div class="cartao lc-peca" data-i="${i}">
-        <a class="lc-peca-mini" href="${esc((a && a.link) || it.link || '#')}" target="_blank" rel="noopener">${mini}${a && a.duracao ? `<span class="lc-dur">${Math.floor(a.duracao / 60)}:${String(a.duracao % 60).padStart(2, '0')}</span>` : ''}</a>
+        ${(a && a.link) || it.link ? `<a class="lc-peca-mini" href="${esc((a && a.link) || it.link)}" target="_blank" rel="noopener">` : '<span class="lc-peca-mini">'}${mini}${a && a.duracao ? `<span class="lc-dur">${Math.floor(a.duracao / 60)}:${String(a.duracao % 60).padStart(2, '0')}</span>` : ''}${(a && a.link) || it.link ? '</a>' : '</span>'}
         <div class="lc-peca-txt"><b>${esc(it.titulo)}</b>
           <p class="peq apagado">${esc([a && a.quem, a ? dataBR(a.criado) : it.criado_em ? dataBR(it.criado_em) : '', a && tamanhoTexto(a.tamanho)].filter(Boolean).join(' · '))}${it.sumiu ? ' · <span class="lc-vermelho">não está mais no Drive</span>' : ''}${!a && !it.drive_id ? ' · sem arquivo' : ''}</p>
           <div class="linha mt" style="gap:6px"><select data-sit data-busca="nao" aria-label="Situação">${L.SITUACOES_PECA.map(([k, t]) => `<option value="${k}"${(it.situacao || 'pronto') === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
@@ -226,6 +226,8 @@ async function pasta(ctx, el, d, qual, recarregar) {
   }
   desenhar();
   acessos(el.querySelector('#pa-acesso'), d, recarregar);
+  const drEx = el.querySelector('#pa-drive-ex');
+  if (drEx) drEx.addEventListener('click', () => avisar('No exemplo, a pasta é de mentira. No lançamento de verdade, este botão abre a pasta do lançamento no Google Drive, onde vocês arrastam os vídeos.'));
   el.querySelector('#pa-novo').addEventListener('click', () => inserir(ctx, d, qual, () => recarregar()));
 }
 
@@ -242,7 +244,7 @@ function acessos(el, d, recarregar) {
   const dar = async (email, avisar_, nome) => {
     const r = await api({ acao: 'acesso', lancamento_id: l.id, email, avisar: avisar_, nome });
     if (r.ok) { avisar(avisar_ ? 'O Google mandou o convite por e-mail.' : 'Acesso dado.'); recarregar(); return; }
-    avisar(r.mensagem || 'Não deu para dar acesso.', true);
+    avisar(r.mensagem || 'Não deu para dar acesso.', !r.exemplo);
     if (r.drive) recarregar();
   };
   el.querySelectorAll('[data-avisar]').forEach((b) => b.addEventListener('click', () => {
@@ -258,10 +260,10 @@ function inserir(ctx, d, qual, depois) {
   const dr = (l.drive || {})[qual];
   const ehVideo = qual === 'reels' || qual === 'videos';
   const j = janela(`Inserir em ${L.nomePasta(qual)}`, `<form id="in-f" class="grade" style="gap:12px" novalidate>
-    ${ehVideo ? `<div class="aviso">Vídeo é grande demais para subir por aqui. ${dr ? `<a class="btn peq pri" href="${esc(dr.link)}" target="_blank" rel="noopener">Abrir a pasta ${esc(L.nomePasta(qual))} no Drive ↗</a>` : ''}<br><span class="peq">No Drive: clique em <b>+ Novo</b> → <b>Upload de arquivo</b> (ou arraste o vídeo para a pasta). Ele aparece aqui sozinho.</span></div>
+    ${ehVideo ? `<div class="aviso">Vídeo é grande demais para subir por aqui. ${dr && dr.link ? `<a class="btn peq pri" href="${esc(dr.link)}" target="_blank" rel="noopener">Abrir a pasta ${esc(L.nomePasta(qual))} no Drive ↗</a>` : ''}<br><span class="peq">No Drive: clique em <b>+ Novo</b> → <b>Upload de arquivo</b> (ou arraste o vídeo para a pasta). Ele aparece aqui sozinho.</span></div>
       <p class="peq apagado">Ou anote aqui um vídeo que ainda vai ser gravado ou editado:</p>` : ''}
     <div class="campo"><label for="in-tit">Nome</label><input type="text" id="in-tit" maxlength="200" placeholder="${ehVideo ? 'Ex.: Reel A Caixa (Claudia)' : 'Ex.: Carrossel Os 3 erros'}"></div>
-    ${ehVideo ? '' : `<div class="campo"><label for="in-arq">Arquivo (imagem, PDF, apresentação… até 4 MB)</label><input type="file" id="in-arq"><small>Maior que isso: <a href="${esc(dr ? dr.link : '#')}" target="_blank" rel="noopener">suba direto na pasta do Drive</a>.</small></div>`}
+    ${ehVideo ? '' : `<div class="campo"><label for="in-arq">Arquivo (imagem, PDF, apresentação… até 4 MB)</label><input type="file" id="in-arq"><small>Maior que isso: ${dr && dr.link ? `<a href="${esc(dr.link)}" target="_blank" rel="noopener">suba direto na pasta do Drive</a>` : 'suba direto na pasta do Drive'}.</small></div>`}
     <div class="grade g2" style="gap:12px"><div class="campo"><label for="in-cod">Código do criativo (opcional)</label><input type="text" id="in-cod" maxlength="40" placeholder="${esc(l.prefixo_anuncios || 'FM')}-A01"></div>
       <div class="campo"><label for="in-sit">Situação</label><select id="in-sit" data-busca="nao">${L.SITUACOES_PECA.map(([k, t]) => `<option value="${k}"${k === (ehVideo ? 'gravar' : 'pronto') ? ' selected' : ''}>${t}</option>`).join('')}</select></div></div>
     <div class="linha"><button class="btn pri" type="submit">${ehVideo ? 'Anotar' : 'Subir para o Drive'}</button><button class="btn" type="button" data-fechar>Desistir</button><span class="peq apagado" id="in-st"></span></div></form>`, { largura: 640 });
@@ -284,7 +286,7 @@ function inserir(ctx, d, qual, depois) {
     botao.disabled = true; f.querySelector('#in-st').textContent = 'Subindo…';
     const r = await api({ acao: 'subir', lancamento_id: l.id, pasta: qual, nome: arq.name, mime: arq.type, conteudo: await base64(arq), titulo: titulo || arq.name, codigo, situacao });
     botao.disabled = false; f.querySelector('#in-st').textContent = '';
-    if (!r.ok) { avisar(r.mensagem || 'Não consegui subir o arquivo.', true); return; }
+    if (!r.ok) { avisar(r.mensagem || 'Não consegui subir o arquivo.', !r.exemplo); return; }
     j.fechar(); avisar('Arquivo no Drive.'); depois();
   });
 }
