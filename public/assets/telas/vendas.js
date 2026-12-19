@@ -923,9 +923,11 @@ function abaClientes(ctx, el, d, recarregar) {
 
 // ---------- relatórios ----------
 async function abaRelatorios(ctx, raiz, d, sub = 'conversao') {
-  raiz.innerHTML = `<div class="chips" style="margin-bottom:14px">${[['conversao', 'Conversão de vendas'], ['geral', 'Pipeline e resultados']].map(([k, n]) => `<a class="btn peq${k === sub ? ' escuro' : ''}" href="#/vendas/relatorios/${k}">${n}</a>`).join('')}</div><div id="rel-corpo"></div>`;
+  raiz.innerHTML = `<div class="chips" style="margin-bottom:14px">${[['conversao', 'Conversão de vendas'], ['geral', 'Pipeline e resultados'], ['propostas-2025', 'Propostas de 2025']].map(([k, n]) => `<a class="btn peq${k === sub ? ' escuro' : ''}" href="#/vendas/relatorios/${k}">${n}</a>`).join('')}</div><div id="rel-aviso"></div><div id="rel-corpo"></div>`;
   const el = raiz.querySelector('#rel-corpo');
-  if (sub === 'conversao') return (await import('./vendas-conversao.js')).secaoConversao(ctx, el, d);
+  // propostas antigas da planilha (script 107): marcar o que aconteceu com cada uma
+  if (sub === 'propostas-2025') return (await import('./propostas-planilha.js')).secaoPropostasPlanilha(ctx, el, d);
+  if (sub === 'conversao') { import('./propostas-planilha.js').then((m) => m.avisoPendentes(raiz.querySelector('#rel-aviso'))).catch(() => {}); return (await import('./vendas-conversao.js')).secaoConversao(ctx, el, d); }
   const ops = d.oportunidades;
   const h = hojeISO(), mes = h.slice(0, 7), ano = h.slice(0, 4);
   const soma = (l) => l.reduce((a, o) => a + Number(o.valor || 0), 0);

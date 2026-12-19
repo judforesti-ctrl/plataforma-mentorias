@@ -2340,6 +2340,42 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   produtores de Holambra" com os 14 telefones das linhas "Grupo Whats"; cada um com oportunidade em A prospectar. Os produtores que
   já são clientes (Kortstee, Van Oene, Swart, Deborah Acosta, Isidorus) continuam com segmento Agronegócio (não mexido).
 
+- PROPOSTAS DE 2025 DA PLANILHA (2026-12-19, script 107; pedido da Juliana: "traga as propostas todas; as de clientes que já estão
+  na plataforma, coloque nos históricos, inclusive dos inativos; as de empresas que não estão, crie um cadastro e gere uma lista para
+  a gente flegar fechou, não fechou e o motivo, assim vamos poder gerar um relatório de conversão bem melhor"). Fonte: aba "Pipeline de
+  propostas 2025" da planilha "Controle de NF e recebimentos" (jan a nov/2025; não se cruza com as 26 perdidas da planilha de 2026,
+  todas com data de 2026). Tabela `propostas_planilha` (origem + linha únicas; cliente_texto, contato, publico, servico, valor,
+  status_planilha, enviada_em + data_aproximada (linhas sem data: 01/10/2025, ou a data do status); sugestao_id + sugestao_motivo;
+  empresa_id (vazio = cliente a conferir); interacao_id = a proposta no histórico do cliente (interação tipo 'proposta' só com
+  empresa_id, à meia-noite UTC, texto `textoDaProposta` terminando em "(planilha de propostas 2025)"; aparece também no Histórico
+  completo do cliente); repetida_de = parece o mesmo arquivo de outra linha (a parte da aba que é lista de arquivos, linhas 136 a 161;
+  essas NÃO entram no histórico até alguém dizer "É outra proposta"); resultado fechou|nao_fechou|em_conversa|ja_esta|repetida,
+  decidido_em, motivo_perda/motivo_texto, oportunidade_id + criou_oportunidade; só admin). CARGA (fora do git, tem contatos:
+  /home/claude/propostas25, gerar.py → carga.json, sql.py → carga.sql; 156 propostas, 125 ligadas com certeza, 19 a conferir, 12 de
+  cadastros novos, 14 parecem repetidas): ligação conferida pelo nome e pelos CONTATOS (Denise/Josi = Sicoob Centro BR, que se chamava
+  Unicentro Norte Brasileiro; Ana/Alvin = Cresol Integração, sede em Toledo; Aline/Rafaela = Cresol Instituto; Laisa = Cresol
+  Fronteiras, sede em Realeza; Hevellyn = Sicredi Região Centro; Elidiane, DDD 65 = o cadastro "Sicoob União", que é o Sicoob União
+  MT/MS; "Sicoob Coopere - Bahia"; Venflor = o cadastro de Holambra "Michael van der Ven", renomeado para Venflor, contato Lidia).
+  Cadastros novos (origem 'Planilha de propostas 2025', com o contato): Agronegócio Holambra, Di Cosi Plantas, Ekantika, Fernanda
+  Muller e João Pizzini (pessoa física), Santos e Porto, Sebrae/PR (Toledo), UCBVET, Aline (coaching executivo, RJ). A conferir (com o
+  palpite e o porquê): Sicoob Credivale (MG ou SC; contato DDD 18), Sicoob Centro Oeste MG, Sicoob Unicentro BR (Centro BR ou
+  UniCentro Br), Sicredi Integração, Cresol Londrina (Norte Paranaense?), Cresol Passo Fundo (Central Sicoper?), Marista Brasil/Rede
+  Marista, Unicred Campinas (não existe no cadastro), "Sicoob" (Isabel, MS), Sicoob Central RJ (Central Sicoob Unimais Rio?).
+  TELA: Comercial › Vendas › Relatórios › "Propostas de 2025" (`#/vendas/relatorios/propostas-2025`, `telas/propostas-planilha.js`,
+  regras puras em `public/assets/propostas-planilha-regras.js`): números (esperando, fecharam com o valor, não fecharam, conversão),
+  filtros Falta marcar / Cliente a conferir / Parecem repetidas / Já marcadas / Todas + busca; um cartão por cliente da planilha com
+  "No cadastro: X · Não é este cliente" (trocar) ou o aviso do palpite + "É de qual cliente?" (todas as empresas, com pesquisa) ou
+  "＋ Cadastrar como empresa nova" (cria empresa + contato do texto da planilha, `contatoDe`) → "Confirmar o cliente" grava as
+  interações no histórico. Em cada proposta: ✓ Fechou (quando + valor) → oportunidade 'fechado' com fechado_em; ✕ Não fechou (motivo
+  obrigatório, `camposMotivo`) → 'perdido' com perdido_em; … Ainda em conversa → 'proposta' (volta ao Pipeline, sem próximo passo);
+  Já está na plataforma → liga à oportunidade escolhida. As oportunidades nascem com criado_em = data da proposta, origem 'Planilha de
+  propostas 2025', servico por `servicoDe`, e a interação da proposta passa a apontar para elas (entra no relatório de conversão como
+  "proposta enviada"). Parecem repetidas: "É a mesma: tirar da lista" (resultado 'repetida') ou "É outra proposta" (vai para o
+  histórico). "Desfazer" em tudo (o que foi marcado agora continua à vista em "Falta marcar"); apagar a venda criada só se ninguém
+  registrou conversa, proposta ou plano nela depois (o banco apaga em cascata). O relatório de Conversão mostra no alto "N propostas
+  de 2025 esperando…" com "Marcar agora" (`avisoPendentes`). Teste (fora do git): /home/claude/teste-tela (t2.py no Chrome sem janela
+  com web/assets/teste-falso.js e web/db.js montado da carga).
+
 ## Regras do negócio
 - QUEM VÊ O QUÊ (decisão dela, 31/10/2026): Financeiro, Vendas/comercial, cópias de segurança, Painel, Relatórios e tudo o que é
   da Mentorei só a administração (sócias + Cintia; a distribuição só as sócias). O mentor vê só o que é dele: os mentorados, as
@@ -2608,6 +2644,8 @@ Não trabalhar em duas conversas ao mesmo tempo nesta pasta (uma desfaz a outra)
   Chrome sem janela com web/assets/supabase-falso.js e web/teste.html).
 
 ## Pendências conhecidas
+- PROPOSTAS DE 2025 (19/12/2026): rodar o script 107 e a carga /home/claude/propostas25/carga.sql (o cartão de aprovação do
+  Supabase ficou sem resposta em 19/12); depois a Cintia/sócias marcam o resultado em Vendas › Relatórios › Propostas de 2025.
 - PAINÉIS (18/12/2026): script 102 rodado. Próximo passo possível: blocos de outras áreas no painel das sócias (ex.: Financeiro do mês,
   Conversas esperando) e o login do consultor de vendas (papel próprio com Comercial, sem Financeiro), quando ela contratar.
 - CONVERSAS (18/12/2026): script 101 rodado. Para receber mensagens falta: chip novo sem WhatsApp instalado, conta de empresa da Meta
