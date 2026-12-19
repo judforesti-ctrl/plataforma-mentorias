@@ -1,4 +1,5 @@
-// Todo dia às 4h (Brasília): apaga os PDFs de certificados gerados há mais de 45 dias (decisão da Juliana, 27/10/2026).
+// Todo dia às 4h (Brasília): apaga os PDFs de certificados gerados há mais de 7 dias (DIAS_GUARDADOS; eram 45 até 19/12/2026,
+// decisão da Juliana para não encher o espaço do Supabase).
 // O certificado continua válido e a plataforma gera de novo, igual, quando alguém pedir (o retrato fica guardado).
 import { supa } from '../lib/google.mjs';
 import { apagarArquivos, DIAS_GUARDADOS } from '../lib/certificados.mjs';

@@ -11,7 +11,7 @@ import * as R from '../../public/assets/certificados-regras.js';
 
 export const BALDE = 'certificados';
 const LIMITE_MS = 12 * 60 * 1000;
-export const DIAS_GUARDADOS = 45;
+export const DIAS_GUARDADOS = 7;   // era 45; 7 desde 19/12/2026 (decisão da Juliana, para não encher o espaço do Supabase)
 
 export const chaveLote = (id) => createHmac('sha256', env('SUPABASE_SECRET_KEY')).update(`certificados:${id}`).digest('hex');
 export function conferirChave(id, veio) {

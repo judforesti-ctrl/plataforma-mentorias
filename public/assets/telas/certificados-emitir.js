@@ -1,6 +1,6 @@
 // Certificados (script 47), abas da pasta: "Emitir certificados" (importar a lista de nomes e gerar) e "Emitidos"
 // (ver, baixar, copiar o link de verificação, corrigir o nome, cancelar ou reativar, gerar de novo).
-// Os PDFs são feitos no servidor (/api/certificados → certificados-fundo, Chromium) e ficam 45 dias na pasta privada
+// Os PDFs são feitos no servidor (/api/certificados → certificados-fundo, Chromium) e ficam 7 dias na pasta privada
 // "certificados"; depois disso a plataforma gera de novo, igual, quando alguém pedir. O ZIP é montado aqui no navegador
 // (o Supabase grátis não guarda arquivo maior que 50 MB): PDFs "001 Nome.pdf", todos-para-imprimir.pdf e codigos.csv.
 import { sb, esc, dataBR, dataHoraBR, avisar, explicarErro } from '../base.js';
@@ -126,7 +126,7 @@ async function linksAssinados(caminhos) {
   return mapa;
 }
 
-// Garante que todos têm PDF guardado (os que passaram dos 45 dias, ou que acabaram de mudar, são gerados de novo).
+// Garante que todos têm PDF guardado (os que passaram dos 7 dias, ou que acabaram de mudar, são gerados de novo).
 async function garantirPdfs(pasta, certs, andamento) {
   const faltam = certs.filter((c) => !c.pdf_caminho);
   if (!faltam.length) return certs;

@@ -1225,7 +1225,7 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   verificação lê; `sem_assinatura`; `pdf_caminho`), `cert_lotes`; rpc `cert_emitir(pasta, nomes[], retrato, sem_assinatura)`;
   pasta privada `certificados` (assinaturas, PDFs, propostas). Sem CPF. Decisões dela (27/10): QR = https://certificados.mentorei.com.br/CODIGO;
   escolhe quem assina pela Mentorei E pelo cliente (2ª assinatura); pode gerar SEM assinatura (aviso "sem assinatura") e depois gerar de
-  novo a versão final com os mesmos códigos; PDFs prontos guardados 45 dias (depois gera de novo igual, a qualquer momento, um aluno ou todos).
+  novo a versão final com os mesmos códigos; PDFs prontos guardados 7 dias (eram 45 até 19/12/2026; depois gera de novo igual, a qualquer momento, um aluno ou todos).
   ASSINATURAS (etapa 2, `telas/certificados-assinaturas.js` + `public/assets/assinatura.js`): o fundo sai NO NAVEGADOR com o mesmo
   cálculo de `referencia/assinatura.py` (mediana 31×31 em 1/4 do tamanho por histograma, piso = percentil 60, (fundo-brilho-28)/70,
   partes < max(30, 0,04% da área) saem, contorno de 3 px, margem 3%+4, PNG de até 1600 px); conferido com a referência em Node
@@ -1254,10 +1254,14 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   abre `${SITE}/certificados/modelo/certificado.html` uma vez, render → pdf (viewport 1280×720 como a referência), QR com qrcode-generator
   1.4.4 (a mesma do vendor), assinaturas/logo em data URI, PDF em `certificados/pdf/<pasta>/<código>.pdf`; "feito neste lote" = pdf_em >
   lote.criado_em. Tela acompanha `cert_lotes` (barra, "Tentar de novo"). ZIP MONTADO NO NAVEGADOR (JSZip + pdf-lib do CDN): "001 Nome.pdf"
-  numerados pela ordem do ZIP, todos-para-imprimir.pdf (até 150) e codigos.csv; PDF que falta (45 dias ou mudou) é gerado de novo antes.
+  numerados pela ordem do ZIP, todos-para-imprimir.pdf (até 150) e codigos.csv; PDF que falta (7 dias ou mudou) é gerado de novo antes.
   Emitidos: busca por nome ou código, Ver (retrato + QR real), Baixar PDF, Copiar link, Corrigir o nome (mesmo código; regera),
   Cancelar (motivo; opção LGPD apaga o nome e o PDF, sem volta) / Reativar, "Gerar de novo todos" (válidos ganham o retrato atual da pasta
-  e a assinatura, mesmos códigos). Tudo no `historico` do certificado. `certificados-limpeza` (todo dia 4h) apaga PDFs com mais de 45 dias.
+  e a assinatura, mesmos códigos). Tudo no `historico` do certificado. `certificados-limpeza` (todo dia 4h) apaga PDFs com mais de 7 dias (`DIAS_GUARDADOS`).
+  ESPAÇO (19/12/2026): o Supabase é o plano GRÁTIS (1 GB de arquivos) e passou do limite (1.050 MB). Com o sim da Juliana, os 308 PDFs
+  (383 MB; 280 ligados a certificados + 28 sem ligação) foram apagados por uma Edge Function de uso único (`limpar-pdfs-certificados`,
+  hoje um stub 410; o Postgres não deixa apagar storage.objects por SQL) e `pdf_caminho` ficou vazio; a guarda caiu de 45 para 7 dias.
+  Os certificados continuam válidos e o ZIP/Baixar PDF gera de novo. Quando encher de novo: plano Pro (US$ 25/mês, 100 GB).
   Conferido: PDFs locais (Chrome + modelo sem os local() da Manrope, porque o Windows dela tem Manrope) iguais aos de docs/certificados/exemplos
   (mesmas fontes Inter/Poppins, 842×595, 2 páginas; muda só a máscara do QR); scratchpad 76384cb3 proj/gerar-teste.mjs e comparar.py.
   VERIFICAÇÃO PÚBLICA (etapa 4): `public/verificar.html` (visual do protótipo docs/certificados/telas/verificacao.html, montado por
