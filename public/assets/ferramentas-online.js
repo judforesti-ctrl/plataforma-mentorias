@@ -18,6 +18,7 @@ export const ONLINE = {
   'MNT-AUT-10': { interna: true, url: '/ferramentas/roda-da-vida/', publica: 'Roda da Vida' },
   'MNT-AUT-11': { interna: true, url: '/ferramentas/roda-profissional-futuro/', publica: 'Roda do Profissional do Futuro' },
   'MNT-LID-10': { interna: true, url: '/ferramentas/meu-proximo-passo/', publica: 'Plano de Ação: Meu Próximo Passo' },
+  'MNT-LID-11': { interna: true, url: '/ferramentas/perfil-de-lider/', publica: 'Qual é o seu perfil de líder?' },
   'MNT-JOR-06': { interna: false, url: 'https://radardalideranca.netlify.app', publica: 'Radar da Liderança',
     linkPublico: 'https://radardalideranca.netlify.app/radar/', paga: true },
   'MNT-LID-07': { interna: false, url: 'https://rodadalideranca.netlify.app/', antiga: true },
@@ -42,7 +43,7 @@ export const linkOnline = (id, rotulo = 'Abrir ferramenta', classe = 'btn peq') 
 };
 
 // Campos do pacote que não precisam aparecer (cadastro e controle do formulário).
-const OCULTOS = new Set(['form-name', 'bot-field', 'origem', 'nome', 'email', 'whatsapp', 'cargo', 'empresa', 'consentimento', 'data']);
+const OCULTOS = new Set(['form-name', 'bot-field', 'origem', 'codigo', 'nome', 'email', 'whatsapp', 'cargo', 'empresa', 'consentimento', 'data']);
 const ROTULOS = { media: 'Média', faixa: 'Faixa', plano: 'Plano de ação', notas: 'Notas', situacoes: 'Situações', pausa: 'Pausa',
   urgencia: 'Urgência', compromissos: 'Compromissos', gatilho_mais_frequente: 'Gatilho mais frequente', total_tarefas: 'Tarefas mapeadas',
   mapa: 'Mapa da delegação', regra: 'Regra combinada', time: 'Time', colaboradores: 'Pessoas analisadas',
@@ -59,7 +60,9 @@ const ROTULOS = { media: 'Média', faixa: 'Faixa', plano: 'Plano de ação', not
   como_falar_comigo: 'Como falar com a pessoa', atitudes: 'Atitudes para a semana',
   respostas_por_frase: 'Nota de cada frase (de 1 a 10)',
   comportamento: 'Comportamento que quero fortalecer', situacao: 'Situação em que vou praticar', acao: 'Ação que vou realizar',
-  com_quem: 'Com quem vou colaborar', quando: 'Quando vou dar o primeiro passo', sinal: 'Como vou perceber que gerou valor' };
+  com_quem: 'Com quem vou colaborar', quando: 'Quando vou dar o primeiro passo', sinal: 'Como vou perceber que gerou valor',
+  perfil: 'Perfil de líder', eixos: 'Os 5 eixos', pontos_de_atencao: 'Pontos de atenção (e o que treinar)', como_trabalhar_comigo: 'Como trabalhar comigo',
+  plano_30_dias: 'Plano de 30 dias', codigo: 'Código do resultado' };
 const rotulo = (k) => ROTULOS[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ');
 
 // Mostra o resultado guardado de uma ferramenta online, qualquer que seja ela.

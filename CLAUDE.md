@@ -2588,6 +2588,32 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   WhatsApp, cargo, empresa opcional e "Quero receber…" DESMARCADA; só o contato sai (`/api/contato-ferramenta`, código
   'meu-proximo-passo'); o plano fica no celular. Na plataforma, o plano vai para `testes` (campos comportamento, situacao, acao,
   com_quem, quando, sinal). QR code em Vendas › Pessoa física (e PNG entregue em Downloads).
+  QUAL É O SEU PERFIL DE LÍDER? (MNT-LID-11, 20/12/2026, script 111 rodado pelo conector no mesmo dia; pedido dela: "teste de perfil como o MBTI ou o 16
+  personalidades, com laudo melhor, viés de liderança e pontos de atenção para líderes", mais a opção de mandar cópia para a Mentorei
+  ou para o RH "flegando algo na hora do resultado"). Modelo PRÓPRIO (nada do MBTI, marca registrada, nem textos/nomes/personagens do
+  16 Personalidades), com base no Big Five: 5 eixos (Presença E/R, Visão V/C, Critério L/P, Condução N/F, Pressão S/A = termômetro),
+  12 frases cada (6 por lado), régua de 7 pontos, % contínua por eixo (até 5 pontos do meio = "transita entre os dois"); 4 eixos =
+  16 perfis com nomes-metáfora sem gênero (Leme, Faísca, Mapa, Lente, Farol, Ímã, Semente, Prisma, Motor, Chave, Alicerce,
+  Engrenagem, Rede, Ponte, Raiz, Abrigo) em 4 famílias (Estrategistas, Inspiradores, Realizadores, Agregadores), ícones Lucide em
+  `public/assets/perfil-lider-icones.js`. Tudo (frases, textos, contas, laudo) em `public/assets/perfil-lider-regras.js`, usado pela
+  página, pela função, pela tela da equipe e pelo painel do RH. TEXTOS: linguagem neutra de gênero (verbos no lugar de adjetivos sobre
+  a pessoa) e sem travessão; a página "Como trabalhar comigo" é em 1ª pessoa (`falarEu`, `toque`). Decisões tomadas pelo Claude que
+  ela ainda pode mudar: nome da ferramenta, nomes dos eixos/perfis, frases para quem lidera (quem não lidera lê como projeto/grupo).
+  PÁGINA `public/ferramentas/perfil-de-lider/` (esqueleto e visual da "Qual é o seu canal?"): abertura (mosaico dos 16), dados
+  (público; "Quero receber…" DESMARCADA), "Como responder", 60 frases, laudo (perfil, 5 eixos, comunicação, feedback, liderança,
+  conflito e pressão, forças, pontos de atenção para líderes = força que exagera + "Para treinar", plano de 30 dias, próxima
+  ferramenta indicada, quem complementa, "Como trabalhar comigo" em página própria no PDF; PDF = 4 páginas A4). Na plataforma o
+  resultado vai para `testes`/`testes_alunos` (pacote com `codigo`, oculto na ficha). PÚBLICA: contato → `/api/contato-ferramenta`
+  (código 'perfil-de-lider'); laudo por e-mail e cópias → `/api/perfil-lider` (GET ?t= = nome da turma; POST acao 'laudo' | 'copia';
+  só para quem deixou o contato nas últimas 6 h; recebe só o código "62-71-45-80-30", nunca as 60 respostas). CÓPIA: caixinhas
+  DESMARCADAS no fim ("Enviar uma cópia para a Mentorei" e, só com o link da turma `?t=<turma>`, "para o RH da <empresa>");
+  desmarcar e mandar de novo apaga. Tabela `perfis_lider` (uma por e-mail + turma; RLS: admin lê só copia_mentorei, apaga qualquer;
+  grava só o servidor); RH lê pela rpc `perfis_lider_rh(empresa)` (copia_rh, empresa da turma) → bloco "Perfis de liderança" no
+  painel do RH (perfil, eixos e "Como trabalhar com a pessoa"). EQUIPE: Gestão › Perfis de liderança (`#/perfis-lider[/<turma>]`,
+  `telas/perfis-lider.js`, só admin): link e QR (PNG) por turma, filtro, mapa (famílias, 16 perfis, média dos eixos), "Montar grupos
+  misturados" para as dinâmicas, lista das cópias + alunos das trilhas + mentorados, "Ver o laudo" (?r=), ✕ apaga a cópia, Excel.
+  Testes (fora do git): /home/claude/teste-perfil (t.mjs regras; servidor.mjs função com Supabase/Brevo de mentira; tela.py página no
+  Chrome sem janela, celular e computador, PDF; web/ + telas.py tela da equipe e painel do RH com base.js de mentira).
 - PESSOA FÍSICA → FUNIL (2026-10-21, pedido dela: mandar outras informações para quem preencheu as ferramentas): caixinhas na lista
   (a do cabeçalho marca todas da busca) + "Colocar N no funil" (`colocarNoFunil` em telas/pessoa-fisica.js): escolhe o funil, mostra
   quantos entram, já estão, pediram para sair (`descadastros`) ou têm e-mail errado; grava `funil_membros` com origem

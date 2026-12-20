@@ -134,6 +134,8 @@ const GRUPOS = [
     { nome: 'Lançamentos', icone: 'rocket', rota: '#/lancamentos', pode: ehAdmin },
     { nome: 'Aulas ao vivo', icone: 'radio', rota: '#/aulas-ao-vivo', pode: ehAdmin },
     { nome: 'Avaliações', icone: 'star', rota: '#/avaliacoes', pode: ehAdmin },
+    // Perfis de liderança (pedido da Juliana, 20/12/2026, script 111): resultados do "Qual é o seu perfil de líder?", link e QR por turma, mapa
+    { nome: 'Perfis de liderança', icone: 'users-round', rota: '#/perfis-lider', pode: ehAdmin },
   ] },
   // Comercial (pedido da Juliana, 18/12/2026: "onde colocar para não poluir o módulo de vendas, mas conectado com todo o restante"):
   // o dia a dia de quem vende. Painel do consultor (a casa de quem vende), Conversas (WhatsApp, Instagram e Messenger, script 101)
@@ -205,6 +207,7 @@ const ROTAS = {
   'relatorio-empresa': () => import('./telas/relatorio-empresa.js'),
   'horas-mentores': () => import('./telas/horas-mentores.js'),
   avaliacoes: () => import('./telas/avaliacoes.js'),
+  'perfis-lider': () => import('./telas/perfis-lider.js'),
   'aulas-ao-vivo': () => import('./telas/aulas-ao-vivo.js'),
   convites: () => import('./telas/convites.js'),
   certificados: () => import('./telas/certificados.js'),

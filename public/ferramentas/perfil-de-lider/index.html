@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<script>/* Aberta dentro da aula ao vivo (?aovivo=1): a ferramenta roda na mesma tela da aula, como a versão aberta ao público, e só os links de fora (WhatsApp, agenda) abrem em outra aba */
+window.NA_AULA_AO_VIVO = /[?&]aovivo=1(&|$)/.test(location.search);
+if (window.NA_AULA_AO_VIVO) document.addEventListener('click', function (e) { var a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (a && a.origin && a.origin !== location.origin) a.setAttribute('target', '_blank'); }, true);</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qual é o seu perfil de líder? · Mentorei</title>
+<meta name="description" content="Descubra o seu jeito de liderar: 60 frases rápidas sobre o dia a dia de quem lidera e um laudo completo com o seu perfil, pontos de atenção e um plano de 30 dias.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #091216; --surface: #0F1D23; --surface-2: #142731; --line: rgba(230,236,234,.12);
+  --text: #E9EFEC; --muted: #93A3A8; --lime: #C8F04A; --lime-soft: rgba(200,240,74,.14); --on-lime: #091216;
+  --danger: #FF8A7A; --disc: #FF9E8A;
+  --display: 'Manrope', 'Poppins', 'Segoe UI', system-ui, sans-serif;
+  --body: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+html { background: var(--bg); }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 16px; line-height: 1.55;
+       -webkit-font-smoothing: antialiased; min-height: 100vh; padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; border-radius: 6px; }
+h1, h2, h3 { font-family: var(--display); letter-spacing: -0.02em; margin: 0; }
+p { margin: 0; }
+a { color: var(--lime); }
+
+.shell { max-width: 700px; margin: 0 auto; padding: 22px 20px 48px; }
+.shell.wide { max-width: 1040px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
+.top .logo { height: 22px; width: auto; display: block; }
+.top .logo-print { display: none; }
+.top .meta { color: var(--muted); font-size: 14px; }
+
+.btn { appearance: none; border: 0; cursor: pointer; border-radius: 999px; padding: 15px 26px; font-weight: 600; font-size: 16px; text-decoration: none;
+       display: inline-flex; align-items: center; justify-content: center; gap: 10px; transition: transform .12s ease, opacity .2s ease; }
+.btn:active { transform: scale(.98); }
+.btn-primary { background: var(--lime); color: var(--on-lime); }
+.btn-primary:disabled { opacity: .35; cursor: not-allowed; }
+.btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.btn-link { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 8px 0; font-size: 15px; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+/* abertura */
+.intro { padding-top: 6vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 40px; align-items: center; }
+.intro h1 { font-size: clamp(38px, 6.2vw, 62px); line-height: 1.02; font-weight: 800; }
+.intro .lead { font-size: 19px; color: var(--muted); margin-top: 18px; max-width: 34em; }
+.chip-turma { display: inline-block; margin-top: 16px; font-size: 14px; font-weight: 600; color: var(--lime); background: var(--lime-soft); padding: 6px 14px; border-radius: 999px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border-radius: 16px; overflow: hidden; margin: 32px 0 34px; }
+.facts div { background: var(--surface); padding: 16px 18px; }
+.facts b { display: block; font-family: var(--display); font-size: 22px; font-weight: 800; color: var(--lime); }
+.facts span { font-size: 14px; color: var(--muted); }
+.mosaico { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; max-width: 400px; justify-self: end; }
+.mosaico span { aspect-ratio: 1; border-radius: 22%; display: grid; place-items: center; background: var(--c); animation: entra .7s cubic-bezier(.2,.8,.2,1) both; }
+.mosaico span svg { width: 44%; height: 44%; }
+@keyframes entra { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@media (max-width: 860px) { .intro { grid-template-columns: 1fr; gap: 10px; padding-top: 2vh; } .mosaico { order: -1; max-width: 240px; justify-self: start; gap: 7px; } }
+
+/* cadastro e orientação */
+.form-head { margin: 40px 0 26px; }
+.form-head h2 { font-size: 32px; font-weight: 800; line-height: 1.1; }
+.form-head p { color: var(--muted); margin-top: 10px; }
+.field { margin-bottom: 18px; }
+.field label { display: block; font-size: 15px; font-weight: 500; margin-bottom: 8px; }
+.field label small { color: var(--muted); font-weight: 400; }
+.field input { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; font-size: 16px; }
+.field input:focus { border-color: var(--lime); outline: none; }
+.field .err { color: var(--danger); font-size: 14px; margin-top: 6px; display: none; }
+.field.invalid input { border-color: var(--danger); }
+.field.invalid .err { display: block; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.consent { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; color: var(--muted); margin: 6px 0 12px; cursor: pointer; }
+.consent input { width: 20px; height: 20px; accent-color: var(--lime); margin-top: 2px; flex-shrink: 0; }
+.privado { font-size: 13.5px; color: var(--muted); margin: 0 0 24px; padding: 12px 14px; background: var(--surface); border-radius: 12px; }
+.dicas { display: grid; gap: 12px; margin: 6px 0 26px; counter-reset: d; }
+.dica { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+.dica::before { counter-increment: d; content: counter(d); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: var(--on-lime); font-family: var(--display); font-weight: 800; }
+.dica b { display: block; font-family: var(--display); font-size: 17px; }
+.dica span { color: var(--muted); font-size: 15px; }
+.exemplo { background: var(--surface); border-radius: 18px; padding: 18px 18px 14px; margin-bottom: 26px; }
+.exemplo p { font-weight: 600; margin-bottom: 14px; }
+
+/* frases */
+.prog { margin: 26px 0 30px; }
+.prog .lin { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.prog .count { font-family: var(--display); font-weight: 700; font-size: 15px; color: var(--muted); }
+.prog .count b { color: var(--text); font-size: 22px; }
+.prog .tipo { font-size: 13px; font-weight: 600; color: var(--lime); background: var(--lime-soft); padding: 4px 12px; border-radius: 999px; }
+.prog .trk { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+.prog .trk div { height: 100%; background: linear-gradient(90deg, #C8F04A, #7CC6F2, #F2B85B, #FF9E8A, #B9A6F5); border-radius: 99px; transition: width .3s ease; }
+.marco { display: inline-block; margin-bottom: 16px; font-size: 14px; font-weight: 600; color: var(--on-lime); background: var(--lime); padding: 6px 14px; border-radius: 999px; animation: pula .5s ease both; }
+@keyframes pula { 0% { transform: scale(.7); opacity: 0; } 70% { transform: scale(1.06); } 100% { transform: none; opacity: 1; } }
+.q h2 { font-size: clamp(24px, 4.6vw, 32px); font-weight: 800; line-height: 1.2; text-wrap: balance; min-height: 3.6em; }
+.regua { margin-top: 30px; }
+.bolas { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.bola { appearance: none; cursor: pointer; border-radius: 50%; background: transparent; border: 2px solid var(--cb); padding: 0; flex-shrink: 0;
+        width: var(--t); height: var(--t); transition: transform .12s ease, background .15s ease; }
+.bola:hover { transform: scale(1.08); background: color-mix(in srgb, var(--cb) 22%, transparent); }
+.bola[aria-pressed="true"] { background: var(--cb); transform: scale(1.1); box-shadow: 0 0 0 5px color-mix(in srgb, var(--cb) 25%, transparent); }
+.regua .pontas { display: flex; justify-content: space-between; margin-top: 12px; font-size: 14px; font-weight: 600; }
+.regua .pontas span:first-child { color: var(--disc); } .regua .pontas span:last-child { color: var(--lime); }
+.regua .escolha { text-align: center; color: var(--muted); font-size: 14px; min-height: 22px; margin-top: 4px; }
+.qnav { display: flex; justify-content: space-between; align-items: center; margin-top: 34px; gap: 12px; }
+.hint { font-size: 13px; color: var(--muted); margin-top: 18px; }
+@media (pointer: coarse) { .hint { display: none; } }
+
+/* laudo */
+.res-head { margin: 34px 0 10px; }
+.res-head .who { color: var(--muted); font-size: 15px; }
+.res-head h1 { font-size: clamp(28px, 5vw, 40px); font-weight: 800; line-height: 1.06; margin-top: 6px; }
+.hero-res { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; margin-top: 18px; }
+.emblema { width: 108px; height: 108px; border-radius: 30%; display: grid; place-items: center; background: var(--c); margin-bottom: 18px; }
+.emblema svg { width: 56px; height: 56px; }
+.chapeu { font-size: 15px; color: var(--muted); }
+.chapeu b { color: var(--c); }
+.perfil-big { font-family: var(--display); font-size: clamp(48px, 9vw, 78px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; margin-top: 4px; color: var(--c); }
+.frase { margin-top: 14px; font-size: 20px; font-weight: 600; font-family: var(--display); }
+.resumo { margin-top: 12px; font-size: 16.5px; color: var(--muted); }
+.pcard { background: var(--surface); border-radius: 22px; padding: 22px; }
+.pcard h3 { font-size: 16px; font-weight: 700; margin-bottom: 16px; color: var(--muted); }
+.eixos { display: grid; gap: 18px; }
+.eixo .ln { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 15px; }
+.eixo .ln b { font-family: var(--display); }
+.eixo .ln span { font-weight: 600; color: var(--ce); }
+.eixo .trk { position: relative; height: 12px; border-radius: 99px; margin-top: 8px; background: color-mix(in srgb, var(--ce) 26%, var(--surface-2)); }
+.eixo .trk i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--ce); transform-origin: left; animation: cresce 1s cubic-bezier(.2,.8,.2,1) both; }
+.eixo .trk em { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--text); border: 4px solid var(--ce); }
+@keyframes cresce { from { transform: scaleX(0); } to { transform: none; } }
+.eixo .ld { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.eixo .ld .on { color: var(--text); font-weight: 600; }
+
+.section { margin-top: 52px; }
+.section > h2 { font-size: 26px; font-weight: 800; }
+.section > p.sub { color: var(--muted); margin-top: 8px; max-width: 42em; }
+.desc p { margin-top: 14px; font-size: 17px; max-width: 46em; }
+.desc p.nota { font-size: 15px; color: var(--muted); }
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+.caixa { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; }
+.caixa h3 { font-size: 18px; font-weight: 800; }
+.caixa p { margin-top: 10px; }
+.caixa ul { margin: 12px 0 0; padding-left: 20px; }
+.caixa li { padding: 4px 0; }
+.caixa .rot { display: block; margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--lime); text-transform: uppercase; letter-spacing: .04em; }
+.atencoes { display: grid; gap: 14px; margin-top: 20px; }
+.atencao { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--disc); border-radius: 18px; padding: 18px 20px; }
+.atencao .de { font-size: 13px; color: var(--muted); }
+.atencao h3 { font-size: 20px; font-weight: 800; margin-top: 2px; }
+.atencao p { margin-top: 8px; }
+.atencao .treinar { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--lime-soft); }
+.atencao .treinar b { color: var(--lime); }
+.atitudes { display: grid; gap: 12px; margin-top: 20px; counter-reset: at; }
+.atitude { display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; font-size: 16.5px; }
+.atitude::before { counter-increment: at; content: counter(at); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+                   background: var(--lime); color: var(--on-lime); font-family: var(--display); font-weight: 800; font-size: 20px; }
+.atitude small { display: block; color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.forcas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.forcas span { padding: 9px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 15px; }
+.indicada { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.mini { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 30%; background: var(--c); vertical-align: middle; margin-right: 8px; }
+.mini svg { width: 20px; height: 20px; }
+
+/* como trabalhar comigo (página para compartilhar) */
+.comigo { margin-top: 56px; background: var(--surface); border-radius: 26px; padding: 28px; border: 1px solid var(--line); }
+.comigo .cab { display: flex; gap: 18px; align-items: center; }
+.comigo .cab .emblema { width: 76px; height: 76px; margin: 0; }
+.comigo .cab .emblema svg { width: 40px; height: 40px; }
+.comigo .cab small { display: block; color: var(--muted); font-size: 14px; }
+.comigo .cab h2 { font-size: 28px; font-weight: 800; }
+.comigo .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 28px; margin-top: 22px; }
+.comigo h3 { font-size: 16px; font-weight: 800; color: var(--lime); }
+.comigo ul { margin: 8px 0 0; padding-left: 20px; }
+.comigo li { padding: 3px 0; }
+.comigo .assina { margin-top: 20px; font-size: 13px; color: var(--muted); }
+
+/* cópias */
+.copias { margin-top: 34px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; }
+.copias h3 { font-size: 19px; font-weight: 800; }
+.copias p { color: var(--muted); font-size: 15px; margin-top: 6px; }
+.copias .consent { color: var(--text); font-size: 15.5px; margin-top: 14px; }
+.copias .consent small { display: block; color: var(--muted); font-size: 13.5px; }
+.status { margin-top: 16px; font-size: 15px; color: var(--muted); min-height: 24px; }
+.status.ok { color: var(--lime); }
+.status.err { color: var(--danger); }
+.note { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.foot { margin-top: 40px; font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fade { animation: fade .35s ease both; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fade, .mosaico span, .eixo .trk i, .marco { animation: none; } .btn, .bola { transition: none; } }
+
+@media (max-width: 760px) {
+  .hero-res, .duas, .comigo .grade { grid-template-columns: 1fr; gap: 14px; }
+}
+@media (max-width: 560px) {
+  .shell { padding: 18px 16px 40px; }
+  .row2, .facts { grid-template-columns: 1fr; gap: 0; }
+  .facts { gap: 1px; }
+  .bolas { gap: 4px; }
+  .qnav .btn { padding: 14px 20px; }
+  .comigo { padding: 20px; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  :root { --bg: #fff; --surface: #F3F5F4; --surface-2: #E0E1E1; --line: #E0E1E1; --text: #091216; --muted: #5E6467; --lime: #4F6A00; --lime-soft: #EEF5D6; --disc: #C2452D; }
+  body { background: #fff; color: #091216; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 12px; }
+  .shell { max-width: none; padding: 0; }
+  .no-print, .btn, .btn-link, .status, .copias { display: none !important; }
+  .top .logo-screen { display: none !important; }
+  .top .logo-print { display: block; height: 18px; }
+  .res-head { margin-top: 12px; } .res-head h1 { font-size: 22px; }
+  .hero-res { grid-template-columns: 1fr 1fr; gap: 20px; }
+  .emblema { width: 70px; height: 70px; margin-bottom: 10px; } .emblema svg { width: 38px; height: 38px; }
+  .perfil-big { font-size: 46px; color: var(--cp); } .chapeu b { color: var(--cp); }
+  .frase { font-size: 15px; } .resumo { font-size: 12.5px; }
+  .pcard { background: #fff; border: 1px solid #E0E1E1; padding: 14px; break-inside: avoid; }
+  .eixo .ln span { color: var(--cep); } .eixo .trk i { background: var(--cep); animation: none; } .eixo .trk em { border-color: var(--cep); background: #fff; }
+  .eixo .trk { background: color-mix(in srgb, var(--cep) 22%, #fff); }
+  .section { margin-top: 14px; } .section > h2 { font-size: 16px; break-after: avoid; }
+  .atitudes, .atencoes { gap: 8px; margin-top: 10px; } .atencao p { font-size: 12px; margin-top: 4px; } .atencao .treinar { margin-top: 6px; padding: 8px 10px; }
+  .atitude { padding: 8px 10px; } .indicada { margin-top: 10px !important; } .caixa p { margin-top: 6px; font-size: 12.5px; }
+  .section > p.sub { font-size: 12px; }
+  .desc p { font-size: 12.5px; margin-top: 8px; }
+  .duas { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .caixa, .atencao, .atitude { break-inside: avoid; background: #fff; border: 1px solid #E0E1E1; padding: 10px 12px; }
+  .atencao { border-left: 4px solid var(--disc); } .atencao h3 { font-size: 14px; } .atencao .treinar { background: #F4F8E6; }
+  .caixa h3 { font-size: 13px; } .caixa li { padding: 2px 0; font-size: 12px; }
+  .atitude { font-size: 12.5px; grid-template-columns: 30px 1fr; } .atitude::before { width: 30px; height: 30px; font-size: 15px; background: #091216; color: #fff; }
+  .forcas span { background: #fff; font-size: 12px; padding: 4px 10px; }
+  .emblema, .mini { background: var(--cp) !important; }
+  .comigo { break-before: page; background: #fff; border: 1px solid #E0E1E1; margin-top: 0; padding: 18px; }
+  .comigo .cab .emblema { width: 56px; height: 56px; } .comigo .cab .emblema svg { width: 30px; height: 30px; }
+  .comigo .cab h2 { font-size: 22px; } .comigo li { font-size: 12.5px; }
+  .note, .foot { margin-top: 16px; }
+}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+
+<script type="module">
+import { EIXOS, FRASES, TOTAL, REGUA, MARCOS, PARA_QUEM_NAO_LIDERA, AVISO, contar, codigo, lerCodigo, laudo, linhaEixo } from '/assets/perfil-lider-regras.js';
+import { icone } from '/assets/perfil-lider-icones.js';
+
+const CONFIG = {
+  ferramenta: 'perfil-de-lider',
+  // contato, e-mail e cópias só saem nestes endereços (Netlify ou domínio da Mentorei); em qualquer outro lugar (prévia) é simulado
+  dominiosDeEnvio: ['netlify.app', 'mentorei.com.br'],
+  chaveMemoria: 'mentorei-perfil-de-lider-v1',
+};
+const LOGO = '/assets/logo-clara.png', LOGO_PRINT = '/assets/logo-escura.png';
+
+const params = new URLSearchParams(location.search);
+// link de uma turma (?t=<id>): mostra a turma e oferece a cópia para o RH da empresa
+const TURMA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.get('t') || '') ? params.get('t').toLowerCase() : null;
+// laudo aberto pelo link do e-mail (?r=62-71-45-80-30): mostra o resultado daquela conta, sem respostas nem nome no endereço
+const pedidoLink = lerCodigo(params.get('r'));
+
+let dadosPlataforma = {};
+const novoEstado = () => ({ tela: 'abertura', i: 0, resp: FRASES.map(() => null),
+  dados: { nome: '', email: '', whatsapp: '', cargo: '', empresa: '', ...dadosPlataforma, receber: false, ok: false },
+  contatoOk: null, emailOk: false, enviado: false, data: null, copias: { mentorei: false, rh: false, enviadoEm: null, de: null } });
+function carregar() {
+  try { const o = JSON.parse(localStorage.getItem(CONFIG.chaveMemoria) || 'null'); return o && Array.isArray(o.resp) && o.resp.length === TOTAL ? o : null; } catch (_) { return null; }
+}
+function salvar() { try { localStorage.setItem(CONFIG.chaveMemoria, JSON.stringify(S)); } catch (_) { /* sem memória do navegador: segue normal */ } }
+let S = carregar() || novoEstado();
+if (!S.copias) S.copias = { mentorei: false, rh: false, enviadoEm: null, de: null };
+
+// Dentro da plataforma de mentorias (num quadro): recebe os dados do mentorado e devolve o resultado para a ficha dele.
+const naPlataforma = window.parent !== window && !window.NA_AULA_AO_VIVO;
+if (naPlataforma) {
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.tipo !== 'mentorei-dados') return;
+    ['nome', 'email', 'whatsapp', 'cargo', 'empresa'].forEach((k) => { if (e.data[k]) { dadosPlataforma[k] = e.data[k]; S.dados[k] = S.dados[k] || e.data[k]; } });
+    salvar();
+    if (S.tela === 'abertura' || S.tela === 'resultado') render();
+  });
+  window.parent.postMessage({ tipo: 'mentorei-pronta' }, location.origin);
+}
+
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const emPrevia = () => !CONFIG.dominiosDeEnvio.some((d) => location.hostname === d || location.hostname.endsWith(`.${d}`));
+const respondidas = () => S.resp.filter((v) => v != null).length;
+const dataBR = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const primeiroNome = () => (S.dados.nome || '').trim().split(' ')[0];
+const topo = (extra = '') => `<div class="top"><img class="logo logo-screen" src="${LOGO}" alt="Mentorei"><img class="logo logo-print" src="${LOGO_PRINT}" alt="Mentorei">${extra}</div>`;
+const publico = () => !naPlataforma;
+
+// ---------------- turma do link ----------------
+let turmaInfo = null;   // { turma, empresa }
+async function lerTurma() {
+  if (!TURMA) return;
+  if (emPrevia()) { turmaInfo = { turma: 'Turma de exemplo', empresa: 'Cooperativa do exemplo' }; return; }
+  try {
+    const r = await fetch(`/api/perfil-lider?t=${TURMA}`);
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) turmaInfo = { turma: j.turma || '', empresa: j.empresa || '' };
+  } catch (_) { /* sem internet: segue sem a turma */ }
+}
+
+// ---------------- telas ----------------
+function telaAbertura() {
+  const prog = respondidas() > 0 && !S.data;
+  const feito = !!S.data && respondidas() === TOTAL;
+  const cores = { VL: '#7CC6F2', VP: '#C8F04A', CL: '#F2B85B', CP: '#FF9E8A' };
+  const ordem = [['leme', 'VL'], ['faisca', 'VL'], ['mapa', 'VL'], ['lente', 'VL'], ['farol', 'VP'], ['ima', 'VP'], ['semente', 'VP'], ['prisma', 'VP'],
+    ['motor', 'CL'], ['chave', 'CL'], ['alicerce', 'CL'], ['engrenagem', 'CL'], ['rede', 'CP'], ['ponte', 'CP'], ['raiz', 'CP'], ['abrigo', 'CP']];
+  const mosaico = ordem.map(([ic, f], n) => `<span style="--c:${cores[f]};animation-delay:${n * 0.04}s">${icone(ic, '#091216')}</span>`).join('');
+  app.innerHTML = `<div class="shell wide fade">${topo()}
+    <section class="intro">
+      <div class="mosaico" aria-hidden="true">${mosaico}</div>
+      <div>
+        <h1>Qual é o seu perfil de líder?</h1>
+        <p class="lead">Descubra o seu jeito de liderar. São frases rápidas sobre o dia a dia de quem lidera e, no final, você recebe um laudo completo: o seu perfil, como você se comunica, pontos de atenção e um plano para os próximos 30 dias.</p>
+        ${turmaInfo ? `<span class="chip-turma">${esc([turmaInfo.turma, turmaInfo.empresa].filter(Boolean).join(' · '))}</span>` : ''}
+        <div class="facts"><div><b>60</b><span>frases rápidas</span></div><div><b>10 min</b><span>para responder</span></div><div><b>16</b><span>perfis de liderança</span></div></div>
+        <div class="actions">
+          ${feito ? '<button class="btn btn-primary" id="ver">Ver o meu laudo</button><button class="btn btn-ghost" id="comecar">Responder de novo</button>'
+            : `<button class="btn btn-primary" id="comecar">Começar</button>${prog ? '<button class="btn btn-ghost" id="continuar">Continuar de onde parei</button>' : ''}`}
+        </div>
+      </div>
+    </section>
+    <div class="foot"><span>Mentorei · Liderança</span><span>contato@mentorei.com.br</span></div></div>`;
+  document.getElementById('comecar').onclick = (ev) => {
+    const b = ev.currentTarget;
+    if ((prog || feito) && !b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Começar do zero (apaga as respostas)'; setTimeout(() => { if (b.isConnected) { delete b.dataset.ok; b.textContent = feito ? 'Responder de novo' : 'Começar'; } }, 5000); return; }
+    const dados = { ...S.dados }, contatoOk = S.contatoOk;
+    S = novoEstado();
+    if (dados.ok || naPlataforma) { S.dados = dados; S.contatoOk = contatoOk; }   // quem já se cadastrou não preenche de novo
+    S.tela = naPlataforma || S.dados.ok ? 'como' : 'dados';
+    salvar(); render();
+  };
+  const c = document.getElementById('continuar'); if (c) c.onclick = () => { S.tela = naPlataforma || S.dados.ok ? 'pergunta' : 'dados'; render(); };
+  const v = document.getElementById('ver'); if (v) v.onclick = () => { S.tela = 'resultado'; render(); };
+}
+
+function telaDados() {
+  const d = S.dados;
+  app.innerHTML = `<div class="shell fade">${topo('<span class="meta">Antes de começar</span>')}
+    <div class="form-head"><h2>Para onde enviamos o seu laudo?</h2><p>O laudo aparece na tela no final e chega também no seu e-mail.</p></div>
+    <form id="f" novalidate>
+      <div class="field" data-k="nome"><label for="nome">Nome completo</label><input id="nome" autocomplete="name" value="${esc(d.nome)}"><div class="err">Escreva o seu nome.</div></div>
+      <div class="row2">
+        <div class="field" data-k="email"><label for="email">E-mail</label><input id="email" type="email" autocomplete="email" inputmode="email" value="${esc(d.email)}"><div class="err">Confira o e-mail.</div></div>
+        <div class="field" data-k="whatsapp"><label for="whatsapp">WhatsApp</label><input id="whatsapp" type="tel" autocomplete="tel" inputmode="tel" placeholder="(19) 99999-9999" value="${esc(d.whatsapp)}"><div class="err">Escreva o WhatsApp com DDD.</div></div>
+      </div>
+      <div class="row2">
+        <div class="field" data-k="cargo"><label for="cargo">Cargo ou função</label><input id="cargo" autocomplete="organization-title" placeholder="Ex.: gerente, coordenação, analista" value="${esc(d.cargo)}"><div class="err">Escreva o seu cargo ou função.</div></div>
+        <div class="field" data-k="empresa"><label for="empresa">Empresa <small>(opcional)</small></label><input id="empresa" autocomplete="organization" value="${esc(d.empresa || (turmaInfo && turmaInfo.empresa) || '')}"></div>
+      </div>
+      <label class="consent"><input type="checkbox" id="receber" ${d.receber ? 'checked' : ''}>
+        <span>Quero receber ferramentas práticas e conteúdos sobre liderança da Mentorei por e-mail e WhatsApp.</span></label>
+      <p class="privado">🔒 As suas respostas ficam no seu celular. A Mentorei recebe só os seus dados de contato. No final, você escolhe se quer mandar uma cópia do resultado.</p>
+      <div class="actions"><button class="btn btn-primary" type="submit">Continuar</button><button class="btn-link" type="button" id="voltar">Voltar</button></div>
+    </form></div>`;
+  const wa = document.getElementById('whatsapp');
+  wa.addEventListener('input', () => {
+    const n = wa.value.replace(/\D/g, '').slice(0, 11);
+    wa.value = n.length > 6 ? `(${n.slice(0, 2)}) ${n.slice(2, n.length - 4)}-${n.slice(-4)}` : n.length > 2 ? `(${n.slice(0, 2)}) ${n.slice(2)}` : n;
+  });
+  document.getElementById('voltar').onclick = () => { S.tela = 'abertura'; render(); };
+  document.getElementById('f').onsubmit = (e) => {
+    e.preventDefault();
+    const v = (id) => document.getElementById(id).value.trim();
+    const antes = { email: S.dados.email, receber: S.dados.receber };
+    Object.assign(S.dados, { nome: v('nome'), email: v('email'), whatsapp: v('whatsapp'), cargo: v('cargo'), empresa: v('empresa'), receber: document.getElementById('receber').checked });
+    const regras = { nome: (x) => x.length > 1, email: (x) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x), whatsapp: (x) => x.replace(/\D/g, '').length >= 10, cargo: (x) => x.length > 1 };
+    let ok = true;
+    document.querySelectorAll('.field').forEach((f) => { const k = f.dataset.k; const bad = regras[k] && !regras[k](S.dados[k]); f.classList.toggle('invalid', !!bad); if (bad) ok = false; });
+    S.dados.ok = ok;
+    salvar();
+    if (!ok) { const first = document.querySelector('.field.invalid input'); if (first) first.focus(); return; }
+    if (S.contatoOk !== true || antes.email !== S.dados.email || antes.receber !== S.dados.receber) { S.contatoOk = false; S.emailOk = false; }
+    enviarContato();
+    const prox = S.resp.findIndex((x) => x == null);
+    S.tela = prox < 0 ? 'resultado' : respondidas() ? 'pergunta' : 'como'; S.i = prox < 0 ? 0 : prox; salvar(); render();
+  };
+}
+
+const htmlRegua = (v, i) => {
+  const tam = [46, 40, 34, 28, 34, 40, 46];
+  const cor = ['var(--disc)', 'var(--disc)', 'var(--disc)', 'var(--muted)', 'var(--lime)', 'var(--lime)', 'var(--lime)'];
+  return `<div class="regua" role="radiogroup" aria-labelledby="perg${i}">
+    <div class="bolas">${REGUA.map((r, n) => `<button type="button" class="bola" role="radio" data-v="${r.v}" aria-label="${esc(r.rotulo)}" title="${esc(r.rotulo)}" aria-pressed="${v === r.v}" aria-checked="${v === r.v}" style="--t:${tam[n]}px;--cb:${cor[n]}"></button>`).join('')}</div>
+    <div class="pontas"><span>Discordo</span><span>Concordo</span></div>
+    <div class="escolha">${v ? esc(REGUA[v - 1].rotulo) : ''}</div></div>`;
+};
+
+function telaComo() {
+  app.innerHTML = `<div class="shell fade">${topo(`<span class="meta">${esc(primeiroNome())}</span>`)}
+    <div class="form-head"><h2>Como responder</h2><p>Você vai ler 60 frases sobre situações de quem lidera. Em cada uma, marque o quanto ela combina com você.</p></div>
+    <div class="exemplo"><p>"Quando chega gente nova no time, sou eu quem puxa conversa e apresenta todo mundo."</p>${htmlRegua(null, 'x')}</div>
+    <div class="dicas">
+      <div class="dica"><div><b>Pense em como você age de verdade</b><span>Não em como gostaria de agir, nem no que a empresa espera. Nenhum lado é certo ou errado: os dois lados de cada frase são coisas de bom líder.</span></div></div>
+      <div class="dica"><div><b>Responda rápido</b><span>A primeira resposta costuma ser a mais sincera. Use o meio da régua só quando você realmente não pender para nenhum lado.</span></div></div>
+      <div class="dica"><div><b>Ainda não lidera uma equipe?</b><span>Pense em quando você conduz um projeto, uma reunião ou um grupo de trabalho.</span></div></div>
+    </div>
+    <div class="actions"><button class="btn btn-primary" id="ir">Começar as frases</button><button class="btn-link" id="voltar">Voltar</button></div></div>`;
+  app.querySelectorAll('.exemplo .bola').forEach((b) => { b.onclick = () => {
+    app.querySelectorAll('.exemplo .bola').forEach((x) => { x.setAttribute('aria-pressed', x === b); x.setAttribute('aria-checked', x === b); });
+    app.querySelector('.exemplo .escolha').textContent = REGUA[Number(b.dataset.v) - 1].rotulo;
+  }; });
+  document.getElementById('ir').onclick = () => { S.tela = 'pergunta'; S.i = Math.max(0, S.resp.findIndex((x) => x == null)); salvar(); render(); };
+  document.getElementById('voltar').onclick = () => { S.tela = naPlataforma ? 'abertura' : 'dados'; render(); };
+}
+
+function telaPergunta() {
+  const i = S.i, f = FRASES[i], v = S.resp[i], ult = i === TOTAL - 1;
+  const nome = primeiroNome();
+  app.innerHTML = `<div class="shell">${topo(`<span class="meta">${esc(nome)}</span>`)}
+    <div class="prog"><div class="lin"><div class="count"><b>${i + 1}</b> de ${TOTAL}</div><span class="tipo">Quanto isso combina com você?</span></div>
+      <div class="trk"><div style="width:${(respondidas() / TOTAL) * 100}%"></div></div></div>
+    <section class="q fade">
+      ${MARCOS[i] ? `<span class="marco">${esc(MARCOS[i])}</span>` : ''}
+      <h2 id="perg${i}">${esc(f.t)}</h2>
+      ${htmlRegua(v, i)}
+      <div class="qnav"><button class="btn btn-ghost" id="ant">${i === 0 ? 'Voltar' : 'Anterior'}</button>
+        <button class="btn btn-primary" id="prox" ${v == null ? 'disabled' : ''}>${ult ? 'Ver o meu laudo' : 'Próxima'}</button></div>
+      <p class="hint no-print">No computador, use as teclas de 1 (discordo totalmente) a 7 (concordo totalmente).</p>
+    </section></div>`;
+  let timer = null;
+  app.querySelectorAll('.bola').forEach((b) => { b.onclick = () => {
+    S.resp[i] = Number(b.dataset.v); salvar();
+    app.querySelectorAll('.bola').forEach((x) => { x.setAttribute('aria-pressed', x === b); x.setAttribute('aria-checked', x === b); });
+    app.querySelector('.escolha').textContent = REGUA[S.resp[i] - 1].rotulo;
+    document.getElementById('prox').disabled = false;
+    app.querySelector('.prog .trk div').style.width = `${(respondidas() / TOTAL) * 100}%`;
+    clearTimeout(timer);
+    timer = setTimeout(avancar, ult ? 500 : 380);
+  }; });
+  const avancar = () => {
+    clearTimeout(timer);
+    if (!ult) { S.i = i + 1; salvar(); render(); return; }
+    const falta = S.resp.findIndex((x) => x == null);
+    if (falta >= 0) { S.i = falta; salvar(); render(); return; }
+    S.tela = 'resultado'; S.data = new Date().toISOString(); S.enviado = false; S.emailOk = false;
+    S.copias = { mentorei: false, rh: false, enviadoEm: null, de: null };
+    salvar(); render();
+  };
+  document.getElementById('ant').onclick = () => { clearTimeout(timer); if (i === 0) S.tela = 'como'; else S.i = i - 1; salvar(); render(); };
+  document.getElementById('prox').onclick = avancar;
+}
+
+// ---------------- laudo ----------------
+function htmlLaudo(L, { quem, quando, nome }) {
+  const fam = L.familia, p = L.perfil;
+  const estilo = `--c:${fam.cor};--cp:${fam.corImpressa}`;
+  const barras = L.eixos.map((x) => `<div class="eixo" style="--ce:${x.cor};--cep:${x.corImpressa}">
+      <div class="ln"><b>${esc(x.nome)}</b><span>${x.nivel === 'equilibrado' ? 'no meio' : `${x.pct}% ${esc(x.ladoNome)}`}</span></div>
+      <div class="trk"><i style="width:${x.pctA}%"></i><em style="left:${x.pctA}%"></em></div>
+      <div class="ld"><span class="${x.lado === 'a' && x.nivel !== 'equilibrado' ? 'on' : ''}">${esc(x.a.nome)}</span><span class="${x.lado === 'b' && x.nivel !== 'equilibrado' ? 'on' : ''}">${esc(x.b.nome)}</span></div></div>`).join('');
+  const lista = (xs) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const ind = L.indicada;
+  const linkInd = ind && publico() && !emPrevia() ? `<a class="btn btn-ghost" href="/ferramentas/${ind.slug}/">Fazer agora</a>` : '';
+  return `
+    <header class="res-head"><p class="who">${esc(quem)}${quem ? ' · ' : ''}${quando}</p><h1>Seu perfil de liderança</h1></header>
+    <div class="hero-res" style="${estilo}">
+      <div><div class="emblema">${icone(p.icone, '#091216')}</div>
+        <p class="chapeu">Família dos <b>${esc(fam.nome)}</b></p>
+        <div class="perfil-big">${esc(p.nome)}</div>
+        <p class="frase">${esc(p.frase)}</p>
+        <p class="resumo">${esc(fam.texto)}</p></div>
+      <div class="pcard"><h3>Os seus 5 eixos</h3><div class="eixos">${barras}</div></div>
+    </div>
+    <section class="section desc"><h2>O perfil ${esc(p.nome)}</h2>${p.texto.map((t) => `<p>${esc(t)}</p>`).join('')}
+      ${L.equilibrados.map((x) => `<p><b>${esc(x.eixo)}:</b> ${esc(x.texto)}</p>`).join('')}
+      <p class="nota">${esc(PARA_QUEM_NAO_LIDERA)}</p></section>
+    <section class="section"><h2>Como você se comunica</h2>
+      <div class="desc">${L.comunica.map((t) => `<p>${esc(t)}</p>`).join('')}</div>
+      <div class="duas"><div class="caixa"><h3>Como gosta que falem com você</h3>${lista(L.falarComigo)}</div>
+        <div class="caixa"><h3>Feedback</h3><span class="rot">Quando você dá</span><p>${esc(L.feedbackDar[0])} ${esc(L.feedbackDar[1])}</p>
+          <span class="rot">Quando você recebe</span><p>${esc(L.feedbackReceber)}</p></div></div></section>
+    <section class="section"><h2>Você na liderança</h2>
+      <div class="duas"><div class="caixa"><h3>Quando você lidera</h3>${lista(L.liderando)}</div>
+        <div class="caixa"><h3>Quando outra pessoa lidera você</h3><p style="color:var(--muted);font-size:15px">Você rende mais com:</p>${lista(L.liderado)}</div>
+        <div class="caixa" style="grid-column:1/-1"><h3>Conflito e pressão</h3>${L.pressao.map((t) => `<p>${esc(t)}</p>`).join('')}</div></div></section>
+    <section class="section"><h2>As suas forças</h2><p class="sub">Da mais marcada para a menos marcada no seu resultado.</p>
+      <div class="forcas">${L.forcas.map((x) => `<span>${esc(x)}</span>`).join('')}</div></section>
+    <section class="section"><h2>Pontos de atenção para líderes</h2><p class="sub">Toda força, quando exagera, vira risco. Estes são os lados mais marcados do seu perfil e o que a equipe pode sentir quando eles passam do ponto.</p>
+      <div class="atencoes">${L.atencao.map((a) => `<div class="atencao"><p class="de">${esc(a.eixo)} · lado ${esc(a.lado)}</p><h3>${esc(a.titulo)}</h3><p>${esc(a.texto)}</p>
+        <p class="treinar"><b>Para treinar:</b> ${esc(a.treinar)}</p></div>`).join('')}</div></section>
+    <section class="section"><h2>Plano de 30 dias</h2><p class="sub">Três passos pequenos para começar. Escolha a data de cada um e coloque na agenda.</p>
+      <div class="atitudes">${L.plano.map((x) => `<div class="atitude"><span><small>${esc(x.quando)}</small>${esc(x.texto)}</span></div>`).join('')}</div></section>
+    ${ind ? `<section class="section"><h2>Próxima ferramenta indicada</h2>
+      <div class="caixa indicada" style="margin-top:20px"><div><h3>${esc(ind.nome)}</h3><p style="color:var(--muted)">Indicada ${esc(ind.porque)}.</p></div>${linkInd}</div></section>` : ''}
+    <section class="section"><h2>Quem complementa você</h2>
+      <p class="sub">Perfis diferentes do seu ensinam muito. O que mais complementa o seu é o perfil <b style="color:var(--text)">${esc(L.complemento.nome)}</b>: ${esc(L.complemento.frase.charAt(0).toLowerCase() + L.complemento.frase.slice(1))} Procure quem tem esse jeito na sua equipe e convide para pensar junto.</p></section>
+    <section class="comigo" style="${estilo}">
+      <div class="cab"><div class="emblema">${icone(p.icone, '#091216')}</div><div><small>Como trabalhar comigo</small><h2>${esc(nome || 'Perfil')} · ${esc(p.nome)}</h2></div></div>
+      <div class="grade">
+        <div><h3>Para falar comigo</h3>${lista(L.comigo.falar)}</div>
+        <div><h3>Combinados que me ajudam</h3>${lista(L.comigo.combinados)}</div>
+        <div><h3>Pode contar comigo para</h3>${lista(L.comigo.contar.map((t) => t.charAt(0).toLowerCase() + t.slice(1)))}</div>
+        <div><h3>Me dê um toque se eu...</h3>${lista(L.comigo.toque)}</div>
+      </div>
+      <p class="assina">Feito com "Qual é o seu perfil de líder?", da Mentorei. Mostre esta página para a sua equipe e para a sua liderança.</p>
+    </section>`;
+}
+
+function telaResultado() {
+  const pelaUrl = !!pedidoLink;
+  let pcts;
+  if (pedidoLink) pcts = pedidoLink;
+  else {
+    if (S.resp.some((v) => v == null)) { S.tela = 'pergunta'; S.i = S.resp.findIndex((v) => v == null); render(); return; }
+    pcts = contar(S.resp);
+  }
+  const L = laudo(pcts);
+  const meu = !pedidoLink || (respondidas() === TOTAL && codigo(contar(S.resp)) === codigo(pedidoLink));
+  const quem = meu ? [S.dados.nome, S.dados.cargo].filter(Boolean).join(', ') + (S.dados.empresa ? ` · ${S.dados.empresa}` : '') : '';
+  const quando = dataBR(meu && S.data ? new Date(S.data) : new Date());
+  const aberto = publico() && !pedidoLink;
+  const c = S.copias;
+  app.innerHTML = `<div class="shell wide fade">${topo('<span class="meta">Qual é o seu perfil de líder?</span>')}
+    ${htmlLaudo(L, { quem, quando, nome: meu ? primeiroNome() : '' })}
+    ${aberto ? `<div class="copias no-print"><h3>Quer mandar uma cópia do resultado?</h3>
+      <p>Vão o seu nome, o cargo, o perfil e os 5 eixos, para usar nas aulas e nas conversas sobre o seu desenvolvimento. As suas 60 respostas não saem do celular.</p>
+      <label class="consent"><input type="checkbox" id="cMentorei" ${c.mentorei ? 'checked' : ''}><span>Enviar uma cópia para a Mentorei<small>A equipe da Mentorei usa nas aulas e nas mentorias com você.</small></span></label>
+      ${turmaInfo || c.rh ? `<label class="consent"><input type="checkbox" id="cRh" ${c.rh ? 'checked' : ''}><span>Enviar uma cópia para o RH${turmaInfo && turmaInfo.empresa ? ` da ${esc(turmaInfo.empresa)}` : ''}<small>O RH vê o resumo (perfil, eixos e "Como trabalhar comigo") no painel da empresa, na plataforma da Mentorei.</small></span></label>` : ''}
+      <div class="actions" style="margin-top:8px"><button class="btn btn-ghost" id="copiar">${c.enviadoEm ? 'Atualizar a minha escolha' : 'Enviar a cópia'}</button></div>
+      <p class="status" id="stCopia"></p></div>` : ''}
+    <div class="actions" style="margin-top:28px">
+      <button class="btn btn-primary" id="pdf">Baixar em PDF</button>
+      ${aberto ? '<button class="btn btn-ghost" id="reenviar" hidden>Enviar de novo para o meu e-mail</button>' : ''}
+      ${naPlataforma ? '<button class="btn btn-ghost" id="guardar">Guardar na plataforma</button>' : ''}
+      ${pedidoLink && !meu ? '<a class="btn btn-ghost" href="./">Fazer o meu</a>' : ''}
+    </div>
+    <p class="status" id="status"></p>
+    <p class="note">${esc(AVISO)}</p>
+    <div class="foot"><span>Mentorei · contato@mentorei.com.br</span>${pelaUrl ? '' : `<span class="no-print"><button class="btn-link" id="editar">Rever respostas</button> &nbsp; <button class="btn-link" id="refazer">Responder de novo</button></span>`}</div>
+  </div>`;
+  const st = document.getElementById('status');
+  const msg = (t, cls) => { st.textContent = t; st.className = `status ${cls || ''}`; };
+  document.getElementById('pdf').onclick = () => window.print();
+  const ed = document.getElementById('editar'); if (ed) ed.onclick = () => { S.tela = 'pergunta'; S.i = 0; salvar(); render(); };
+  const rf = document.getElementById('refazer');
+  if (rf) rf.onclick = (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Clique de novo para apagar as respostas'; setTimeout(() => { if (b.isConnected) { delete b.dataset.ok; b.textContent = 'Responder de novo'; } }, 5000); return; }
+    const dados = S.dados, contatoOk = S.contatoOk; S = novoEstado(); S.dados = dados; S.contatoOk = contatoOk; S.tela = 'como'; salvar(); render();
+  };
+  if (naPlataforma) {
+    document.getElementById('guardar').onclick = () => guardarNaPlataforma(true, msg);
+    if (!S.enviado) guardarNaPlataforma(false, msg);
+  }
+  if (aberto) {
+    const rb = document.getElementById('reenviar');
+    rb.onclick = () => enviarLaudo(true, msg);
+    if (S.emailOk) { msg(`O laudo foi enviado para ${S.dados.email}. Se não chegar, confira o spam ou a aba Promoções.`, 'ok'); rb.hidden = false; }
+    else enviarLaudo(false, msg);
+    const stc = document.getElementById('stCopia');
+    if (c.enviadoEm) { stc.textContent = textoCopia(c); stc.className = 'status ok'; }
+    document.getElementById('copiar').onclick = () => enviarCopias(stc);
+  }
+}
+
+// ---------------- envios ----------------
+// Contato (nome, e-mail, WhatsApp, cargo) → plataforma Mentorei, Vendas › Pessoa física. Tenta de novo a cada tela até confirmar.
+let enviandoContato = null;
+function enviarContato() {
+  const d = S.dados;
+  if (naPlataforma || S.contatoOk === true || !d.ok || !d.email) return Promise.resolve(S.contatoOk === true);
+  if (enviandoContato) return enviandoContato;
+  if (emPrevia()) { S.contatoOk = true; salvar(); return Promise.resolve(true); }
+  enviandoContato = fetch('/api/contato-ferramenta', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ferramenta: CONFIG.ferramenta, nome: d.nome, email: d.email, whats: d.whatsapp, cargo: d.cargo, receber: !!d.receber }) })
+    .then((r) => r.json().catch(() => ({})).then((j) => { if (r.ok && j && j.ok === true) { S.contatoOk = true; salvar(); } return S.contatoOk === true; }))
+    .catch(() => false)
+    .finally(() => { enviandoContato = null; });
+  return enviandoContato;
+}
+window.addEventListener('online', () => { enviarContato(); if (S.tela === 'resultado' && !S.emailOk && !pedidoLink) render(); });
+
+// Laudo por e-mail: o servidor recebe só o código (5 porcentagens), monta o e-mail e não guarda nada.
+let enviandoLaudo = false;
+async function enviarLaudo(manual, msg) {
+  if (enviandoLaudo || respondidas() < TOTAL) return;
+  const rb = document.getElementById('reenviar');
+  enviandoLaudo = true; msg('Enviando o laudo para o seu e-mail…');
+  try {
+    if (!(await enviarContato())) throw new Error('contato');
+    if (emPrevia()) { S.emailOk = true; salvar(); msg(`Prévia: na versão publicada, o laudo vai para ${S.dados.email} neste momento.`, 'ok'); return; }
+    const r = await fetch('/api/perfil-lider', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ acao: 'laudo', nome: S.dados.nome, email: S.dados.email, r: codigo(contar(S.resp)) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.mensagem || 'falhou');
+    S.emailOk = true; salvar();
+    msg(`Pronto! O laudo foi enviado para ${S.dados.email}. Se não chegar em alguns minutos, confira o spam ou a aba Promoções.`, 'ok');
+  } catch (_) {
+    msg(manual ? 'Não conseguimos enviar agora. Confira a internet e tente de novo; o laudo continua aqui na tela.' : 'Não conseguimos enviar o e-mail agora. O laudo continua aqui na tela: baixe em PDF ou tente enviar de novo.', 'err');
+  } finally { enviandoLaudo = false; if (rb) rb.hidden = false; }
+}
+
+// Cópia do resultado (só se a pessoa marcar): vai o resumo (perfil e 5 porcentagens), nunca as 60 respostas.
+// Desmarcar e mandar de novo tira a cópia.
+const textoCopia = (c) => {
+  const para = [c.mentorei && 'a Mentorei', c.rh && 'o RH'].filter(Boolean);
+  return para.length ? `✓ Cópia enviada para ${para.join(' e ')} em ${dataBR(new Date(c.enviadoEm))}.` : '✓ Pronto: nenhuma cópia fica guardada.';
+};
+let enviandoCopia = false;
+async function enviarCopias(stc) {
+  if (enviandoCopia) return;
+  const mentorei = !!(document.getElementById('cMentorei') || {}).checked;
+  const rh = !!(document.getElementById('cRh') || {}).checked;
+  if (!mentorei && !rh && !S.copias.enviadoEm) { stc.textContent = 'Marque para quem você quer mandar a cópia.'; stc.className = 'status err'; return; }
+  enviandoCopia = true; stc.textContent = 'Enviando…'; stc.className = 'status';
+  try {
+    if (!(await enviarContato())) throw new Error('contato');
+    if (!emPrevia()) {
+      const r = await fetch('/api/perfil-lider', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'copia', nome: S.dados.nome, email: S.dados.email, whatsapp: S.dados.whatsapp, cargo: S.dados.cargo,
+          empresa: S.dados.empresa, r: codigo(contar(S.resp)), mentorei, rh, t: TURMA, aovivo: !!window.NA_AULA_AO_VIVO }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.mensagem || 'falhou');
+    }
+    S.copias = { mentorei, rh, enviadoEm: new Date().toISOString(), de: codigo(contar(S.resp)) }; salvar();
+    stc.textContent = (emPrevia() ? 'Prévia: na versão publicada, a cópia é gravada agora. ' : '') + textoCopia(S.copias); stc.className = 'status ok';
+    document.getElementById('copiar').textContent = 'Atualizar a minha escolha';
+  } catch (_) {
+    stc.textContent = 'Não conseguimos enviar agora. Confira a internet e tente de novo.'; stc.className = 'status err';
+  } finally { enviandoCopia = false; }
+}
+
+function guardarNaPlataforma(manual, msg) {
+  const pcts = contar(S.resp), L = laudo(pcts);
+  const pacote = { 'form-name': CONFIG.ferramenta, nome: S.dados.nome, email: S.dados.email, data: dataBR(S.data ? new Date(S.data) : new Date()),
+    perfil: `${L.perfil.nome} (família dos ${L.familia.nome}): ${L.perfil.frase}`,
+    eixos: L.eixos.map(linhaEixo).join('\n'),
+    pontos_de_atencao: L.atencao.map((a) => `${a.titulo}: ${a.treinar}`).join('\n'),
+    como_trabalhar_comigo: L.trabalhar.join('\n'),
+    plano_30_dias: L.plano.map((x) => `${x.quando}: ${x.texto}`).join('\n'),
+    codigo: codigo(pcts) };
+  window.parent.postMessage({ tipo: 'mentorei-resultado', manual, pacote, notas: L.eixos.map((x) => ({ habilidade: x.nome, nota: x.nivel === 'equilibrado' ? 'no meio' : `${x.pct}% ${x.ladoNome}` })) }, location.origin);
+  S.enviado = true; salvar();
+  if (manual) msg('Resultado guardado na sua área da plataforma. Seu mentor já pode ver.', 'ok');
+}
+
+function render() {
+  enviarContato();
+  if (pedidoLink) { telaResultado(); window.scrollTo({ top: 0 }); return; }   // o link do e-mail sempre abre o laudo
+  ({ abertura: telaAbertura, dados: telaDados, como: telaComo, pergunta: telaPergunta, resultado: telaResultado }[S.tela] || telaAbertura)();
+  window.scrollTo({ top: 0 });
+}
+document.addEventListener('keydown', (e) => {
+  if (S.tela !== 'pergunta' || /input|textarea|select/i.test(e.target.tagName)) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 7) { const b = app.querySelectorAll('.bola')[n - 1]; if (b) b.click(); }
+  if (e.key === 'Enter') { const p = document.getElementById('prox'); if (p && !p.disabled) p.click(); }
+  if (e.key === 'ArrowLeft') { const a = document.getElementById('ant'); if (a) a.click(); }
+});
+lerTurma().finally(render);
+</script>
+</body>
+</html>

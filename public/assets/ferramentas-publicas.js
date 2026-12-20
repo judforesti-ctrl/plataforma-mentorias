@@ -16,6 +16,7 @@ export const FERRAMENTAS_PUBLICAS = {
   'roda-da-diplomacia': 'Roda da Diplomacia',
   'swot-do-time': 'SWOT do Time',
   'roda-da-vida': 'Roda da Vida',
+  'perfil-de-lider': 'Qual é o seu perfil de líder?',
   // o Radar da Liderança é outro site: a função radar-enviar de lá manda o contato para cá com este código
   'radar-da-lideranca': 'Radar da Liderança',
 };
