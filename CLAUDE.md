@@ -2590,17 +2590,32 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   com_quem, quando, sinal). QR code em Vendas › Pessoa física (e PNG entregue em Downloads).
   QUAL É O SEU PERFIL DE LÍDER? (MNT-LID-11, 20/12/2026, script 111 rodado pelo conector no mesmo dia; pedido dela: "teste de perfil como o MBTI ou o 16
   personalidades, com laudo melhor, viés de liderança e pontos de atenção para líderes", mais a opção de mandar cópia para a Mentorei
-  ou para o RH "flegando algo na hora do resultado"). Modelo PRÓPRIO (nada do MBTI, marca registrada, nem textos/nomes/personagens do
-  16 Personalidades), com base no Big Five: 5 eixos (Presença E/R, Visão V/C, Critério L/P, Condução N/F, Pressão S/A = termômetro),
-  12 frases cada (6 por lado), régua de 7 pontos, % contínua por eixo (até 5 pontos do meio = "transita entre os dois"); 4 eixos =
-  16 perfis com nomes-metáfora sem gênero (Leme, Faísca, Mapa, Lente, Farol, Ímã, Semente, Prisma, Motor, Chave, Alicerce,
-  Engrenagem, Rede, Ponte, Raiz, Abrigo) em 4 famílias (Estrategistas, Inspiradores, Realizadores, Agregadores), ícones Lucide em
-  `public/assets/perfil-lider-icones.js`. Tudo (frases, textos, contas, laudo) em `public/assets/perfil-lider-regras.js`, usado pela
+  ou para o RH "flegando algo na hora do resultado"). Modelo PRÓPRIO (frases e textos da Mentorei, nada copiado do MBTI, marca
+  registrada, nem do 16Personalities), com base no Big Five: 5 eixos (Presença E/R, Visão V/C, Critério L/P, Condução N/F, Pressão
+  S/A = termômetro), 12 frases cada (6 por lado), régua de 7 pontos, % contínua por eixo (até 5 pontos do meio = "no meio").
+  4 LETRAS E NOMES NOVOS (20/12/2026, script 112 rodado pelo conector em 21/12; pedido dela: as letras e a % de cada lado no alto
+  do laudo, porque na aula ela divide a turma por E/I, S/N, T/F e J/P, e nomes parecidos com os do 16Personalities para as pessoas
+  acharem o tipo delas na internet). Os 4 primeiros eixos viram as letras de sempre (E/I, N/S, T/F, J/P; `letra`, `termo`, `dica`
+  em EIXOS; a chave interna EVLN continua, `tipo` = ENTJ; `tipoDe`, `chaveDoTipo`, `ORDEM_TIPOS`). As LETRAS são livres; os
+  APELIDOS do 16Personalities são deles: os nomes são da Mentorei, escolhidos por ela (parecidos no sentido, palavras diferentes):
+  NT Estrategistas (INTJ Planejador(a), INTP Cientista, ENTJ Dirigente, ENTP Inventor(a)), NF Idealistas (INFJ Conselheiro(a), INFP
+  Idealista, ENFJ Mobilizador(a), ENFP Entusiasta), SJ Guardiões (ISTJ Inspetor(a), ISFJ Cuidador(a), ESTJ Supervisor(a), ESFJ
+  Agregador(a)), SP Artesãos (ISTP Especialista, ISFP Artista, ESTP Empreendedor(a), ESFP Comunicador(a)); cores dos grupos NT
+  #7CC6F2, NF #FF9E8A, SJ #F2B85B, SP #C8F04A (`FAMILIAS`, `ORDEM_FAMILIAS`, `familiaKDe`). ILUSTRAÇÕES: 32 feitas por ela em outra
+  IA a partir do doc "Direcionamento de arte dos 16 perfis de líder" (https://claude.ai/artifact/Bg13erdRtNd9ceobdByznW), uma mulher
+  e um homem por tipo, em `public/ferramentas/perfil-de-lider/img/<TIPO>-<mulher|homem>.jpg` (600 px) e `img/p/` (240 px), feitas
+  do PNG 1254 px dela com PIL (originais em /home/claude/imgs-perfil/zip, fora do git; `imagem(tipo, versao, mini)`). GÊNERO
+  (opcional): pergunta "Como você prefere que o laudo fale com você?" (Ela, Ele, Do jeito neutro) nos dados e botões Ela/Ele/Neutro no
+  laudo; muda só o nome (f/m de PERFIS) e a ilustração; neutro = nome com "(a)" e a versão `VERSAO_PADRAO` 'mulher'; `?g=f|m` no link
+  do e-mail; `perfis_lider.genero` (f|m|n) e `perfis_lider_rh` devolve o gênero. Na PRESSÃO, o lado Sereno fala só de não ficar
+  remoendo (ela leu "recebe críticas com tranquilidade" e não se reconheceu: usa a crítica para se mover, mas a reação na hora é
+  quente); refazer o eixo em 2 medidas (remoer × reação na hora) espera ela validar as frases. Tudo (frases, textos, contas, laudo) em `public/assets/perfil-lider-regras.js`, usado pela
   página, pela função, pela tela da equipe e pelo painel do RH. TEXTOS: linguagem neutra de gênero (verbos no lugar de adjetivos sobre
   a pessoa) e sem travessão; a página "Como trabalhar comigo" é em 1ª pessoa (`falarEu`, `toque`). Decisões tomadas pelo Claude que
-  ela ainda pode mudar: nome da ferramenta, nomes dos eixos/perfis, frases para quem lidera (quem não lidera lê como projeto/grupo).
-  PÁGINA `public/ferramentas/perfil-de-lider/` (esqueleto e visual da "Qual é o seu canal?"): abertura (mosaico dos 16), dados
-  (público; "Quero receber…" DESMARCADA), "Como responder", 60 frases, laudo (perfil, 5 eixos, comunicação, feedback, liderança,
+  ela ainda pode mudar: nome da ferramenta, frases para quem lidera (quem não lidera lê como projeto/grupo).
+  PÁGINA `public/ferramentas/perfil-de-lider/` (esqueleto e visual da "Qual é o seu canal?"): abertura (mosaico com as 16
+  ilustrações), dados (público; "Quero receber…" DESMARCADA; gênero opcional), "Como responder", 60 frases, laudo (ilustração, letras
+  grandes, nome, grupo, cartão "As suas 4 letras" com a % dos dois lados + termômetro da pressão, comunicação, feedback, liderança,
   conflito e pressão, forças, pontos de atenção para líderes = força que exagera + "Para treinar", plano de 30 dias, próxima
   ferramenta indicada, quem complementa, "Como trabalhar comigo" em página própria no PDF; PDF = 4 páginas A4). Na plataforma o
   resultado vai para `testes`/`testes_alunos` (pacote com `codigo`, oculto na ficha). PÚBLICA: contato → `/api/contato-ferramenta`
@@ -2609,9 +2624,14 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   DESMARCADAS no fim ("Enviar uma cópia para a Mentorei" e, só com o link da turma `?t=<turma>`, "para o RH da <empresa>");
   desmarcar e mandar de novo apaga. Tabela `perfis_lider` (uma por e-mail + turma; RLS: admin lê só copia_mentorei, apaga qualquer;
   grava só o servidor); RH lê pela rpc `perfis_lider_rh(empresa)` (copia_rh, empresa da turma) → bloco "Perfis de liderança" no
-  painel do RH (perfil, eixos e "Como trabalhar com a pessoa"). EQUIPE: Gestão › Perfis de liderança (`#/perfis-lider[/<turma>]`,
-  `telas/perfis-lider.js`, só admin): link e QR (PNG) por turma, filtro, mapa (famílias, 16 perfis, média dos eixos), "Montar grupos
-  misturados" para as dinâmicas, lista das cópias + alunos das trilhas + mentorados, "Ver o laudo" (?r=), ✕ apaga a cópia, Excel.
+  painel do RH (ilustração, letras e nome, as letras com %, e "Como trabalhar com a pessoa"). EQUIPE: Gestão › Perfis de liderança
+  (`#/perfis-lider[/<turma>]`, `telas/perfis-lider.js`, só admin): link e QR (PNG) por turma, filtro, mapa (4 grupos, 16 perfis com
+  as ilustrações, média de cada letra), "Dividir a turma pelas letras" (para a dinâmica: quem é E e quem é I, do mais marcado para o
+  menos, e assim nas 4 letras; "no meio" escolhe o lado), "Montar grupos misturados", lista das cópias + alunos das trilhas +
+  mentorados, "Ver o laudo" (?r= e ?g=), ✕ apaga a cópia, Excel (Letras, Perfil, Grupo, cada letra). E-mail do laudo (`modeloEmail`
+  ganhou o bloco { imagem }): assunto "Seu perfil de líder: ENTJ · Dirigente", ilustração e as 4 letras.
+  ATENÇÃO NOS TESTES: em /home/claude/teste-perfil/web, `assets` e `ferramentas` são LINKS para as pastas de verdade em public/:
+  nunca apagar nada por ali (em 20/12 um rm por ali apagou a pasta da ferramenta; refeita a partir do git e dos PNGs).
   Testes (fora do git): /home/claude/teste-perfil (t.mjs regras; servidor.mjs função com Supabase/Brevo de mentira; tela.py página no
   Chrome sem janela, celular e computador, PDF; web/ + telas.py tela da equipe e painel do RH com base.js de mentira).
 - PESSOA FÍSICA → FUNIL (2026-10-21, pedido dela: mandar outras informações para quem preencheu as ferramentas): caixinhas na lista

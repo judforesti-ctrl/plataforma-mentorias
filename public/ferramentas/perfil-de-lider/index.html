@@ -56,11 +56,18 @@ a { color: var(--lime); }
 .facts div { background: var(--surface); padding: 16px 18px; }
 .facts b { display: block; font-family: var(--display); font-size: 22px; font-weight: 800; color: var(--lime); }
 .facts span { font-size: 14px; color: var(--muted); }
-.mosaico { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; max-width: 400px; justify-self: end; }
-.mosaico span { aspect-ratio: 1; border-radius: 22%; display: grid; place-items: center; background: var(--c); animation: entra .7s cubic-bezier(.2,.8,.2,1) both; }
-.mosaico span svg { width: 44%; height: 44%; }
+.mosaico { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; max-width: 440px; justify-self: end; }
+.mosaico img { width: 100%; aspect-ratio: 1; display: block; border-radius: 18%; background: #F4ECE2; box-shadow: 0 0 0 3px var(--c); animation: entra .7s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes entra { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
-@media (max-width: 860px) { .intro { grid-template-columns: 1fr; gap: 10px; padding-top: 2vh; } .mosaico { order: -1; max-width: 240px; justify-self: start; gap: 7px; } }
+@media (max-width: 860px) { .intro { grid-template-columns: 1fr; gap: 10px; padding-top: 2vh; } .mosaico { order: -1; max-width: 300px; justify-self: start; gap: 7px; } }
+.generos { display: flex; gap: 8px; flex-wrap: wrap; }
+.generos label { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 15px; }
+.generos input { accent-color: var(--lime); width: 18px; height: 18px; margin: 0; }
+.generos label:has(input:checked) { border-color: var(--lime); }
+fieldset.field { border: 0; padding: 0; margin: 4px 0 18px; }
+fieldset.field legend { font-size: 15px; font-weight: 500; margin-bottom: 8px; padding: 0; }
+fieldset.field legend small, .field .ajuda { color: var(--muted); font-weight: 400; }
+.field .ajuda { display: block; font-size: 13.5px; margin-top: 8px; }
 
 /* cadastro e orientação */
 .form-head { margin: 40px 0 26px; }
@@ -114,12 +121,19 @@ a { color: var(--lime); }
 .res-head { margin: 34px 0 10px; }
 .res-head .who { color: var(--muted); font-size: 15px; }
 .res-head h1 { font-size: clamp(28px, 5vw, 40px); font-weight: 800; line-height: 1.06; margin-top: 6px; }
-.hero-res { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; margin-top: 18px; }
-.emblema { width: 108px; height: 108px; border-radius: 30%; display: grid; place-items: center; background: var(--c); margin-bottom: 18px; }
-.emblema svg { width: 56px; height: 56px; }
+.hero-res { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 36px; align-items: center; margin-top: 18px; }
+.ilustra { margin: 0; border-radius: 28px; overflow: hidden; background: #F4ECE2; box-shadow: 0 0 0 4px var(--c); }
+.ilustra img { width: 100%; aspect-ratio: 1; display: block; }
+.tipo-big { font-family: var(--display); font-size: clamp(56px, 11vw, 96px); font-weight: 800; line-height: .95; letter-spacing: .04em; color: var(--c); margin-top: 6px; }
+.genero-troca { margin-top: 16px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
+.genero-troca button { appearance: none; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 13.5px; }
+.genero-troca button[aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
+.compl { display: flex; gap: 16px; align-items: center; margin-top: 10px; }
+.compl img { width: 84px; height: 84px; border-radius: 18px; background: #F4ECE2; flex-shrink: 0; }
+.compl .sub { margin: 0; }
 .chapeu { font-size: 15px; color: var(--muted); }
 .chapeu b { color: var(--c); }
-.perfil-big { font-family: var(--display); font-size: clamp(48px, 9vw, 78px); font-weight: 800; line-height: 1; letter-spacing: -0.03em; margin-top: 4px; color: var(--c); }
+.perfil-big { font-family: var(--display); font-size: clamp(30px, 5.4vw, 46px); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; margin-top: 6px; }
 .frase { margin-top: 14px; font-size: 20px; font-weight: 600; font-family: var(--display); }
 .resumo { margin-top: 12px; font-size: 16.5px; color: var(--muted); }
 .pcard { background: var(--surface); border-radius: 22px; padding: 22px; }
@@ -134,6 +148,37 @@ a { color: var(--lime); }
 @keyframes cresce { from { transform: scaleX(0); } to { transform: none; } }
 .eixo .ld { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 6px; }
 .eixo .ld .on { color: var(--text); font-weight: 600; }
+.letras-card { margin-top: 26px; }
+.letras { display: grid; gap: 16px; }
+.dic { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: center; }
+.dic > *, .dic .lado > span { min-width: 0; }
+.dic .lado { display: flex; align-items: center; gap: 10px; opacity: .55; }
+.dic .lado.dir { flex-direction: row-reverse; text-align: right; }
+.dic .lado.on { opacity: 1; }
+.dic .ltr { flex-shrink: 0; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 24px; border: 2px solid var(--ce); color: var(--ce); }
+.dic .lado.on .ltr { background: var(--ce); color: #091216; }
+.dic .lado b { display: block; font-family: var(--display); font-size: 15.5px; }
+.dic .lado small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+.dic .lado strong { margin-left: auto; font-family: var(--display); font-size: 20px; }
+.dic .lado.dir strong { margin-left: 0; margin-right: auto; }
+.dic .trk { position: relative; height: 12px; border-radius: 99px; background: color-mix(in srgb, var(--ce) 26%, var(--surface-2)); }
+.dic .trk i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: var(--ce); transform-origin: left; animation: cresce 1s cubic-bezier(.2,.8,.2,1) both; }
+.dic .trk em { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--text); border: 4px solid var(--ce); }
+.dic .meio { grid-column: 2; text-align: center; font-size: 12.5px; color: var(--muted); margin-top: -10px; }
+.termo-pressao { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .dic { grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .dic .trk { grid-column: 1 / -1; grid-row: 2; }
+  .dic .meio { grid-column: 1 / -1; grid-row: 3; margin-top: 0; }
+  .dic .lado { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "l p" "t t"; gap: 4px 10px; align-items: center; }
+  .dic .lado.dir { grid-template-columns: 1fr auto; grid-template-areas: "p l" "t t"; }
+  .dic .lado .ltr { grid-area: l; width: 36px; height: 36px; font-size: 20px; border-radius: 10px; }
+  .dic .lado strong, .dic .lado.dir strong { grid-area: p; margin: 0; font-size: 18px; }
+  .dic .lado.dir strong { justify-self: end; }
+  .dic .lado > span { grid-area: t; }
+  .dic .lado b { font-size: 14px; }
+  .dic .lado small { display: none; }
+}
 
 .section { margin-top: 52px; }
 .section > h2 { font-size: 26px; font-weight: 800; }
@@ -162,14 +207,12 @@ a { color: var(--lime); }
 .forcas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .forcas span { padding: 9px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 15px; }
 .indicada { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.mini { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 30%; background: var(--c); vertical-align: middle; margin-right: 8px; }
-.mini svg { width: 20px; height: 20px; }
+
 
 /* como trabalhar comigo (página para compartilhar) */
 .comigo { margin-top: 56px; background: var(--surface); border-radius: 26px; padding: 28px; border: 1px solid var(--line); }
 .comigo .cab { display: flex; gap: 18px; align-items: center; }
-.comigo .cab .emblema { width: 76px; height: 76px; margin: 0; }
-.comigo .cab .emblema svg { width: 40px; height: 40px; }
+.comigo .cab img { width: 84px; height: 84px; border-radius: 20px; background: #F4ECE2; box-shadow: 0 0 0 3px var(--c); flex-shrink: 0; }
 .comigo .cab small { display: block; color: var(--muted); font-size: 14px; }
 .comigo .cab h2 { font-size: 28px; font-weight: 800; }
 .comigo .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 28px; margin-top: 22px; }
@@ -191,10 +234,11 @@ a { color: var(--lime); }
 .foot { margin-top: 40px; font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .fade { animation: fade .35s ease both; }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .fade, .mosaico span, .eixo .trk i, .marco { animation: none; } .btn, .bola { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fade, .mosaico img, .eixo .trk i, .dic .trk i, .marco { animation: none; } .btn, .bola { transition: none; } }
 
 @media (max-width: 760px) {
   .hero-res, .duas, .comigo .grade { grid-template-columns: 1fr; gap: 14px; }
+  .ilustra { max-width: 260px; }
 }
 @media (max-width: 560px) {
   .shell { padding: 18px 16px 40px; }
@@ -214,9 +258,17 @@ a { color: var(--lime); }
   .top .logo-screen { display: none !important; }
   .top .logo-print { display: block; height: 18px; }
   .res-head { margin-top: 12px; } .res-head h1 { font-size: 22px; }
-  .hero-res { grid-template-columns: 1fr 1fr; gap: 20px; }
-  .emblema { width: 70px; height: 70px; margin-bottom: 10px; } .emblema svg { width: 38px; height: 38px; }
-  .perfil-big { font-size: 46px; color: var(--cp); } .chapeu b { color: var(--cp); }
+  .hero-res { grid-template-columns: 118px 1fr; gap: 18px; margin-top: 8px; }
+  .chapeu { font-size: 11px; } .frase { margin-top: 4px; } .resumo { margin-top: 4px; }
+  .ilustra { box-shadow: none; border: 2px solid var(--cp); border-radius: 18px; }
+  .tipo-big { font-size: 40px; color: var(--cp); } .perfil-big { font-size: 22px; margin-top: 2px; } .chapeu b { color: var(--cp); }
+  .genero-troca { display: none !important; }
+  .letras-card { margin-top: 10px; padding: 10px 14px; } .letras-card h3 { margin-bottom: 6px; } .letras { gap: 5px; }
+  .dic .meio { margin-top: -6px; font-size: 9.5px; }
+  .dic { grid-template-columns: 1fr 1.1fr 1fr; gap: 10px; } .dic .ltr { width: 30px; height: 30px; font-size: 16px; border-color: var(--cep); color: var(--cep); }
+  .dic .lado.on .ltr { background: var(--cep); color: #fff; } .dic .lado b { font-size: 12px; } .dic .lado small { font-size: 10px; } .dic .lado strong { font-size: 14px; }
+  .dic .trk { background: color-mix(in srgb, var(--cep) 22%, #fff); } .dic .trk i { background: var(--cep); animation: none; } .dic .trk em { border-color: var(--cep); background: #fff; }
+  .termo-pressao { margin-top: 8px; padding-top: 8px; }
   .frase { font-size: 15px; } .resumo { font-size: 12.5px; }
   .pcard { background: #fff; border: 1px solid #E0E1E1; padding: 14px; break-inside: avoid; }
   .eixo .ln span { color: var(--cep); } .eixo .trk i { background: var(--cep); animation: none; } .eixo .trk em { border-color: var(--cep); background: #fff; }
@@ -232,9 +284,9 @@ a { color: var(--lime); }
   .caixa h3 { font-size: 13px; } .caixa li { padding: 2px 0; font-size: 12px; }
   .atitude { font-size: 12.5px; grid-template-columns: 30px 1fr; } .atitude::before { width: 30px; height: 30px; font-size: 15px; background: #091216; color: #fff; }
   .forcas span { background: #fff; font-size: 12px; padding: 4px 10px; }
-  .emblema, .mini { background: var(--cp) !important; }
   .comigo { break-before: page; background: #fff; border: 1px solid #E0E1E1; margin-top: 0; padding: 18px; }
-  .comigo .cab .emblema { width: 56px; height: 56px; } .comigo .cab .emblema svg { width: 30px; height: 30px; }
+  .comigo .cab img { width: 60px; height: 60px; box-shadow: none; border: 2px solid var(--cp); }
+  .compl img { width: 54px; height: 54px; border-radius: 12px; }
   .comigo .cab h2 { font-size: 22px; } .comigo li { font-size: 12.5px; }
   .note, .foot { margin-top: 16px; }
 }
@@ -244,8 +296,8 @@ a { color: var(--lime); }
 <main id="app" aria-live="polite"></main>
 
 <script type="module">
-import { EIXOS, FRASES, TOTAL, REGUA, MARCOS, PARA_QUEM_NAO_LIDERA, AVISO, contar, codigo, lerCodigo, laudo, linhaEixo } from '/assets/perfil-lider-regras.js';
-import { icone } from '/assets/perfil-lider-icones.js';
+import { FRASES, TOTAL, REGUA, MARCOS, PARA_QUEM_NAO_LIDERA, AVISO, FAMILIAS, ORDEM_TIPOS, contar, codigo, lerCodigo, laudo, linhaEixo,
+  imagem, chaveDoTipo, familiaKDe, lerGenero } from '/assets/perfil-lider-regras.js';
 
 const CONFIG = {
   ferramenta: 'perfil-de-lider',
@@ -260,10 +312,12 @@ const params = new URLSearchParams(location.search);
 const TURMA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.get('t') || '') ? params.get('t').toLowerCase() : null;
 // laudo aberto pelo link do e-mail (?r=62-71-45-80-30): mostra o resultado daquela conta, sem respostas nem nome no endereço
 const pedidoLink = lerCodigo(params.get('r'));
+// ?g=f|m no link do e-mail: o laudo abre com o nome e a ilustração que a pessoa escolheu
+let generoLink = lerGenero(params.get('g'));
 
 let dadosPlataforma = {};
 const novoEstado = () => ({ tela: 'abertura', i: 0, resp: FRASES.map(() => null),
-  dados: { nome: '', email: '', whatsapp: '', cargo: '', empresa: '', ...dadosPlataforma, receber: false, ok: false },
+  dados: { nome: '', email: '', whatsapp: '', cargo: '', empresa: '', genero: '', ...dadosPlataforma, receber: false, ok: false },
   contatoOk: null, emailOk: false, enviado: false, data: null, copias: { mentorei: false, rh: false, enviadoEm: null, de: null } });
 function carregar() {
   try { const o = JSON.parse(localStorage.getItem(CONFIG.chaveMemoria) || 'null'); return o && Array.isArray(o.resp) && o.resp.length === TOTAL ? o : null; } catch (_) { return null; }
@@ -292,6 +346,7 @@ const dataBR = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-
 const primeiroNome = () => (S.dados.nome || '').trim().split(' ')[0];
 const topo = (extra = '') => `<div class="top"><img class="logo logo-screen" src="${LOGO}" alt="Mentorei"><img class="logo logo-print" src="${LOGO_PRINT}" alt="Mentorei">${extra}</div>`;
 const publico = () => !naPlataforma;
+const generoAtual = () => (pedidoLink ? generoLink : lerGenero(S.dados.genero));
 
 // ---------------- turma do link ----------------
 let turmaInfo = null;   // { turma, empresa }
@@ -309,16 +364,15 @@ async function lerTurma() {
 function telaAbertura() {
   const prog = respondidas() > 0 && !S.data;
   const feito = !!S.data && respondidas() === TOTAL;
-  const cores = { VL: '#7CC6F2', VP: '#C8F04A', CL: '#F2B85B', CP: '#FF9E8A' };
-  const ordem = [['leme', 'VL'], ['faisca', 'VL'], ['mapa', 'VL'], ['lente', 'VL'], ['farol', 'VP'], ['ima', 'VP'], ['semente', 'VP'], ['prisma', 'VP'],
-    ['motor', 'CL'], ['chave', 'CL'], ['alicerce', 'CL'], ['engrenagem', 'CL'], ['rede', 'CP'], ['ponte', 'CP'], ['raiz', 'CP'], ['abrigo', 'CP']];
-  const mosaico = ordem.map(([ic, f], n) => `<span style="--c:${cores[f]};animation-delay:${n * 0.04}s">${icone(ic, '#091216')}</span>`).join('');
+  // os 16 perfis, um grupo por linha, alternando mulher e homem
+  const mosaico = ORDEM_TIPOS.map((t, n) => { const k = chaveDoTipo(t);
+    return `<img src="${imagem(t, (n + Math.floor(n / 4)) % 2 ? 'homem' : 'mulher', true)}" alt="" loading="lazy" style="--c:${FAMILIAS[familiaKDe(k)].cor};animation-delay:${n * 0.04}s">`; }).join('');
   app.innerHTML = `<div class="shell wide fade">${topo()}
     <section class="intro">
       <div class="mosaico" aria-hidden="true">${mosaico}</div>
       <div>
         <h1>Qual é o seu perfil de líder?</h1>
-        <p class="lead">Descubra o seu jeito de liderar. São frases rápidas sobre o dia a dia de quem lidera e, no final, você recebe um laudo completo: o seu perfil, como você se comunica, pontos de atenção e um plano para os próximos 30 dias.</p>
+        <p class="lead">Descubra o seu jeito de liderar. São frases rápidas sobre o dia a dia de quem lidera e, no final, você recebe as suas 4 letras (E ou I, S ou N, T ou F, J ou P) e um laudo completo: o seu perfil, como você se comunica, pontos de atenção e um plano para os próximos 30 dias.</p>
         ${turmaInfo ? `<span class="chip-turma">${esc([turmaInfo.turma, turmaInfo.empresa].filter(Boolean).join(' · '))}</span>` : ''}
         <div class="facts"><div><b>60</b><span>frases rápidas</span></div><div><b>10 min</b><span>para responder</span></div><div><b>16</b><span>perfis de liderança</span></div></div>
         <div class="actions">
@@ -355,6 +409,9 @@ function telaDados() {
         <div class="field" data-k="cargo"><label for="cargo">Cargo ou função</label><input id="cargo" autocomplete="organization-title" placeholder="Ex.: gerente, coordenação, analista" value="${esc(d.cargo)}"><div class="err">Escreva o seu cargo ou função.</div></div>
         <div class="field" data-k="empresa"><label for="empresa">Empresa <small>(opcional)</small></label><input id="empresa" autocomplete="organization" value="${esc(d.empresa || (turmaInfo && turmaInfo.empresa) || '')}"></div>
       </div>
+      <fieldset class="field"><legend>Como você prefere que o laudo fale com você? <small>(opcional)</small></legend>
+        <div class="generos">${[['f', 'Ela'], ['m', 'Ele'], ['', 'Do jeito neutro']].map(([v, t]) => `<label><input type="radio" name="genero" value="${v}" ${(d.genero || '') === v ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        <span class="ajuda">Muda só o nome do perfil (por exemplo, Planejadora ou Planejador) e a ilustração.</span></fieldset>
       <label class="consent"><input type="checkbox" id="receber" ${d.receber ? 'checked' : ''}>
         <span>Quero receber ferramentas práticas e conteúdos sobre liderança da Mentorei por e-mail e WhatsApp.</span></label>
       <p class="privado">🔒 As suas respostas ficam no seu celular. A Mentorei recebe só os seus dados de contato. No final, você escolhe se quer mandar uma cópia do resultado.</p>
@@ -370,7 +427,8 @@ function telaDados() {
     e.preventDefault();
     const v = (id) => document.getElementById(id).value.trim();
     const antes = { email: S.dados.email, receber: S.dados.receber };
-    Object.assign(S.dados, { nome: v('nome'), email: v('email'), whatsapp: v('whatsapp'), cargo: v('cargo'), empresa: v('empresa'), receber: document.getElementById('receber').checked });
+    const g = document.querySelector('input[name="genero"]:checked');
+    Object.assign(S.dados, { nome: v('nome'), email: v('email'), whatsapp: v('whatsapp'), cargo: v('cargo'), empresa: v('empresa'), genero: g ? g.value : '', receber: document.getElementById('receber').checked });
     const regras = { nome: (x) => x.length > 1, email: (x) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x), whatsapp: (x) => x.replace(/\D/g, '').length >= 10, cargo: (x) => x.length > 1 };
     let ok = true;
     document.querySelectorAll('.field').forEach((f) => { const k = f.dataset.k; const bad = regras[k] && !regras[k](S.dados[k]); f.classList.toggle('invalid', !!bad); if (bad) ok = false; });
@@ -452,24 +510,35 @@ function telaPergunta() {
 function htmlLaudo(L, { quem, quando, nome }) {
   const fam = L.familia, p = L.perfil;
   const estilo = `--c:${fam.cor};--cp:${fam.corImpressa}`;
-  const barras = L.eixos.map((x) => `<div class="eixo" style="--ce:${x.cor};--cep:${x.corImpressa}">
-      <div class="ln"><b>${esc(x.nome)}</b><span>${x.nivel === 'equilibrado' ? 'no meio' : `${x.pct}% ${esc(x.ladoNome)}`}</span></div>
+  // as 4 letras com a porcentagem de cada lado (o que a turma usa na aula) e, embaixo, o termômetro da pressão
+  const letras = L.letras.map((x) => { const aOn = x.lado === 'a', meio = x.nivel === 'equilibrado';
+    return `<div class="dic" style="--ce:${x.cor};--cep:${x.corImpressa}">
+      <div class="lado ${aOn ? 'on' : ''}"><span class="ltr">${x.a.letra}</span><span><b>${esc(x.a.termo)}</b><small>${esc(x.a.dica)}</small></span><strong>${x.pctA}%</strong></div>
       <div class="trk"><i style="width:${x.pctA}%"></i><em style="left:${x.pctA}%"></em></div>
-      <div class="ld"><span class="${x.lado === 'a' && x.nivel !== 'equilibrado' ? 'on' : ''}">${esc(x.a.nome)}</span><span class="${x.lado === 'b' && x.nivel !== 'equilibrado' ? 'on' : ''}">${esc(x.b.nome)}</span></div></div>`).join('');
+      <div class="lado dir ${aOn ? '' : 'on'}"><span class="ltr">${x.b.letra}</span><span><b>${esc(x.b.termo)}</b><small>${esc(x.b.dica)}</small></span><strong>${100 - x.pctA}%</strong></div>
+      ${meio ? '<div class="meio">no meio: você usa bem os dois lados</div>' : ''}</div>`; }).join('');
+  const t = L.termometro;
+  const termo = `<div class="eixo termo-pressao" style="--ce:${t.cor};--cep:${t.corImpressa}">
+      <div class="ln"><b>Termômetro da pressão</b><span>${t.nivel === 'equilibrado' ? 'no meio' : `${t.pct}% ${esc(t.ladoNome)}`}</span></div>
+      <div class="trk"><i style="width:${t.pctA}%"></i><em style="left:${t.pctA}%"></em></div>
+      <div class="ld"><span class="${t.lado === 'a' && t.nivel !== 'equilibrado' ? 'on' : ''}">${esc(t.a.nome)}</span><span class="${t.lado === 'b' && t.nivel !== 'equilibrado' ? 'on' : ''}">${esc(t.b.nome)}</span></div></div>`;
   const lista = (xs) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
   const ind = L.indicada;
   const linkInd = ind && publico() && !emPrevia() ? `<a class="btn btn-ghost" href="/ferramentas/${ind.slug}/">Fazer agora</a>` : '';
+  const g = L.genero;
   return `
     <header class="res-head"><p class="who">${esc(quem)}${quem ? ' · ' : ''}${quando}</p><h1>Seu perfil de liderança</h1></header>
     <div class="hero-res" style="${estilo}">
-      <div><div class="emblema">${icone(p.icone, '#091216')}</div>
-        <p class="chapeu">Família dos <b>${esc(fam.nome)}</b></p>
-        <div class="perfil-big">${esc(p.nome)}</div>
+      <figure class="ilustra"><img src="${L.img}" alt="Ilustração do perfil ${esc(L.tipo)}, ${esc(L.nome)}"></figure>
+      <div><p class="chapeu">Grupo dos <b>${esc(fam.nome)}</b> · ${esc(fam.letras)}</p>
+        <div class="tipo-big">${esc(L.tipo)}</div>
+        <div class="perfil-big">${esc(L.nome)}</div>
         <p class="frase">${esc(p.frase)}</p>
-        <p class="resumo">${esc(fam.texto)}</p></div>
-      <div class="pcard"><h3>Os seus 5 eixos</h3><div class="eixos">${barras}</div></div>
+        <p class="resumo">${esc(fam.texto)}</p>
+        <div class="genero-troca no-print"><span>Nome e ilustração:</span>${[['f', 'Ela'], ['m', 'Ele'], ['n', 'Neutro']].map(([v, tx]) => `<button type="button" data-g="${v}" aria-pressed="${g === v}">${tx}</button>`).join('')}</div></div>
     </div>
-    <section class="section desc"><h2>O perfil ${esc(p.nome)}</h2>${p.texto.map((t) => `<p>${esc(t)}</p>`).join('')}
+    <div class="pcard letras-card"><h3>As suas 4 letras</h3><div class="letras">${letras}</div>${termo}</div>
+    <section class="section desc"><h2>O perfil ${esc(L.tipo)} · ${esc(L.nome)}</h2>${p.texto.map((tx) => `<p>${esc(tx)}</p>`).join('')}
       ${L.equilibrados.map((x) => `<p><b>${esc(x.eixo)}:</b> ${esc(x.texto)}</p>`).join('')}
       <p class="nota">${esc(PARA_QUEM_NAO_LIDERA)}</p></section>
     <section class="section"><h2>Como você se comunica</h2>
@@ -484,16 +553,16 @@ function htmlLaudo(L, { quem, quando, nome }) {
     <section class="section"><h2>As suas forças</h2><p class="sub">Da mais marcada para a menos marcada no seu resultado.</p>
       <div class="forcas">${L.forcas.map((x) => `<span>${esc(x)}</span>`).join('')}</div></section>
     <section class="section"><h2>Pontos de atenção para líderes</h2><p class="sub">Toda força, quando exagera, vira risco. Estes são os lados mais marcados do seu perfil e o que a equipe pode sentir quando eles passam do ponto.</p>
-      <div class="atencoes">${L.atencao.map((a) => `<div class="atencao"><p class="de">${esc(a.eixo)} · lado ${esc(a.lado)}</p><h3>${esc(a.titulo)}</h3><p>${esc(a.texto)}</p>
+      <div class="atencoes">${L.atencao.map((a) => `<div class="atencao"><p class="de">${esc(a.rotulo)}</p><h3>${esc(a.titulo)}</h3><p>${esc(a.texto)}</p>
         <p class="treinar"><b>Para treinar:</b> ${esc(a.treinar)}</p></div>`).join('')}</div></section>
     <section class="section"><h2>Plano de 30 dias</h2><p class="sub">Três passos pequenos para começar. Escolha a data de cada um e coloque na agenda.</p>
       <div class="atitudes">${L.plano.map((x) => `<div class="atitude"><span><small>${esc(x.quando)}</small>${esc(x.texto)}</span></div>`).join('')}</div></section>
     ${ind ? `<section class="section"><h2>Próxima ferramenta indicada</h2>
       <div class="caixa indicada" style="margin-top:20px"><div><h3>${esc(ind.nome)}</h3><p style="color:var(--muted)">Indicada ${esc(ind.porque)}.</p></div>${linkInd}</div></section>` : ''}
     <section class="section"><h2>Quem complementa você</h2>
-      <p class="sub">Perfis diferentes do seu ensinam muito. O que mais complementa o seu é o perfil <b style="color:var(--text)">${esc(L.complemento.nome)}</b>: ${esc(L.complemento.frase.charAt(0).toLowerCase() + L.complemento.frase.slice(1))} Procure quem tem esse jeito na sua equipe e convide para pensar junto.</p></section>
+      <div class="compl"><img src="${L.complemento.img}" alt=""><p class="sub">Perfis diferentes do seu ensinam muito. O que mais complementa o seu é o perfil <b style="color:var(--text)">${esc(L.complemento.tipo)} · ${esc(L.complemento.nome)}</b>: ${esc(L.complemento.frase.charAt(0).toLowerCase() + L.complemento.frase.slice(1))} Procure quem tem esse jeito na sua equipe e convide para pensar junto.</p></div></section>
     <section class="comigo" style="${estilo}">
-      <div class="cab"><div class="emblema">${icone(p.icone, '#091216')}</div><div><small>Como trabalhar comigo</small><h2>${esc(nome || 'Perfil')} · ${esc(p.nome)}</h2></div></div>
+      <div class="cab"><img src="${L.mini}" alt=""><div><small>Como trabalhar comigo</small><h2>${esc(nome || 'Perfil')} · ${esc(L.tipo)} · ${esc(L.nome)}</h2></div></div>
       <div class="grade">
         <div><h3>Para falar comigo</h3>${lista(L.comigo.falar)}</div>
         <div><h3>Combinados que me ajudam</h3>${lista(L.comigo.combinados)}</div>
@@ -512,7 +581,7 @@ function telaResultado() {
     if (S.resp.some((v) => v == null)) { S.tela = 'pergunta'; S.i = S.resp.findIndex((v) => v == null); render(); return; }
     pcts = contar(S.resp);
   }
-  const L = laudo(pcts);
+  const L = laudo(pcts, { genero: generoAtual() });
   const meu = !pedidoLink || (respondidas() === TOTAL && codigo(contar(S.resp)) === codigo(pedidoLink));
   const quem = meu ? [S.dados.nome, S.dados.cargo].filter(Boolean).join(', ') + (S.dados.empresa ? ` · ${S.dados.empresa}` : '') : '';
   const quando = dataBR(meu && S.data ? new Date(S.data) : new Date());
@@ -521,9 +590,9 @@ function telaResultado() {
   app.innerHTML = `<div class="shell wide fade">${topo('<span class="meta">Qual é o seu perfil de líder?</span>')}
     ${htmlLaudo(L, { quem, quando, nome: meu ? primeiroNome() : '' })}
     ${aberto ? `<div class="copias no-print"><h3>Quer mandar uma cópia do resultado?</h3>
-      <p>Vão o seu nome, o cargo, o perfil e os 5 eixos, para usar nas aulas e nas conversas sobre o seu desenvolvimento. As suas 60 respostas não saem do celular.</p>
+      <p>Vão o seu nome, o cargo, o perfil, as 4 letras e o termômetro da pressão, para usar nas aulas e nas conversas sobre o seu desenvolvimento. As suas 60 respostas não saem do celular.</p>
       <label class="consent"><input type="checkbox" id="cMentorei" ${c.mentorei ? 'checked' : ''}><span>Enviar uma cópia para a Mentorei<small>A equipe da Mentorei usa nas aulas e nas mentorias com você.</small></span></label>
-      ${turmaInfo || c.rh ? `<label class="consent"><input type="checkbox" id="cRh" ${c.rh ? 'checked' : ''}><span>Enviar uma cópia para o RH${turmaInfo && turmaInfo.empresa ? ` da ${esc(turmaInfo.empresa)}` : ''}<small>O RH vê o resumo (perfil, eixos e "Como trabalhar comigo") no painel da empresa, na plataforma da Mentorei.</small></span></label>` : ''}
+      ${turmaInfo || c.rh ? `<label class="consent"><input type="checkbox" id="cRh" ${c.rh ? 'checked' : ''}><span>Enviar uma cópia para o RH${turmaInfo && turmaInfo.empresa ? ` da ${esc(turmaInfo.empresa)}` : ''}<small>O RH vê o resumo (perfil, letras e "Como trabalhar comigo") no painel da empresa, na plataforma da Mentorei.</small></span></label>` : ''}
       <div class="actions" style="margin-top:8px"><button class="btn btn-ghost" id="copiar">${c.enviadoEm ? 'Atualizar a minha escolha' : 'Enviar a cópia'}</button></div>
       <p class="status" id="stCopia"></p></div>` : ''}
     <div class="actions" style="margin-top:28px">
@@ -539,6 +608,11 @@ function telaResultado() {
   const st = document.getElementById('status');
   const msg = (t, cls) => { st.textContent = t; st.className = `status ${cls || ''}`; };
   document.getElementById('pdf').onclick = () => window.print();
+  app.querySelectorAll('.genero-troca [data-g]').forEach((b) => { b.onclick = () => {
+    const g = b.dataset.g === 'n' ? '' : b.dataset.g;
+    if (pedidoLink) generoLink = lerGenero(g); else { S.dados.genero = g; salvar(); }
+    const y = window.scrollY; render(); window.scrollTo({ top: y });
+  }; });
   const ed = document.getElementById('editar'); if (ed) ed.onclick = () => { S.tela = 'pergunta'; S.i = 0; salvar(); render(); };
   const rf = document.getElementById('refazer');
   if (rf) rf.onclick = (e) => {
@@ -588,7 +662,7 @@ async function enviarLaudo(manual, msg) {
     if (!(await enviarContato())) throw new Error('contato');
     if (emPrevia()) { S.emailOk = true; salvar(); msg(`Prévia: na versão publicada, o laudo vai para ${S.dados.email} neste momento.`, 'ok'); return; }
     const r = await fetch('/api/perfil-lider', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ acao: 'laudo', nome: S.dados.nome, email: S.dados.email, r: codigo(contar(S.resp)) }) });
+      body: JSON.stringify({ acao: 'laudo', nome: S.dados.nome, email: S.dados.email, r: codigo(contar(S.resp)), g: lerGenero(S.dados.genero) }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.mensagem || 'falhou');
     S.emailOk = true; salvar();
@@ -616,7 +690,7 @@ async function enviarCopias(stc) {
     if (!emPrevia()) {
       const r = await fetch('/api/perfil-lider', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ acao: 'copia', nome: S.dados.nome, email: S.dados.email, whatsapp: S.dados.whatsapp, cargo: S.dados.cargo,
-          empresa: S.dados.empresa, r: codigo(contar(S.resp)), mentorei, rh, t: TURMA, aovivo: !!window.NA_AULA_AO_VIVO }) });
+          empresa: S.dados.empresa, r: codigo(contar(S.resp)), g: lerGenero(S.dados.genero), mentorei, rh, t: TURMA, aovivo: !!window.NA_AULA_AO_VIVO }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.mensagem || 'falhou');
     }
@@ -629,15 +703,15 @@ async function enviarCopias(stc) {
 }
 
 function guardarNaPlataforma(manual, msg) {
-  const pcts = contar(S.resp), L = laudo(pcts);
+  const pcts = contar(S.resp), L = laudo(pcts, { genero: generoAtual() });
   const pacote = { 'form-name': CONFIG.ferramenta, nome: S.dados.nome, email: S.dados.email, data: dataBR(S.data ? new Date(S.data) : new Date()),
-    perfil: `${L.perfil.nome} (família dos ${L.familia.nome}): ${L.perfil.frase}`,
+    perfil: `${L.tipo} · ${L.nome} (grupo dos ${L.familia.nome}): ${L.perfil.frase}`,
     eixos: L.eixos.map(linhaEixo).join('\n'),
     pontos_de_atencao: L.atencao.map((a) => `${a.titulo}: ${a.treinar}`).join('\n'),
     como_trabalhar_comigo: L.trabalhar.join('\n'),
     plano_30_dias: L.plano.map((x) => `${x.quando}: ${x.texto}`).join('\n'),
-    codigo: codigo(pcts) };
-  window.parent.postMessage({ tipo: 'mentorei-resultado', manual, pacote, notas: L.eixos.map((x) => ({ habilidade: x.nome, nota: x.nivel === 'equilibrado' ? 'no meio' : `${x.pct}% ${x.ladoNome}` })) }, location.origin);
+    codigo: codigo(pcts), genero: L.genero };
+  window.parent.postMessage({ tipo: 'mentorei-resultado', manual, pacote, notas: L.eixos.map((x) => ({ habilidade: x.letra ? `${x.a.letra} ou ${x.b.letra}` : x.nome, nota: linhaEixo(x) })) }, location.origin);
   S.enviado = true; salvar();
   if (manual) msg('Resultado guardado na sua área da plataforma. Seu mentor já pode ver.', 'ok');
 }

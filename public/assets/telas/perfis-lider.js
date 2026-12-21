@@ -3,18 +3,16 @@
 // - cópias mandadas pelo link aberto (perfis_lider com copia_mentorei: só quem marcou a caixinha no fim);
 // - alunos das trilhas que fizeram pela área deles (testes_alunos) e mentorados (testes).
 // No alto, o link e o QR code de cada turma (?t=<turma>: o aluno vê a turma e pode mandar a cópia ao RH da empresa).
-// Mapa da turma (famílias, 16 perfis, média dos eixos) e "Montar grupos misturados" para as dinâmicas. Só a administração.
+// Mapa da turma (4 grupos, 16 perfis, média de cada letra), "Dividir a turma pelas letras" (E de um lado, I do outro...) e
+// "Montar grupos misturados" para as dinâmicas. Só a administração.
 import { sb, esc, dataBR, avisar, explicarErro } from '../base.js';
 import { desenharQr } from './avaliacao-modulo.js';
-import { EIXOS, PERFIS, FAMILIAS, laudo, lerCodigo, linhaEixo } from '../perfil-lider-regras.js';
-import { icone } from '../perfil-lider-icones.js';
+import { EIXOS, PERFIS, FAMILIAS, ORDEM_FAMILIAS, ORDEM_TIPOS, laudo, lerCodigo, linhaEixo, chaveDoTipo, familiaKDe, imagem } from '../perfil-lider-regras.js';
 
 const SITE = 'https://plataforma.mentorei.com.br';
 const CAMINHO = '/ferramentas/perfil-de-lider/';
 const FERRAMENTA = 'MNT-LID-11';
 const est = { turma: '', texto: '', grupos: 4 };
-const ORDEM_FAMILIAS = ['VL', 'VP', 'CL', 'CP'];
-const ORDEM_PERFIS = ['EVLN', 'EVLF', 'RVLN', 'RVLF', 'EVPN', 'EVPF', 'RVPN', 'RVPF', 'ECLN', 'ECLF', 'RCLN', 'RCLF', 'ECPN', 'ECPF', 'RCPN', 'RCPF'];
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const linkTurma = (id) => `${SITE}${CAMINHO}${id ? `?t=${id}` : ''}`;
 const laudoDe = (codigo) => `${CAMINHO}?r=${codigo}`;
@@ -27,8 +25,7 @@ const ESTILO = `<style>
 .pl-grade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .pl-grade > div { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--linha); background: #fff; }
 .pl-grade > div.zero { opacity: .45; }
-.pl-ic { flex-shrink: 0; width: 34px; height: 34px; border-radius: 30%; display: grid; place-items: center; background: var(--c); }
-.pl-ic svg { width: 20px; height: 20px; }
+.pl-ic { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; background: #F4ECE2; box-shadow: 0 0 0 2px var(--c); }
 .pl-grade strong { font-size: 14px; display: block; line-height: 1.2; }
 .pl-grade small { color: var(--apagado); font-size: 12px; }
 .pl-grade em { margin-left: auto; font-style: normal; font-weight: 800; font-size: 18px; font-family: Manrope, Inter, sans-serif; }
@@ -41,9 +38,15 @@ const ESTILO = `<style>
 .pl-gr { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
 .pl-gr > div { border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; background: #fff; }
 .pl-gr ol { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; }
-.pl-mini { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 30%; background: var(--c); vertical-align: middle; margin-right: 6px; }
-.pl-mini svg { width: 14px; height: 14px; }
-@media (max-width: 760px) { .pl-fam, .pl-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pl-mini { width: 34px; height: 34px; border-radius: 10px; background: #F4ECE2; box-shadow: 0 0 0 2px var(--c); vertical-align: middle; margin-right: 8px; }
+.pl-letras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.pl-par { border: 1px solid var(--linha); border-radius: 12px; padding: 12px 14px; background: #fff; }
+.pl-par > div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.pl-par h4 { margin: 0; font-size: 15px; }
+.pl-par b.l { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--c); color: #091216; font-family: Manrope, Inter, sans-serif; margin-right: 6px; }
+.pl-par ol { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; }
+@media (max-width: 760px) { .pl-fam, .pl-grade, .pl-letras { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pl-letras { grid-template-columns: 1fr; } }
 </style>`;
 
 // PNG para o slide: título, nome da turma, QR code grande e o link (1200 x 1500, fundo branco)
@@ -76,21 +79,21 @@ async function carregar() {
   (co.data || []).forEach((p) => {
     const t = porTurma[p.turma_id];
     pessoas.push({ fonte: 'copia', id: p.id, nome: p.nome, cargo: p.cargo, email: p.email, empresa: (t && t.empresa) || p.empresa_texto || '',
-      turma_id: p.turma_id, turma: t ? t.nome : '', data: p.criado_em, codigo: p.codigo, rh: p.copia_rh });
+      turma_id: p.turma_id, turma: t ? t.nome : '', data: p.criado_em, codigo: p.codigo, rh: p.copia_rh, genero: p.genero });
   });
   (ta.data || []).forEach((x) => {
     const pac = (x.resultado && x.resultado.pacote) || {};
     const t = porTurma[x.turma_id];
     pessoas.push({ fonte: 'trilha', id: x.id, nome: pac.nome || 'Aluno', cargo: '', email: pac.email || '', empresa: (t && t.empresa) || '',
-      turma_id: x.turma_id, turma: t ? t.nome : '', data: x.feito_em, codigo: pac.codigo });
+      turma_id: x.turma_id, turma: t ? t.nome : '', data: x.feito_em, codigo: pac.codigo, genero: pac.genero });
   });
   (te.data || []).forEach((x) => {
     const pac = (x.resultado && x.resultado.pacote) || {};
     const m = x.mentorado || {};
     pessoas.push({ fonte: 'mentoria', id: x.id, nome: m.nome || pac.nome || 'Mentorado', cargo: m.cargo || '', email: pac.email || '',
-      empresa: (m.programa && m.programa.empresa && m.programa.empresa.nome) || '', turma_id: null, turma: 'Mentoria individual', data: x.feito_em, codigo: pac.codigo });
+      empresa: (m.programa && m.programa.empresa && m.programa.empresa.nome) || '', turma_id: null, turma: 'Mentoria individual', data: x.feito_em, codigo: pac.codigo, genero: pac.genero });
   });
-  pessoas.forEach((p) => { const pcts = lerCodigo(p.codigo); p.L = pcts ? laudo(pcts) : null; });
+  pessoas.forEach((p) => { const pcts = lerCodigo(p.codigo); p.L = pcts ? laudo(pcts, { genero: p.genero }) : null; });
   return { turmas, porTurma, pessoas: pessoas.filter((p) => p.L), semScript };
 }
 
@@ -98,7 +101,7 @@ const filtrar = (pessoas) => pessoas.filter((p) => {
   if (est.turma === 'sem' && p.turma_id) return false;
   if (est.turma === 'mentoria' && p.fonte !== 'mentoria') return false;
   if (est.turma && !['sem', 'mentoria'].includes(est.turma) && p.turma_id !== est.turma) return false;
-  if (est.texto) { const q = norm(est.texto); if (![p.nome, p.cargo, p.empresa, p.turma, p.L.perfil.nome, p.L.familia.nome].some((v) => norm(v).includes(q))) return false; }
+  if (est.texto) { const q = norm(est.texto); if (![p.nome, p.cargo, p.empresa, p.turma, p.L.tipo, p.L.nome, p.L.perfil.nome, p.L.familia.nome].some((v) => norm(v).includes(q))) return false; }
   return true;
 });
 
@@ -106,22 +109,32 @@ function htmlMapa(lista) {
   const n = lista.length;
   if (!n) return '<p class="apagado">Ninguém com este filtro ainda.</p>';
   const fam = Object.fromEntries(ORDEM_FAMILIAS.map((k) => [k, 0]));
-  const per = Object.fromEntries(ORDEM_PERFIS.map((k) => [k, 0]));
-  lista.forEach((p) => { fam[p.L.familiaK] += 1; per[p.L.chave] += 1; });
+  const per = Object.fromEntries(ORDEM_TIPOS.map((k) => [k, 0]));
+  lista.forEach((p) => { fam[p.L.familiaK] += 1; per[p.L.tipo] += 1; });
   const pct = (x) => `${Math.round((x / n) * 100)}%`;
   const medias = EIXOS.map((e, i) => Math.round(lista.reduce((s, p) => s + p.L.eixos[i].pctA, 0) / n));
-  return `<div class="pl-fam">${ORDEM_FAMILIAS.map((k) => `<div style="--c:${FAMILIAS[k].corImpressa}"><b>${fam[k]}</b><span>${esc(FAMILIAS[k].nome)} · ${pct(fam[k])}</span></div>`).join('')}</div>
-    <div class="pl-grade">${ORDEM_PERFIS.map((k) => { const P = PERFIS[k], f = FAMILIAS[k[1] + k[2]]; return `<div class="${per[k] ? '' : 'zero'}"><span class="pl-ic" style="--c:${f.cor}">${icone(P.icone, '#091216')}</span>
-      <span><strong>${esc(P.nome)}</strong><small>${esc(f.nome)}</small></span><em>${per[k]}</em></div>`; }).join('')}</div>
-    <h4 class="mt">Média da ${n === 1 ? 'pessoa' : 'turma'} em cada eixo</h4>
-    <div class="pl-eixos">${EIXOS.map((e, i) => `<div class="pl-eixo" style="--c:${e.corImpressa}"><div class="ln"><span><b>${esc(e.nome)}</b> · ${esc(e.a.nome)}</span>
-      <span>${medias[i] >= 55 ? `${medias[i]}% ${esc(e.a.nome)}` : medias[i] <= 45 ? `${100 - medias[i]}% ${esc(e.b.nome)}` : 'no meio'}</span><span>${esc(e.b.nome)}</span></div>
+  const nomeLado = (e, lado) => (e[lado].letra ? `${e[lado].letra} ${e[lado].termo}` : e[lado].nome);
+  return `<div class="pl-fam">${ORDEM_FAMILIAS.map((k) => `<div style="--c:${FAMILIAS[k].corImpressa}"><b>${fam[k]}</b><span>${esc(FAMILIAS[k].nome)} (${FAMILIAS[k].letras}) · ${pct(fam[k])}</span></div>`).join('')}</div>
+    <div class="pl-grade">${ORDEM_TIPOS.map((t) => { const P = PERFIS[chaveDoTipo(t)], f = FAMILIAS[familiaKDe(chaveDoTipo(t))]; return `<div class="${per[t] ? '' : 'zero'}"><img class="pl-ic" style="--c:${f.cor}" src="${imagem(t, undefined, true)}" alt="" loading="lazy">
+      <span><strong>${t} · ${esc(P.nome)}</strong><small>${esc(f.nome)}</small></span><em>${per[t]}</em></div>`; }).join('')}</div>
+    <h4 class="mt">Média da ${n === 1 ? 'pessoa' : 'turma'} em cada letra</h4>
+    <div class="pl-eixos">${EIXOS.map((e, i) => `<div class="pl-eixo" style="--c:${e.corImpressa}"><div class="ln"><span><b>${esc(nomeLado(e, 'a'))}</b></span>
+      <span>${medias[i] >= 55 ? `${medias[i]}% ${esc(nomeLado(e, 'a'))}` : medias[i] <= 45 ? `${100 - medias[i]}% ${esc(nomeLado(e, 'b'))}` : 'no meio'}</span><span><b>${esc(nomeLado(e, 'b'))}</b></span></div>
       <div class="trk"><i style="width:${medias[i]}%"></i></div></div>`).join('')}</div>`;
 }
 
-// grupos misturados: ordena por família e perfil e distribui um de cada vez, para cada grupo ter jeitos diferentes
+// para a dinâmica da aula: quem saiu com cada letra, do mais marcado para o menos marcado ("no meio" = até 5 pontos do centro)
+function htmlLetras(lista) {
+  return `<div class="pl-letras">${EIXOS.slice(0, 4).map((e, i) => {
+    const lado = (l) => lista.filter((p) => p.L.eixos[i].lado === l).sort((x, y) => y.L.eixos[i].pct - x.L.eixos[i].pct);
+    const col = (l) => { const xs = lado(l); return `<div><h4><b class="l">${e[l].letra}</b>${esc(e[l].termo)} (${xs.length})</h4>
+      <ol>${xs.map((p) => `<li>${esc(p.nome)} <span class="peq apagado">${p.L.eixos[i].pct}%${p.L.eixos[i].nivel === 'equilibrado' ? ', no meio' : ''}</span></li>`).join('') || '<li class="apagado">ninguém</li>'}</ol></div>`; };
+    return `<div class="pl-par" style="--c:${e.cor}"><h4>${e.a.letra} ou ${e.b.letra}</h4><div>${col('a')}${col('b')}</div></div>`; }).join('')}</div>`;
+}
+
+// grupos misturados: ordena por grupo (NT, NF, SJ, SP) e perfil e distribui um de cada vez, para cada grupo ter jeitos diferentes
 function montarGrupos(lista, qtd) {
-  const ord = [...lista].sort((a, b) => ORDEM_FAMILIAS.indexOf(a.L.familiaK) - ORDEM_FAMILIAS.indexOf(b.L.familiaK) || ORDEM_PERFIS.indexOf(a.L.chave) - ORDEM_PERFIS.indexOf(b.L.chave));
+  const ord = [...lista].sort((a, b) => ORDEM_FAMILIAS.indexOf(a.L.familiaK) - ORDEM_FAMILIAS.indexOf(b.L.familiaK) || ORDEM_TIPOS.indexOf(a.L.tipo) - ORDEM_TIPOS.indexOf(b.L.tipo));
   const g = Array.from({ length: qtd }, () => []);
   ord.forEach((p, i) => g[i % qtd].push(p));
   return g;
@@ -161,20 +174,22 @@ export async function render(ctx, el, [turmaParam]) {
         </div>
       </div>
       <div class="cartao"><h3>Mapa ${t ? `da turma ${esc(t.nome)}` : est.turma ? 'do filtro' : 'de todos'} (${lista.length} ${lista.length === 1 ? 'pessoa' : 'pessoas'})</h3>${htmlMapa(lista)}</div>
+      ${lista.length ? `<div class="cartao"><h3>Dividir a turma pelas letras</h3>
+        <p class="peq apagado">Para a dinâmica da aula: quem saiu com cada letra, do mais marcado para o menos marcado. "No meio" é quem ficou a até 5 pontos do centro e pode escolher o lado.</p>${htmlLetras(lista)}</div>` : ''}
       ${lista.length >= 4 ? `<div class="cartao"><h3>Montar grupos misturados</h3>
-        <p class="peq apagado">Para as dinâmicas: cada grupo fica com perfis e famílias diferentes.</p>
+        <p class="peq apagado">Para as dinâmicas: cada grupo fica com perfis de jeitos diferentes (Estrategistas, Idealistas, Guardiões e Artesãos misturados).</p>
         <div class="linha mt" style="gap:10px;align-items:flex-end"><div class="campo"><label for="pl-ng">Quantos grupos?</label><input id="pl-ng" type="number" min="2" max="${Math.min(12, lista.length)}" value="${Math.min(est.grupos, lista.length)}" style="width:100px"></div>
           <button class="btn" type="button" id="pl-montar">Montar</button><button class="btn" type="button" id="pl-copiar-grupos" hidden>Copiar os grupos</button></div>
         <div id="pl-grupos"></div></div>` : ''}
       <div class="cartao"><h3>Pessoas</h3>
-        ${lista.length ? `<div class="tabela"><table><thead><tr><th>Nome</th><th>Empresa e turma</th><th>Perfil</th><th>Eixos</th><th>Data</th><th>Veio de</th><th></th></tr></thead><tbody>
+        ${lista.length ? `<div class="tabela"><table><thead><tr><th>Nome</th><th>Empresa e turma</th><th>Perfil</th><th>Letras</th><th>Data</th><th>Veio de</th><th></th></tr></thead><tbody>
           ${lista.map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.cargo ? `<br><span class="peq apagado">${esc(p.cargo)}</span>` : ''}</td>
             <td>${esc(p.empresa || '—')}${p.turma ? `<br><span class="peq apagado">${esc(p.turma)}</span>` : ''}</td>
-            <td><span class="pl-mini" style="--c:${p.L.familia.cor}">${icone(p.L.perfil.icone, '#091216')}</span><b>${esc(p.L.perfil.nome)}</b><br><span class="peq apagado">${esc(p.L.familia.nome)}</span></td>
-            <td class="peq">${p.L.eixos.map((x) => esc(x.nivel === 'equilibrado' ? `${x.nome}: no meio` : `${x.nome}: ${x.pct}% ${x.ladoNome}`)).join('<br>')}</td>
+            <td style="white-space:nowrap"><img class="pl-mini" style="--c:${p.L.familia.cor}" src="${p.L.mini}" alt=""><b>${esc(p.L.tipo)} · ${esc(p.L.nome)}</b><br><span class="peq apagado" style="margin-left:42px">${esc(p.L.familia.nome)}</span></td>
+            <td class="peq">${p.L.eixos.map((x) => esc(linhaEixo(x))).join('<br>')}</td>
             <td class="peq">${p.data ? dataBR(p.data) : '—'}</td>
             <td>${p.fonte === 'copia' ? `<span class="selo">Cópia pelo link</span>${p.rh ? '<br><span class="selo neutro mt">também para o RH</span>' : ''}` : p.fonte === 'trilha' ? '<span class="selo ok">Trilha</span>' : '<span class="selo escuro">Mentoria</span>'}</td>
-            <td style="white-space:nowrap"><a class="btn peq" href="${laudoDe(p.L.eixos.map((x) => x.pctA).join('-'))}" target="_blank" rel="noopener">Ver o laudo</a>
+            <td style="white-space:nowrap"><a class="btn peq" href="${laudoDe(p.L.eixos.map((x) => x.pctA).join('-'))}${p.L.genero !== 'n' ? `&g=${p.L.genero}` : ''}" target="_blank" rel="noopener">Ver o laudo</a>
               ${p.fonte === 'copia' ? `<button class="btn peq" type="button" data-apagar="${p.id}" title="Apagar a cópia">✕</button>` : ''}</td></tr>`).join('')}
           </tbody></table></div>` : '<p class="apagado">Ninguém ainda. Quando alguém mandar a cópia pelo link, ou um aluno ou mentorado fizer pela área dele, aparece aqui.</p>'}
         <p class="peq apagado mt">O laudo abre sem o nome da pessoa no endereço. As respostas de cada frase não ficam guardadas: só o resultado.</p>
@@ -201,10 +216,10 @@ export async function render(ctx, el, [turmaParam]) {
     if (mont) mont.onclick = () => {
       const q = Math.max(2, Math.min(12, lista.length, Number(el.querySelector('#pl-ng').value) || 4)); est.grupos = q;
       const g = montarGrupos(lista, q);
-      el.querySelector('#pl-grupos').innerHTML = `<div class="pl-gr">${g.map((x, i) => `<div><b>Grupo ${i + 1}</b><ol>${x.map((p) => `<li>${esc(p.nome)} <span class="peq apagado">(${esc(p.L.perfil.nome)})</span></li>`).join('')}</ol></div>`).join('')}</div>`;
+      el.querySelector('#pl-grupos').innerHTML = `<div class="pl-gr">${g.map((x, i) => `<div><b>Grupo ${i + 1}</b><ol>${x.map((p) => `<li>${esc(p.nome)} <span class="peq apagado">(${esc(p.L.tipo)} · ${esc(p.L.nome)})</span></li>`).join('')}</ol></div>`).join('')}</div>`;
       const cp = el.querySelector('#pl-copiar-grupos'); cp.hidden = false;
       cp.onclick = async () => {
-        const txt = g.map((x, i) => `Grupo ${i + 1}\n${x.map((p) => `${p.nome} (${p.L.perfil.nome})`).join('\n')}`).join('\n\n');
+        const txt = g.map((x, i) => `Grupo ${i + 1}\n${x.map((p) => `${p.nome} (${p.L.tipo} · ${p.L.nome})`).join('\n')}`).join('\n\n');
         try { await navigator.clipboard.writeText(txt); avisar('Grupos copiados.'); } catch (_) { window.prompt('Copie os grupos:', txt); }
       };
     };
@@ -219,7 +234,8 @@ export async function render(ctx, el, [turmaParam]) {
       let XLSX;
       try { XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs'); } catch (e) { avisar(explicarErro(e), true); return; }
       const linhas = filtrar(d.pessoas).map((p) => ({ Nome: p.nome, Cargo: p.cargo || '', 'E-mail': p.email || '', Empresa: p.empresa || '', Turma: p.turma || '',
-        Perfil: p.L.perfil.nome, 'Família': p.L.familia.nome, ...Object.fromEntries(p.L.eixos.map((x) => [x.nome, linhaEixo(x).split(': ')[1]])),
+        Letras: p.L.tipo, Perfil: p.L.nome, Grupo: p.L.familia.nome,
+        ...Object.fromEntries(p.L.eixos.map((x) => [x.letra ? `${x.a.letra} ou ${x.b.letra}` : 'Termômetro da pressão', x.letra ? linhaEixo(x) : linhaEixo(x).split(': ')[1]])),
         Data: p.data ? dataBR(p.data) : '', 'Veio de': p.fonte === 'copia' ? `Cópia pelo link${p.rh ? ' (também para o RH)' : ''}` : p.fonte === 'trilha' ? 'Trilha' : 'Mentoria' }));
       const ws = XLSX.utils.json_to_sheet(linhas); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Perfis');
       XLSX.writeFile(wb, `Perfis de liderança${t ? ` ${t.nome}` : ''}.xlsx`.replace(/[\\/:*?"<>|]+/g, ' '));

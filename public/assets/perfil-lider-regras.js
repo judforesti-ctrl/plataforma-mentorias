@@ -1,16 +1,19 @@
 // "Qual é o seu perfil de líder?" (MNT-LID-11, 20/12/2026): frases, perfis, textos do laudo e contas. Arquivo puro (sem tela),
 // usado pela página da ferramenta (public/ferramentas/perfil-de-lider/), pelo servidor (/api/perfil-lider: laudo por e-mail e
 // cópias), pela tela da equipe (telas/perfis-lider.js) e pelo painel do RH.
-// Modelo próprio da Mentorei com base no Big Five (público), nada do MBTI nem do 16 Personalidades: 5 eixos, 12 frases cada
-// (6 para cada lado), régua de 7 pontos. 4 eixos formam os 16 perfis; o 5º (Pressão) é o termômetro.
+// Frases e textos próprios da Mentorei, com base no Big Five (público): 5 eixos, 12 frases cada (6 para cada lado), régua de
+// 7 pontos. Os 4 primeiros eixos são as 4 dicotomias do código de 4 letras (E/I, S/N, T/F, J/P, o mesmo do MBTI e do
+// 16Personalities, decisão dela em 20/12/2026: a pessoa procura o tipo dela na internet e a turma se divide pelas letras); os
+// nomes dos 16 perfis são da Mentorei (escolhidos por ela) e cada um tem ilustração mulher e homem. O 5º eixo (Pressão) é o
+// termômetro. O 16Personalities chama de outros nomes: os deles NÃO entram aqui (são marca deles).
 // Textos em linguagem neutra de gênero (verbos no lugar de adjetivos sobre a pessoa) e sem travessão (pedido dela).
 
 // a = primeiro lado (o que soma), b = segundo lado. cor: tela escura; corImpressa: papel.
 export const EIXOS = [
-  { k: 'presenca', nome: 'Presença', pergunta: 'De onde vem a sua energia no trabalho?', a: { k: 'E', nome: 'Expansivo' }, b: { k: 'R', nome: 'Reservado' }, cor: '#C8F04A', corImpressa: '#6F8C0F' },
-  { k: 'visao', nome: 'Visão', pergunta: 'Onde a sua atenção vai primeiro?', a: { k: 'V', nome: 'Visionário' }, b: { k: 'C', nome: 'Concreto' }, cor: '#7CC6F2', corImpressa: '#2479B0' },
-  { k: 'criterio', nome: 'Critério', pergunta: 'O que pesa mais quando você decide?', a: { k: 'L', nome: 'Lógica' }, b: { k: 'P', nome: 'Pessoas' }, cor: '#F2B85B', corImpressa: '#B8730C' },
-  { k: 'conducao', nome: 'Condução', pergunta: 'Como você conduz a entrega?', a: { k: 'N', nome: 'Planejador' }, b: { k: 'F', nome: 'Flexível' }, cor: '#FF9E8A', corImpressa: '#C2452D' },
+  { k: 'presenca', nome: 'Presença', pergunta: 'De onde vem a sua energia no trabalho?', a: { k: 'E', nome: 'Expansivo', letra: 'E', termo: 'Extroversão', dica: 'ganha energia com as pessoas' }, b: { k: 'R', nome: 'Reservado', letra: 'I', termo: 'Introversão', dica: 'ganha energia no silêncio' }, cor: '#C8F04A', corImpressa: '#6F8C0F' },
+  { k: 'visao', nome: 'Visão', pergunta: 'Onde a sua atenção vai primeiro?', a: { k: 'V', nome: 'Visionário', letra: 'N', termo: 'Intuição', dica: 'olha o futuro e as possibilidades' }, b: { k: 'C', nome: 'Concreto', letra: 'S', termo: 'Sensação', dica: 'olha os fatos e o que é concreto' }, cor: '#7CC6F2', corImpressa: '#2479B0' },
+  { k: 'criterio', nome: 'Critério', pergunta: 'O que pesa mais quando você decide?', a: { k: 'L', nome: 'Lógica', letra: 'T', termo: 'Pensamento', dica: 'decide pela lógica' }, b: { k: 'P', nome: 'Pessoas', letra: 'F', termo: 'Sentimento', dica: 'decide pensando nas pessoas' }, cor: '#F2B85B', corImpressa: '#B8730C' },
+  { k: 'conducao', nome: 'Condução', pergunta: 'Como você conduz a entrega?', a: { k: 'N', nome: 'Planejador', letra: 'J', termo: 'Julgamento', dica: 'planeja e fecha combinados' }, b: { k: 'F', nome: 'Flexível', letra: 'P', termo: 'Percepção', dica: 'se adapta e decide no caminho' }, cor: '#FF9E8A', corImpressa: '#C2452D' },
   { k: 'pressao', nome: 'Pressão', pergunta: 'Como você reage quando a pressão aumenta?', a: { k: 'S', nome: 'Sereno' }, b: { k: 'A', nome: 'Alerta' }, cor: '#B9A6F5', corImpressa: '#6A4FC9' },
 ];
 export const EIXO = Object.fromEntries(EIXOS.map((e) => [e.k, e]));
@@ -140,63 +143,79 @@ export function leitura(pctA) {
 
 // ---------------- perfis ----------------
 export const FAMILIAS = {
-  VL: { nome: 'Estrategistas', cor: '#7CC6F2', corImpressa: '#2479B0', texto: 'Enxergam longe e decidem pela lógica. Levam o time para onde ainda não existe caminho, com critério.' },
-  VP: { nome: 'Inspiradores', cor: '#C8F04A', corImpressa: '#6F8C0F', texto: 'Enxergam longe e decidem pensando nas pessoas. Mobilizam o time pelo propósito e pelo sentido do trabalho.' },
-  CL: { nome: 'Realizadores', cor: '#F2B85B', corImpressa: '#B8730C', texto: 'Trabalham com o que é concreto e decidem pela lógica. Fazem a entrega acontecer com método e resultado.' },
-  CP: { nome: 'Agregadores', cor: '#FF9E8A', corImpressa: '#C2452D', texto: 'Trabalham com o que é concreto e decidem pensando nas pessoas. Cuidam do time e do dia a dia para ninguém ficar para trás.' },
+  NT: { nome: 'Estrategistas', letras: 'NT', cor: '#7CC6F2', corImpressa: '#2479B0', texto: 'Enxergam longe e decidem pela lógica. Levam o time para onde ainda não existe caminho, com critério.' },
+  NF: { nome: 'Idealistas', letras: 'NF', cor: '#FF9E8A', corImpressa: '#C2452D', texto: 'Enxergam longe e decidem pensando nas pessoas. Mobilizam o time pelo propósito e pelo sentido do trabalho.' },
+  SJ: { nome: 'Guardiões', letras: 'SJ', cor: '#F2B85B', corImpressa: '#B8730C', texto: 'Cuidam do que é concreto e gostam de combinados claros. Dão ao time base, método e constância.' },
+  SP: { nome: 'Artesãos', letras: 'SP', cor: '#C8F04A', corImpressa: '#6F8C0F', texto: 'Agem no concreto e no agora. Resolvem na prática, se adaptam rápido e trazem energia para o time.' },
 };
-// chave do perfil: Presença (E/R) + Visão (V/C) + Critério (L/P) + Condução (N/F)
+export const ORDEM_FAMILIAS = ['NT', 'NF', 'SJ', 'SP'];
+// chave do perfil: Presença (E/R) + Visão (V/C) + Critério (L/P) + Condução (N/F). tipo = as 4 letras; nome = neutro (com "(a)");
+// f / m = como o laudo chama quem escolheu "ela" ou "ele".
 export const PERFIS = {
-  EVLN: { nome: 'Leme', icone: 'leme', frase: 'Aponta a direção e faz o time andar junto.',
+  EVLN: { tipo: 'ENTJ', nome: 'Dirigente', f: 'Dirigente', m: 'Dirigente', frase: 'Aponta a direção e faz o time andar junto.',
     texto: ['Você lidera apontando o rumo. Enxerga onde a equipe precisa chegar, decide com critério e organiza o caminho para que todo mundo saiba o que fazer. Em reunião, costuma ser a voz que puxa a decisão quando a conversa começa a dar voltas.',
       'O time sente segurança na sua clareza: com você, raramente fica dúvida sobre prioridade e prazo. O seu desafio é lembrar que direção clara não basta. As pessoas também precisam se sentir parte da escolha, e não só da execução.'] },
-  EVLF: { nome: 'Faísca', icone: 'faisca', frase: 'Acende ideias e provoca o time a pensar diferente.',
+  EVLF: { tipo: 'ENTP', nome: 'Inventor(a)', f: 'Inventora', m: 'Inventor', frase: 'Acende ideias e provoca o time a pensar diferente.',
     texto: ['Você lidera provocando. Traz ideias novas, questiona o jeito de sempre e gosta de um bom debate para chegar à melhor solução. A sua energia contagia, principalmente quando o desafio é inédito e ninguém tem a resposta pronta.',
-      'O time aprende muito com você e raramente fica parado no mesmo lugar. O seu desafio é transformar a faísca em fogo que dura: escolher menos ideias, levar cada uma até o fim e dar à equipe tempo para executar antes da próxima novidade.'] },
-  RVLN: { nome: 'Mapa', icone: 'mapa', frase: 'Desenha o caminho antes de todo mundo dar o primeiro passo.',
+      'O time aprende muito com você e raramente fica parado no mesmo lugar. O seu desafio é transformar ideia em resultado que dura: escolher menos ideias, levar cada uma até o fim e dar à equipe tempo para executar antes da próxima novidade.'] },
+  RVLN: { tipo: 'INTJ', nome: 'Planejador(a)', f: 'Planejadora', m: 'Planejador', frase: 'Desenha o caminho antes de todo mundo dar o primeiro passo.',
     texto: ['Você lidera pelo raciocínio. Pensa o futuro com calma, desenha o caminho em detalhes e decide com base em análise, não no calor da reunião. Quando apresenta um plano, ele costuma estar pronto e bem amarrado.',
       'O time confia na sua visão e na coerência das suas decisões. O seu desafio é abrir o mapa antes de ele ficar pronto: dividir o raciocínio no caminho, ouvir a equipe enquanto ainda dá para mudar e lembrar que nem todo mundo enxerga o que você já enxergou.'] },
-  RVLF: { nome: 'Lente', icone: 'lente', frase: 'Enxerga o que ninguém viu e faz as perguntas certas.',
+  RVLF: { tipo: 'INTP', nome: 'Cientista', f: 'Cientista', m: 'Cientista', frase: 'Enxerga o que ninguém viu e faz as perguntas certas.',
     texto: ['Você lidera pela análise. Percebe falhas, padrões e possibilidades que passam despercebidos, e gosta de entender a fundo como as coisas funcionam antes de decidir. A sua curiosidade melhora qualquer processo em que você coloca a mão.',
       'O time valoriza a sua inteligência e a sua independência. O seu desafio é tirar a análise da cabeça e trazer para a conversa: explicar o porquê das suas conclusões, dar retorno com frequência e não esperar a solução perfeita para começar.'] },
-  EVPN: { nome: 'Farol', icone: 'farol', frase: 'Inspira o time com propósito e mostra o caminho.',
+  EVPN: { tipo: 'ENFJ', nome: 'Mobilizador(a)', f: 'Mobilizadora', m: 'Mobilizador', frase: 'Inspira o time com propósito e mostra o caminho.',
     texto: ['Você lidera inspirando. Fala do futuro de um jeito que as pessoas querem fazer parte, cuida do desenvolvimento de cada um e organiza a equipe para que o propósito vire entrega. Costuma ser a pessoa que o time procura para entender o sentido do que está fazendo.',
       'As pessoas crescem perto de você porque se sentem vistas e acreditam no que você propõe. O seu desafio é não carregar o time nas costas: ouvir também as más notícias, deixar espaço para cada um brilhar e cobrar com a mesma energia com que inspira.'] },
-  EVPF: { nome: 'Ímã', icone: 'ima', frase: 'Atrai pessoas, cria clima e põe o time em movimento.',
+  EVPF: { tipo: 'ENFP', nome: 'Entusiasta', f: 'Entusiasta', m: 'Entusiasta', frase: 'Atrai pessoas, cria clima e põe o time em movimento.',
     texto: ['Você lidera pelo entusiasmo. Puxa conversa, aproxima as pessoas, enxerga o potencial de cada um e deixa o ambiente mais leve. Ideias novas e gente nova despertam o melhor de você.',
       'O time gosta de trabalhar ao seu lado e se sente à vontade para propor. O seu desafio é dar forma à energia: combinar prioridades, terminar o que começou e ter as conversas difíceis no tempo certo, sem deixar que o clima bom esconda os problemas.'] },
-  RVPN: { nome: 'Semente', icone: 'semente', frase: 'Planta futuro nas pessoas, com calma e propósito.',
+  RVPN: { tipo: 'INFJ', nome: 'Conselheiro(a)', f: 'Conselheira', m: 'Conselheiro', frase: 'Planta futuro nas pessoas, com calma e propósito.',
     texto: ['Você lidera pelo desenvolvimento das pessoas. Pensa longe, percebe o que cada um pode se tornar e prepara o terreno com paciência para que chegue lá. As suas conversas a dois costumam marcar quem trabalha com você.',
       'O time confia em você porque enxerga coerência entre o que você diz e o que você faz. O seu desafio é mostrar mais o que você enxerga: falar em voz alta da sua visão, defender as suas ideias nas reuniões e não esperar que as pessoas adivinhem o que você espera delas.'] },
-  RVPF: { nome: 'Prisma', icone: 'prisma', frase: 'Enxerga cada pessoa por vários ângulos e abre espaço para o novo.',
+  RVPF: { tipo: 'INFP', nome: 'Idealista', f: 'Idealista', m: 'Idealista', frase: 'Enxerga cada pessoa por vários ângulos e abre espaço para o novo.',
     texto: ['Você lidera pela escuta e pela criatividade. Percebe as diferentes formas de ver um mesmo problema, respeita o jeito de cada pessoa e encontra caminhos originais quando o padrão não funciona. Valores importam muito para você.',
       'O time se sente respeitado e livre para ser quem é. O seu desafio é transformar sensibilidade em direção: dizer com clareza o que espera, decidir quando o grupo não chega a um acordo e sustentar a decisão mesmo quando alguém fica desconfortável.'] },
-  ECLN: { nome: 'Motor', icone: 'motor', frase: 'Organiza, cobra e faz a entrega acontecer.',
+  ECLN: { tipo: 'ESTJ', nome: 'Supervisor(a)', f: 'Supervisora', m: 'Supervisor', frase: 'Organiza, cobra e faz a entrega acontecer.',
     texto: ['Você lidera pela execução. Define metas claras, distribui as tarefas, acompanha de perto e não deixa a equipe perder o prazo. Quando algo precisa sair do papel, todo mundo sabe que pode contar com você.',
       'O time tem clareza do que é esperado e enxerga resultado. O seu desafio é lembrar que gente não é processo: dar espaço para outros jeitos de fazer, explicar o porquê das cobranças e reconhecer o esforço, não só a entrega.'] },
-  ECLF: { nome: 'Chave', icone: 'chave', frase: 'Destrava problemas na hora, com os pés no chão.',
+  ECLF: { tipo: 'ESTP', nome: 'Empreendedor(a)', f: 'Empreendedora', m: 'Empreendedor', frase: 'Destrava problemas na hora, com os pés no chão.',
     texto: ['Você lidera pela ação. Resolve o que aparece com rapidez e senso prático, se movimenta bem no imprevisto e não perde tempo com teoria quando a situação pede atitude. Numa crise, costuma ser a primeira pessoa a agir.',
       'O time se sente seguro porque sabe que você destrava o que trava. O seu desafio é não resolver tudo por conta própria: olhar além do próximo problema, planejar o que se repete e ensinar a equipe a destravar também, para não depender sempre de você.'] },
-  RCLN: { nome: 'Alicerce', icone: 'alicerce', frase: 'Dá base, método e confiança para o time.',
+  RCLN: { tipo: 'ISTJ', nome: 'Inspetor(a)', f: 'Inspetora', m: 'Inspetor', frase: 'Dá base, método e confiança para o time.',
     texto: ['Você lidera pela constância. Organiza processos, cumpre o que promete, cuida da qualidade e dá à equipe um chão firme para trabalhar. O que passa por você sai bem feito e no prazo.',
       'O time confia na sua palavra e sabe o que esperar de você. O seu desafio é abrir espaço para o novo: ouvir ideias que fogem do procedimento, aceitar que nem tudo cabe num plano e falar mais sobre o que você pensa, porque a equipe nem sempre sabe o que se passa na sua cabeça.'] },
-  RCLF: { nome: 'Engrenagem', icone: 'engrenagem', frase: 'Entende como tudo funciona e ajusta o que precisa.',
+  RCLF: { tipo: 'ISTP', nome: 'Especialista', f: 'Especialista', m: 'Especialista', frase: 'Entende como tudo funciona e ajusta o que precisa.',
     texto: ['Você lidera pelo conhecimento prático. Entende a fundo como as coisas funcionam, observa antes de agir e encontra soluções simples e eficientes para problemas reais. Prefere mostrar com resultado a convencer com discurso.',
       'O time respeita a sua competência e a sua calma. O seu desafio é aparecer mais: compartilhar o que você sabe, dar retorno às pessoas com frequência e entrar nas conversas sobre o futuro da equipe, e não só nas que resolvem o problema de hoje.'] },
-  ECPN: { nome: 'Rede', icone: 'rede', frase: 'Conecta as pessoas e organiza o time para ninguém ficar para trás.',
+  ECPN: { tipo: 'ESFJ', nome: 'Agregador(a)', f: 'Agregadora', m: 'Agregador', frase: 'Conecta as pessoas e organiza o time para ninguém ficar para trás.',
     texto: ['Você lidera pela união. Conhece cada pessoa da equipe, cuida dos combinados, organiza os momentos do time e faz questão de que todo mundo esteja junto. Acolher quem chega e manter o ambiente em ordem são a sua marca.',
       'O time se sente parte de algo e amparado. O seu desafio é não confundir harmonia com ausência de conflito: ter as conversas difíceis a tempo, aceitar mudanças que mexem na rotina e não levar para o lado pessoal quando alguém discorda.'] },
-  ECPF: { nome: 'Ponte', icone: 'ponte', frase: 'Lidera pela proximidade e resolve no corredor.',
+  ECPF: { tipo: 'ESFP', nome: 'Comunicador(a)', f: 'Comunicadora', m: 'Comunicador', frase: 'Lidera pela proximidade e resolve no corredor.',
     texto: ['Você lidera pela proximidade. A sua equipe sabe que pode te procurar e, quando o clima pesa, é você quem junta as pessoas e destrava a conversa. Muitas vezes você resolve no corredor o que outro líder só resolveria numa reunião marcada.',
       'O time se sente à vontade e sabe que você está por perto. O seu desafio é dar contorno à leveza: transformar os combinados de corredor em combinados claros, cobrar quem precisa ser cobrado e planejar além da semana.'] },
-  RCPN: { nome: 'Raiz', icone: 'raiz', frase: 'Sustenta o time com lealdade, cuidado e constância.',
+  RCPN: { tipo: 'ISFJ', nome: 'Cuidador(a)', f: 'Cuidadora', m: 'Cuidador', frase: 'Sustenta o time com lealdade, cuidado e constância.',
     texto: ['Você lidera pela presença constante. Cuida das pessoas de forma discreta e prática, honra os compromissos e mantém a equipe estável mesmo quando tudo em volta muda. Quem trabalha com você sabe que pode contar com você.',
       'O time se sente seguro e respeitado. O seu desafio é cuidar de você também: dizer não quando precisa, pedir ajuda antes de se sobrecarregar, falar do que incomoda antes que vire peso e se abrir para mudanças que, no começo, parecem desnecessárias.'] },
-  RCPF: { nome: 'Abrigo', icone: 'abrigo', frase: 'Acolhe, ajuda na prática e deixa cada um ser quem é.',
+  RCPF: { tipo: 'ISFP', nome: 'Artista', f: 'Artista', m: 'Artista', frase: 'Acolhe, ajuda na prática e deixa cada um ser quem é.',
     texto: ['Você lidera pelo acolhimento. Ajuda de forma concreta, respeita o ritmo de cada pessoa e cria um ambiente onde ninguém tem medo de errar. Prefere mostrar cuidado com atitudes a fazer grandes discursos.',
       'O time sente que tem em você um lugar seguro. O seu desafio é ocupar o seu lugar de liderança: dizer com clareza o que espera, dar o retorno difícil quando ele é necessário e defender as suas ideias com a mesma força com que defende as pessoas.'] },
 };
-export const familiaDe = (chave) => FAMILIAS[chave[1] + chave[2]];
+export const familiaKDe = (chave) => (chave[1] === 'V' ? (chave[2] === 'L' ? 'NT' : 'NF') : (chave[3] === 'N' ? 'SJ' : 'SP'));
+export const familiaDe = (chave) => FAMILIAS[familiaKDe(chave)];
+// 4 letras do perfil: Presença E/I, Visão N/S, Critério T/F, Condução J/P
+const LETRA = { E: 'E', R: 'I', V: 'N', C: 'S', L: 'T', P: 'F', N: 'J', F: 'P' };
+export const tipoDe = (chave) => chave.split('').map((c) => LETRA[c]).join('');
+export const chaveDoTipo = (tipo) => Object.keys(PERFIS).find((k) => PERFIS[k].tipo === String(tipo || '').toUpperCase()) || null;
+// ordem de mostrar os 16: por grupo (NT, NF, SJ, SP)
+export const ORDEM_TIPOS = ['INTJ', 'INTP', 'ENTJ', 'ENTP', 'INFJ', 'INFP', 'ENFJ', 'ENFP', 'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ', 'ISTP', 'ISFP', 'ESTP', 'ESFP'];
+// como o laudo fala com a pessoa: 'f' (ela), 'm' (ele) ou 'n' (neutro). Neutro mostra o nome com "(a)" e a ilustração padrão.
+export const VERSAO_PADRAO = 'mulher';
+export const lerGenero = (g) => (g === 'f' || g === 'm' ? g : 'n');
+export const nomeDo = (P, g) => (g === 'f' ? P.f : g === 'm' ? P.m : P.nome);
+export const versaoDo = (g) => (g === 'f' ? 'mulher' : g === 'm' ? 'homem' : VERSAO_PADRAO);
+// ilustração: 600 px (laudo, PDF, e-mail) ou 240 px (miniatura). Caminho relativo ao site.
+export const imagem = (tipo, versao = VERSAO_PADRAO, mini = false) => `/ferramentas/perfil-de-lider/img/${mini ? 'p/' : ''}${tipo}-${versao}.jpg`;
 
 // ---------------- textos de cada lado ----------------
 // comunica, falarComigo (2), liderando, liderado, forca, atencao {titulo, texto, treinar}, trabalhar, acao, ferramenta.
@@ -329,14 +348,14 @@ export const LADOS = {
     ferramenta: 'meu-proximo-passo',
   },
   S: {
-    sobPressao: 'Sob pressão, você mantém a calma, enxerga o próximo passo e passa segurança para a equipe.',
-    receber: 'Você recebe críticas com tranquilidade: aproveita o que serve e segue em frente.',
-    forca: 'Manter a calma quando o time mais precisa.',
+    sobPressao: 'Sob pressão, você não trava nem fica remoendo: enxerga o próximo passo e segue em frente.',
+    receber: 'Você não costuma ficar remoendo uma crítica: aproveita o que serve e transforma em ação. Isso não quer dizer que ela não mexa com você na hora.',
+    forca: 'Manter o rumo quando o time mais precisa.',
     toque: 'não der a um risco o tamanho que ele tem.',
     atencao: { titulo: 'Calma que parece descaso',
       texto: 'A sua serenidade é uma força. Quando exagera, a equipe pode achar que você não percebeu o tamanho do problema, sinais de risco passam sem atenção e quem está com medo no time sente que a preocupação não foi ouvida.',
       treinar: 'Quando alguém trouxer uma preocupação, diga o risco em voz alta antes de tranquilizar: "entendo que isso pode atrasar a entrega; vamos ver o que fazer".' },
-    trabalhar: 'A minha calma não é falta de atenção: se o assunto é grave, me diga e eu priorizo.',
+    trabalhar: 'Se eu sigo em frente rápido, não é descaso: se o assunto é grave, me diga e eu priorizo.',
     acao: 'Pergunte a duas pessoas da equipe: "tem algum risco que você enxerga e eu ainda não?"',
     ferramenta: 'swot-do-time',
   },
@@ -379,38 +398,48 @@ export const PARA_QUEM_NAO_LIDERA = 'Ainda não lidera uma equipe? Leia "equipe"
 export const AVISO = 'Este laudo é uma ferramenta de autoconhecimento e de conversa, criada pela Mentorei para o desenvolvimento de líderes. Não é um teste psicológico e não serve para selecionar, promover ou desligar ninguém. Ele mostra preferências, não limites: todo mundo usa os dois lados de cada eixo, conforme a situação.';
 
 // ---------------- laudo ----------------
-// recebe as 5 porcentagens (lado a de cada eixo) e devolve tudo o que a tela, o PDF, o e-mail e o RH mostram
-export function laudo(pcts) {
+// recebe as 5 porcentagens (lado a de cada eixo) e devolve tudo o que a tela, o PDF, o e-mail e o RH mostram.
+// opcoes.genero: 'f' (ela), 'm' (ele) ou vazio (neutro): muda só o nome do perfil e a ilustração.
+export function laudo(pcts, opcoes = {}) {
+  const genero = lerGenero(opcoes.genero);
   const eixos = EIXOS.map((e, i) => {
     const l = leitura(pcts[i]);
-    const lado = e[l.lado];
-    return { ...e, pctA: pcts[i], ...l, ladoK: lado.k, ladoNome: lado.nome, outroNome: e[l.lado === 'a' ? 'b' : 'a'].nome };
+    const lado = e[l.lado], outro = e[l.lado === 'a' ? 'b' : 'a'];
+    return { ...e, pctA: pcts[i], ...l, ladoK: lado.k, ladoNome: lado.nome, outroNome: outro.nome,
+      letra: lado.letra || '', termo: lado.termo || '', dica: lado.dica || '', outraLetra: outro.letra || '', outroTermo: outro.termo || '' };
   });
   const por = Object.fromEntries(eixos.map((x) => [x.k, x]));
   const chave = ['presenca', 'visao', 'criterio', 'conducao'].map((k) => por[k].ladoK).join('');
   const perfil = PERFIS[chave];
-  const famK = chave[1] + chave[2];
+  const famK = familiaKDe(chave);
   const familia = FAMILIAS[famK];
   const T = (k) => LADOS[por[k].ladoK];
   // eixos do mais marcado para o menos marcado (empate: a ordem de EIXOS)
   const ordem = [...eixos].sort((x, y) => y.distancia - x.distancia);
   const quatro = ordem.filter((x) => x.k !== 'pressao');
+  const rotulo = (x) => (x.letra ? `${x.letra} · ${x.termo}` : `${x.nome} · ${x.ladoNome}`);
 
   // pontos de atenção: os 2 eixos mais marcados; o Alerta entra como 3º quando passa do meio e não está entre os 2
-  const atencao = ordem.slice(0, 2).map((x) => ({ eixo: x.nome, lado: x.ladoNome, ...LADOS[x.ladoK].atencao, k: x.ladoK }));
+  const atencao = ordem.slice(0, 2).map((x) => ({ eixo: x.nome, lado: x.ladoNome, rotulo: rotulo(x), ...LADOS[x.ladoK].atencao, k: x.ladoK }));
   if (por.pressao.ladoK === 'A' && por.pressao.nivel !== 'equilibrado' && !atencao.some((a) => a.k === 'A')) {
-    atencao.push({ eixo: por.pressao.nome, lado: por.pressao.ladoNome, ...LADOS.A.atencao, k: 'A' });
+    atencao.push({ eixo: por.pressao.nome, lado: por.pressao.ladoNome, rotulo: rotulo(por.pressao), ...LADOS.A.atencao, k: 'A' });
   }
 
   const falarComigo = [...quatro.map((x) => LADOS[x.ladoK].falarComigo[0]), LADOS[quatro[0].ladoK].falarComigo[1]];
   const indicada = atencao.map((a) => LADOS[a.k].ferramenta).find(Boolean);
-  const complemento = PERFIS[[chave[0], chave[1] === 'V' ? 'C' : 'V', chave[2] === 'L' ? 'P' : 'L', chave[3]].join('')];
+  const chaveComp = [chave[0], chave[1] === 'V' ? 'C' : 'V', chave[2] === 'L' ? 'P' : 'L', chave[3]].join('');
+  const complemento = PERFIS[chaveComp];
+  const tipo = perfil.tipo;
+  const versao = versaoDo(genero);
 
   return {
-    chave, perfil, familia, familiaK: famK, eixos, ordem,
+    chave, tipo, genero, versao, perfil, nome: nomeDo(perfil, genero), familia, familiaK: famK, eixos, ordem,
+    img: imagem(tipo, versao), mini: imagem(tipo, versao, true),
+    // as 4 letras com as porcentagens, na ordem E/I, N/S, T/F, J/P (para o alto do laudo e para dividir a turma)
+    letras: eixos.slice(0, 4),
     termometro: por.pressao,
     frase: perfil.frase,
-    resumo: `${perfil.frase} Família dos ${familia.nome}: ${familia.texto.charAt(0).toLowerCase()}${familia.texto.slice(1)}`,
+    resumo: `${perfil.frase} Grupo dos ${familia.nome}: ${familia.texto.charAt(0).toLowerCase()}${familia.texto.slice(1)}`,
     // quem fica no meio de um eixo não ganha o texto de um lado só (o EQUILIBRADO já fala disso), salvo se sobrar nenhum
     comunica: (() => { const ks = ['presenca', 'criterio', 'visao'].filter((k) => por[k].nivel !== 'equilibrado'); return (ks.length ? ks : ['presenca', 'criterio', 'visao']).map((k) => T(k).comunica); })(),
     falarComigo,
@@ -434,11 +463,13 @@ export function laudo(pcts) {
       { quando: 'Semanas 2 e 3', texto: LADOS[atencao[1].k].acao },
       { quando: 'Semana 4', texto: 'Mostre a página "Como trabalhar comigo" para alguém da equipe ou para a sua liderança e pergunte: o que você acrescentaria? O que você já tinha percebido?' },
     ],
-    equilibrados: eixos.filter((x) => x.nivel === 'equilibrado').map((x) => ({ eixo: x.nome, texto: EQUILIBRADO[x.k] })),
+    equilibrados: eixos.filter((x) => x.nivel === 'equilibrado').map((x) => ({ eixo: x.letra ? `${x.a.letra} ou ${x.b.letra}` : x.nome, texto: EQUILIBRADO[x.k] })),
     indicada: indicada ? { slug: indicada, ...FERRAMENTAS_INDICADAS[indicada] } : null,
-    complemento,
+    complemento: { ...complemento, chave: chaveComp, img: imagem(complemento.tipo, versao, true) },
   };
 }
 
-// texto curto de cada eixo para listas e e-mail: "Presença: 62% Expansivo"
-export const linhaEixo = (x) => `${x.nome}: ${x.nivel === 'equilibrado' ? `no meio (${x.pctA}% ${x.a.nome}, ${100 - x.pctA}% ${x.b.nome})` : `${x.pct}% ${x.ladoNome}`}`;
+// texto curto de cada eixo para listas, e-mail e Excel: "E 62% (Extroversão)" e "Pressão: 70% Sereno"
+export const linhaEixo = (x) => (x.a.letra
+  ? (x.nivel === 'equilibrado' ? `${x.a.letra} ${x.pctA}% e ${x.b.letra} ${100 - x.pctA}% (no meio: ${x.a.termo} e ${x.b.termo})` : `${x.letra} ${x.pct}% (${x.termo})`)
+  : `${x.nome}: ${x.nivel === 'equilibrado' ? `no meio (${x.pctA}% ${x.a.nome}, ${100 - x.pctA}% ${x.b.nome})` : `${x.pct}% ${x.ladoNome}`}`);

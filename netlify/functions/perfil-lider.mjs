@@ -3,12 +3,12 @@
 // POST /api/perfil-lider {acao:'laudo', nome, email, r}  → manda o laudo para o e-mail de quem respondeu (Brevo, conta principal)
 // POST /api/perfil-lider {acao:'copia', nome, email, whatsapp, cargo, empresa, r, mentorei, rh, t, aovivo}
 //      → grava (ou atualiza, ou tira) a cópia do resultado em perfis_lider (script 111). Só se a pessoa marcou.
-// "r" = as 5 porcentagens (ex.: 62-71-45-80-30); o laudo é montado na hora por perfil-lider-regras.js.
+// "r" = as 5 porcentagens (ex.: 62-71-45-80-30); "g" = f | m | n (nome e ilustração); o laudo é montado na hora por perfil-lider-regras.js.
 // Laudo e cópia só para quem acabou de deixar o contato pela ferramenta (Vendas › Pessoa física, últimas 6 horas):
 // ninguém usa a função para mandar e-mail a um endereço qualquer nem para encher a tabela.
 import { json, supa, SITE } from '../lib/google.mjs';
 import { enviarEmail, modeloEmail } from '../lib/email.mjs';
-import { laudo, lerCodigo, codigo, linhaEixo, AVISO } from '../../public/assets/perfil-lider-regras.js';
+import { laudo, lerCodigo, codigo, linhaEixo, lerGenero, AVISO } from '../../public/assets/perfil-lider-regras.js';
 
 export const config = { path: '/api/perfil-lider', method: ['GET', 'POST'] };
 
@@ -44,19 +44,21 @@ export default async (req) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ mensagem: 'Confira o e-mail.' }, 400);
   const p = await contatoRecente(email);
   if (!p) return json({ mensagem: 'Não encontramos o seu cadastro. Volte e confira os seus dados.' }, 403);
-  const L = laudo(pcts);
+  const g = lerGenero(c.g);
+  const L = laudo(pcts, { genero: g });
 
   if (c.acao === 'laudo') {
     const primeiro = (nome || p.nome || '').split(' ')[0];
     const m = modeloEmail({
-      assunto: `Seu perfil de líder: ${L.perfil.nome}`,
-      titulo: `${primeiro ? `${primeiro}, o` : 'O'} seu perfil de líder é: ${L.perfil.nome}`,
+      assunto: `Seu perfil de líder: ${L.tipo} · ${L.nome}`,
+      titulo: `${primeiro ? `${primeiro}, o` : 'O'} seu perfil de líder é ${L.tipo} · ${L.nome}`,
       blocos: [
-        { p: `${L.perfil.frase} Você faz parte da família dos ${L.familia.nome}: ${L.familia.texto.charAt(0).toLowerCase()}${L.familia.texto.slice(1)}` },
-        { lista: L.eixos.map(linhaEixo) },
+        { imagem: { url: `${SITE}${L.img}`, alt: `Ilustração do perfil ${L.tipo}, ${L.nome}`, largura: 220 } },
+        { p: `${L.perfil.frase} Você faz parte do grupo dos ${L.familia.nome} (${L.familia.letras}): ${L.familia.texto.charAt(0).toLowerCase()}${L.familia.texto.slice(1)}` },
+        { titulo: 'As suas 4 letras' }, { lista: [...L.letras.map(linhaEixo), `Termômetro da pressão: ${linhaEixo(L.termometro).split(': ')[1]}`] },
         { titulo: 'Pontos de atenção para líderes' }, { lista: L.atencao.map((a) => `${a.titulo}. Para treinar: ${a.treinar}`) },
         { titulo: 'Plano de 30 dias' }, { lista: L.plano.map((x) => `${x.quando}: ${x.texto}`) },
-        { botao: { texto: 'Abrir o laudo completo', link: `${SITE}/ferramentas/perfil-de-lider/?r=${codigo(pcts)}` } },
+        { botao: { texto: 'Abrir o laudo completo', link: `${SITE}/ferramentas/perfil-de-lider/?r=${codigo(pcts)}${g !== 'n' ? `&g=${g}` : ''}` } },
         { nota: AVISO },
       ],
       rodape: 'Você recebeu este e-mail porque respondeu "Qual é o seu perfil de líder?", da Mentorei. As suas respostas não ficam guardadas: o laudo foi montado só para este envio.',
@@ -72,7 +74,7 @@ export default async (req) => {
     const linha = {
       nome: nome || p.nome, email, whatsapp: texto(c.whatsapp, 30), cargo: texto(c.cargo, 120), empresa_texto: texto(c.empresa, 160),
       turma_id: turma ? turma.id : null, empresa_id: turma ? turma.empresa_id : null,
-      codigo: codigo(pcts), perfil: L.chave, perfil_nome: L.perfil.nome, familia: L.familia.nome,
+      codigo: codigo(pcts), perfil: L.tipo, perfil_nome: L.nome, familia: L.familia.nome, genero: g,
       copia_mentorei: mentorei, copia_rh: rh && !!turma, origem: c.aovivo ? 'aovivo' : 'publica', atualizado_em: new Date().toISOString(),
     };
     // a mesma pessoa na mesma turma (ou sem turma) tem uma cópia só: a última escolha vale

@@ -53,6 +53,7 @@ export async function diagnosticarEmail() {
 // Modelo com a identidade da Mentorei. Blocos (texto puro, a função protege):
 // { p }, { titulo }, { lista: [...] }, { botao: { texto, link } }, { nota }, { links: [{ texto, link, detalhe? }] }
 // logo = { url, alt }: logo do cliente acima do título (convite dos alunos de uma trilha)
+// bloco { imagem: { url, alt, largura } }: uma imagem no meio do texto (ilustração do perfil de líder); some na versão só texto
 export function modeloEmail({ assunto, titulo, blocos = [], rodape = 'Mensagem automática da plataforma de mentorias da Mentorei.', logo = null }) {
   const P = (t) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2B3538">${esc(t).replace(/\n/g, '<br>')}</p>`;
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;padding:0;background:#F3F5F4">
@@ -65,6 +66,7 @@ ${logo && logo.url ? `<p style="margin:0 0 18px"><img src="${esc(logo.url)}" alt
 ${blocos.map((b) => {
     if (b.p) return P(b.p);
     if (b.titulo) return `<h2 style="margin:18px 0 8px;font-size:16px;color:#091216">${esc(b.titulo)}</h2>`;
+    if (b.imagem) return `<p style="margin:0 0 16px"><img src="${esc(b.imagem.url)}" alt="${esc(b.imagem.alt || '')}" width="${b.imagem.largura || 220}" style="width:${b.imagem.largura || 220}px;max-width:100%;height:auto;display:block;border:0;border-radius:16px"></p>`;
     if (b.lista) return `<ul style="margin:0 0 14px;padding-left:20px;font-size:15px;line-height:1.6;color:#2B3538">${b.lista.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (b.botao) return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 20px"><tr><td style="background:#C8F04A;border-radius:999px">
 <a href="${esc(b.botao.link)}" style="display:inline-block;padding:13px 24px;font-size:15px;font-weight:bold;color:#091216;text-decoration:none">${esc(b.botao.texto)}</a></td></tr></table>`;

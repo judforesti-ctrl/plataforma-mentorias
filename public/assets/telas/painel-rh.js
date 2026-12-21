@@ -7,8 +7,7 @@ import { sb, esc, dataBR, avisar, explicarErro } from '../base.js';
 import { tema, temMarca } from '../marca.js';
 import { aplicarMarca } from './area-aluno.js';
 import { FREQUENCIA_MINIMA } from '../presenca-regras.js';
-import { laudo, lerCodigo, FAMILIAS } from '../perfil-lider-regras.js';
-import { icone } from '../perfil-lider-icones.js';
+import { laudo, lerCodigo, linhaEixo, FAMILIAS, ORDEM_FAMILIAS } from '../perfil-lider-regras.js';
 
 const ST_TURMA = { planejada: ['Planejada', 'neutro'], em_andamento: ['Em andamento', ''], concluida: ['Concluída', 'neutro'], pausada: ['Pausada', 'alerta'] };
 const ST_PROG = { planejado: ['Planejado', 'neutro'], em_andamento: ['Em andamento', ''], concluido: ['Concluído', 'neutro'], pausado: ['Pausado', 'alerta'] };
@@ -180,21 +179,21 @@ async function cartaoRoi(ctx, alvo, empresa, previa) {
 }
 
 // Perfis de liderança (script 111): só quem fez o "Qual é o seu perfil de líder?" pelo link da turma e ESCOLHEU mandar a cópia para o
-// RH. Vai o resumo: perfil, família, os 5 eixos e "Como trabalhar comigo" (nunca as respostas). Sem o script ou sem ninguém, não aparece.
+// RH. Vai o resumo: as 4 letras, o perfil, o grupo, o termômetro e "Como trabalhar comigo" (nunca as respostas). Sem o script ou sem ninguém, não aparece.
 async function cartaoPerfis(alvo, empresa) {
   const { data, error } = await sb.rpc('perfis_lider_rh', { p_empresa: empresa.id });
   if (error || !alvo) return;
-  const lista = (data || []).map((p) => { const pcts = lerCodigo(p.codigo); return pcts ? { ...p, L: laudo(pcts) } : null; }).filter(Boolean);
+  const lista = (data || []).map((p) => { const pcts = lerCodigo(p.codigo); return pcts ? { ...p, L: laudo(pcts, { genero: p.genero }) } : null; }).filter(Boolean);
   if (!lista.length) { alvo.innerHTML = ''; return; }
-  const fam = Object.keys(FAMILIAS).map((k) => [k, lista.filter((p) => p.L.familiaK === k).length]);
+  const fam = ORDEM_FAMILIAS.map((k) => [k, lista.filter((p) => p.L.familiaK === k).length]);
   const ul = (xs) => `<ul style="margin:4px 0 0;padding-left:18px">${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
   alvo.innerHTML = `<h2 class="mt2">Perfis de liderança</h2>
     <p class="peq apagado">Pessoas que fizeram o "Qual é o seu perfil de líder?" e escolheram mandar uma cópia para o RH. É uma ferramenta de autoconhecimento: use para conversar sobre desenvolvimento, nunca para selecionar, promover ou desligar ninguém.</p>
     <div class="grade g4 mt">${fam.map(([k, n]) => `<div class="cartao numero"><b>${n}</b><span>${esc(FAMILIAS[k].nome)}</span></div>`).join('')}</div>
-    <div class="cartao mt"><div class="tabela"><table><thead><tr><th>Nome</th><th>Perfil</th><th>Eixos</th><th>Como trabalhar com a pessoa</th></tr></thead><tbody>
+    <div class="cartao mt"><div class="tabela"><table><thead><tr><th>Nome</th><th>Perfil</th><th>Letras</th><th>Como trabalhar com a pessoa</th></tr></thead><tbody>
       ${lista.map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.cargo ? `<br><span class="peq apagado">${esc(p.cargo)}</span>` : ''}${p.turma ? `<br><span class="peq apagado">${esc(p.turma)}</span>` : ''}</td>
-        <td><span style="display:inline-grid;place-items:center;width:26px;height:26px;border-radius:30%;background:${p.L.familia.cor};vertical-align:middle;margin-right:6px">${icone(p.L.perfil.icone, '#091216', 15)}</span><b>${esc(p.L.perfil.nome)}</b><br><span class="peq apagado">${esc(p.L.familia.nome)}: ${esc(p.L.perfil.frase)}</span></td>
-        <td class="peq">${p.L.eixos.map((x) => esc(x.nivel === 'equilibrado' ? `${x.nome}: no meio` : `${x.nome}: ${x.pct}% ${x.ladoNome}`)).join('<br>')}</td>
+        <td><img src="${p.L.mini}" alt="" style="width:40px;height:40px;border-radius:10px;background:#F4ECE2;box-shadow:0 0 0 2px ${p.L.familia.cor};vertical-align:middle;margin-right:8px"><b>${esc(p.L.tipo)} · ${esc(p.L.nome)}</b><br><span class="peq apagado">${esc(p.L.familia.nome)}: ${esc(p.L.perfil.frase)}</span></td>
+        <td class="peq">${p.L.eixos.map((x) => esc(linhaEixo(x))).join('<br>')}</td>
         <td class="peq"><details><summary>Ver</summary><b>Para falar com a pessoa</b>${ul(p.L.comigo.falar)}<b>Combinados que ajudam</b>${ul(p.L.comigo.combinados)}<b>Pode contar com ela para</b>${ul(p.L.comigo.contar.map((t) => t.charAt(0).toLowerCase() + t.slice(1)))}</details></td></tr>`).join('')}
     </tbody></table></div></div>`;
 }
