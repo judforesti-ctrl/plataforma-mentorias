@@ -1006,7 +1006,7 @@ import { criarPosicionamento } from "./posicionamento.js";
     else if (r.tipo === "area") html = pagArea(r.id);
     else if (r.tipo === "participantes") html = pagParticipantes();
     else if (r.tipo === "jornada" || r.tipo === "meu-relatorio" || r.tipo === "relatorio-geral") html = J.pagina(r);
-    else if (r.tipo === "posicionamento" || r.tipo === "canvas" || r.tipo === "identidade") html = Po.pagina(r);
+    else if (r.tipo === "posicionamento" || r.tipo === "canvas" || r.tipo === "identidade" || r.tipo === "comparar") html = Po.pagina(r);
     else html = pagInicio();
     $("#view").innerHTML = html;
     renderNav();

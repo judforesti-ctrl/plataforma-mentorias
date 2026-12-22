@@ -1396,6 +1396,16 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   dela para o cliente: "Envolva as pessoas e descubra o que elas pensam e compreenderam."). Teste local (fora do git):
   /home/claude/teste-posic (web/ com assets/base.js de mentira e teste/semente.json; `?quem=ju|vivi|clau|cintia|colab`,
   `&zerar=1`, `&versoes=1`; tela.py, teste2.py, t4.py); gerador da semente em /home/claude/posic/semente.py.
+  COMPARAR E FECHAR (22/12/2026, pedido da Juliana: painel com o que convergem e divergem, "flegar nossas escolhas, escolher outras e
+  definir uma versão final"; sem script novo). `assets/planejamento/comparar.js` (criarComparar, ligado pelo posicionamento.js), menu
+  "Comparar e fechar", rotas `#comparar` (painel) e `#comparar/<campo>`. Coleções novas em `planejamento_docs`: `posicionamento/leitura`
+  (a leitura do Claude: em, bases {login: atualizadaEm da versão lida}, campos {campo: nivel converge|parte|diverge, resumo, temas
+  [{t, quem [logins]}], diverge, decidir}; gravada SÓ pelo conector, nunca no código, porque o repositório é público; se uma sócia muda
+  a versão depois, a tela avisa e a leitura precisa ser refeita), `escolhas/<login>` (marcas e de acordo de cada sócia) e `opcoes/<id>`
+  (opção nova ou frase ajustada). Só as 3 sócias marcam (admin + tambem_mentor); a Cintia vê e comenta. A marca leva o texto junto: texto
+  mudou, a marca cai. A versão final continua em `identidade/final`; cada sócia dá o "Estou de acordo" (vale para aquele texto) e
+  o campo fecha com o de acordo de todas. Ao salvar, a final é lida de novo do banco (duas sócias salvando campos diferentes).
+  Teste (fora do git): /home/claude/teste-comp (prep.py, t.py).
   NADA É DECISÃO (15/12, mesmo dia, reclamação dela: "você inseriu o slogan novo e a vertente nova como se tivesse sido decidido;
   essa é a parte que eu vou inserir como a minha opinião"): a página comum ("Comece por aqui", título "A visão de cada sócia") só
   tem o que a consultoria pediu, como vamos fazer, pontos de atenção neutros e perguntas de dados; tudo o que a Juliana pensou com o

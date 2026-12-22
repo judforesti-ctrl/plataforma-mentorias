@@ -10,6 +10,8 @@
    - #identidade: cada pessoa escreve a própria versão (coleção identidade, id = login: {nome, campos, atualizadaEm}; salva
      sozinha enquanto digita) e todas veem as versões lado a lado; "final" guarda a versão que vão usar. */
 
+import { criarComparar } from "./comparar.js";
+
 export function criarPosicionamento(ctx) {
   const { S, esc, toast, agendarRender, dataBR, gravar, blocoComentarios } = ctx;
   const P = window.PLANEJAMENTO || {};
@@ -59,6 +61,7 @@ export function criarPosicionamento(ctx) {
   /* ---------- dados ---------- */
   function iniciar() {
     if (!S.db) { Po.carregada = true; return; }
+    Cp.iniciar();
     S.db.collection("posicionamento").onSnapshot((snap) => {
       const docs = snap.docs.filter((d) => d.exists);
       const b = docs.find((d) => d.id === "base");
@@ -147,6 +150,7 @@ export function criarPosicionamento(ctx) {
     if (h === "posicionamento") return { tipo: "posicionamento" };
     if (h === "canvas") return { tipo: "canvas" };
     let m;
+    if ((m = h.match(/^comparar(?:\/([a-z]+))?$/))) return { tipo: "comparar", foco: m[1] && CA[m[1]] ? m[1] : null };
     if ((m = h.match(/^identidade(?:\/([a-z]+))?$/))) return { tipo: "identidade", foco: m[1] && CA[m[1]] ? m[1] : null };
     return null;
   }
@@ -160,12 +164,16 @@ export function criarPosicionamento(ctx) {
     return `<div class="grupo"><div class="grupo-tit">Posicionamento 2027</div>
       <a href="#posicionamento"${on(r.tipo === "posicionamento")}>Comece por aqui</a>
       <a href="#canvas"${on(r.tipo === "canvas")}>Canvas do negócio</a>
-      <a href="#identidade"${on(r.tipo === "identidade")}>Missão, visão e valores${ehEditora ? `<span class="jpct">${minhas === CAMPOS.length ? "✓" : `${minhas}/${CAMPOS.length}`}</span>` : ""}</a></div>`;
+      <a href="#identidade"${on(r.tipo === "identidade")}>Missão, visão e valores${ehEditora ? `<span class="jpct">${minhas === CAMPOS.length ? "✓" : `${minhas}/${CAMPOS.length}`}</span>` : ""}</a>
+      <a href="#comparar"${on(r.tipo === "comparar")}>Comparar e fechar<span class="jpct">${Cp.quantasFechadas()}/${CAMPOS.length}</span></a></div>`;
   }
   function faixaInicio() {
     if (!ehEditora || !Po.carregada) return "";
     const minhas = Po.minha ? CAMPOS.filter((c) => temTexto((Po.minha.campos || {})[c.id])).length : 0;
-    if (minhas === CAMPOS.length) return "";
+    if (minhas === CAMPOS.length) {
+      const n = Cp.faltaMarcar();
+      return n ? `<a class="jfaixa" href="#comparar"><span><b>Hora de comparar e fechar o posicionamento</b><small>Veja onde vocês convergem e divergem e marque as suas escolhas: ${plural(n, "campo sem escolha sua", "campos sem escolha sua")}.</small></span><span class="btn">Comparar</span></a>` : "";
+    }
     return `<a class="jfaixa" href="#identidade"><span><b>${minhas ? `Sua versão do posicionamento: ${minhas} de ${CAMPOS.length} campos` : "Novo: Posicionamento 2027"}</b>
       <small>${minhas ? "Continue de onde parou. Cada campo salva sozinho." : "Nada está decidido ainda: veja o canvas do negócio e escreva a sua versão de proposta de valor, slogan, missão, visão e valores."}</small></span><span class="btn">${minhas ? "Continuar" : "Escrever a minha"}</span></a>`;
   }
@@ -342,6 +350,7 @@ export function criarPosicionamento(ctx) {
     const estado = ehEditora ? `<span class="jsalvo ${Po.estado}" data-psalvo>${ROT_ESTADO[Po.estado]}</span>` : "";
     return `<header class="cab"><span class="olho">Posicionamento 2027</span><h1>Missão, visão e valores: a versão de cada uma</h1>
         <p>${ehEditora ? "Escreva a sua versão de cada campo, do seu jeito. Ela salva sozinha enquanto você digita e aparece para as outras sócias com o seu nome. Não existe certo nem errado: depois vocês comparam as versões e fecham juntas a versão que vão usar." : "Aqui as sócias escrevem a versão delas de cada campo. Você pode ler e comentar."}</p></header>
+      <p style="margin-bottom:14px"><a class="btn" href="#comparar">Comparar as versões e fechar juntas</a></p>
       <div class="jtopo"><span>${CAMPOS.map((c) => `<a href="#identidade/${c.id}">${esc(c.titulo)}</a>`).join(" · ")}</span>${estado}</div>
       ${quadro ? `<section class="bloco" style="margin-top:0"><h2>Quem já escreveu</h2>${quadro}</section>` : ""}
       <div class="decs bloco">${CAMPOS.map(campoIdentidade).join("")}</div>`;
@@ -350,6 +359,7 @@ export function criarPosicionamento(ctx) {
   function pagina(r) {
     if (r.tipo === "canvas") return pagCanvas();
     if (r.tipo === "identidade") return pagIdentidade();
+    if (r.tipo === "comparar") return Cp.pagina(r);
     return pagDefinido();
   }
 
@@ -360,6 +370,7 @@ export function criarPosicionamento(ctx) {
   }
   async function clique(b) {
     const a = b.dataset.acao;
+    if (a && a.startsWith("c-")) return Cp.clique(b);
     if (!a || !a.startsWith("p-")) return false;
     if (a === "p-filtro") { Po.filtro = b.dataset.id; agendarRender(); return true; }
     if (a === "p-grupo") { const k = b.dataset.bloco; Po.grupos.has(k) ? Po.grupos.delete(k) : Po.grupos.add(k); agendarRender(); return true; }
@@ -428,9 +439,17 @@ export function criarPosicionamento(ctx) {
       } else {
         const t = document.querySelector(`[data-pfinal="${c.id}"]`);
         const txt = String(t ? t.value : Po.rasc[`final-${c.id}`] || "").trim();
-        valor = c.numeros ? txt.split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 3) : txt;
+        valor = c.numeros ? txt.split(/\n+/).map((x) => x.trim()).filter(Boolean) : txt;
+        if (c.numeros && valor.length > 3) { toast(`São só 3 números e há ${valor.length}. Tire ${valor.length - 3} antes de salvar.`); return true; }
       }
-      const f = Po.final ? clone(Po.final) : {};
+      // lê a final de novo antes de gravar: outra sócia pode ter acabado de salvar outro campo
+      let base = Po.final;
+      if (P.sb) {
+        const { data, error } = await P.sb.from("planejamento_docs").select("dados").eq("colecao", "identidade").eq("id", "final").maybeSingle();
+        if (error) { toast("Sem conexão agora. O texto continua na tela: tente salvar de novo."); return true; }
+        base = data ? data.dados : null;
+      }
+      const f = base ? clone(base) : {};
       delete f.id;
       f.campos = f.campos || {}; f.em = f.em || {}; f.nomes = f.nomes || {};
       if (temTexto(valor)) { f.campos[c.id] = valor; f.em[c.id] = agora(); f.nomes[c.id] = perfil.nome || ""; }
@@ -458,5 +477,6 @@ export function criarPosicionamento(ctx) {
     return false;
   }
 
+  const Cp = criarComparar(ctx, { Po, CAMPOS, CA, uid, perfil, ehEditora, todasVersoes, temTexto, textoVersao, fmt, primeiro, linhasPara, clone, agora, focar, lerSocias });
   return { rota, aoNavegar, nav, faixaInicio, pagina, clique, digitou, iniciar, rotulo, href, movimentos };
 }
