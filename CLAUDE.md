@@ -2027,6 +2027,12 @@ Commits: `git -c user.name=judforesti-ctrl -c user.email=judforesti@gmail.com co
   Meu dia, ficha da empresa (alto da página + "LinkedIn da empresa" no cartão Contatos), oportunidade (cartão Dados da empresa) e
   Rotas de visita (cada visita). Quem a pessoa achar entra pelo "+ Contato" ou pelo "📞 Liguei". Sem raspagem automática do LinkedIn
   (proibida pelos termos do LinkedIn).
+  ACHAR NO LINKEDIN (24/12/2026, sem script; ela não percebia que "🔎 RH" abria o LinkedIn): o botão se chama "🔎 Achar no LinkedIn" em
+  todas as telas e abre a janela `janelaAcharPessoa` (buscar-rh.js; clique ouvido no documento por `data-achar-pessoa`): quem procurar
+  (`QUEM_PROCURAR`: RH e treinamento, Diretoria e presidência, Comercial e expansão, Todos; `linkPessoas(e, quem)`, outra aba) e, embaixo,
+  "+ Guardar contato" (nome, cargo, link do perfil, quem decide) em `contatos`. O link limpo fica em observacoes ("LinkedIn: …") e a lista
+  de contatos mostra "LinkedIn" (`perfilDoContato`). Não repete nome nem perfil na mesma empresa. `usarContatos` (carregar() de vendas.js)
+  põe o contato novo na memória da tela. Teste (fora do git): /home/claude/teste-linkedin/t.py.
   PENDENTE (fora da plataforma): 108 médias nunca foram procuradas no Google (o Google bloqueou); site da Aurora; última parte da
   varredura de CNAE secundário da Receita; 364 cooperativas "a conferir" na planilha (não importadas).
 

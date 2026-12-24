@@ -229,7 +229,7 @@ function linha(o, d, ctx, grupo, nomeP) {
     <td class="peq">${fone}${e.email ? `<div class="apagado" style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(e.email)}">${esc(e.email)}</div>` : ''}</td>
     <td class="peq"><span class="apagado">—</span></td>
     <td><span class="selo neutro">Sem conversa aberta</span></td>
-    <td style="white-space:nowrap"><a class="btn peq" href="#/vendas/empresa/${e.id}">Abrir a ficha</a> ${botaoBuscarRh(e, 'btn peq', '🔎 RH')}</td></tr>`;
+    <td style="white-space:nowrap"><a class="btn peq" href="#/vendas/empresa/${e.id}">Abrir a ficha</a> ${botaoBuscarRh(e)}</td></tr>`;
   }
   const resp = d.equipe.find((p) => p.id === o.responsavel_id);
   const g = grupo === 'todas' ? grupoDe(e) : grupo;
@@ -243,7 +243,7 @@ function linha(o, d, ctx, grupo, nomeP) {
     <td class="peq">${resp ? esc(primeiroNome(resp.nome)) : '<span class="apagado">—</span>'}${o.repasse_para ? `<div>${seloRepasse(o, ctx.perfil.id, nomeP)}</div>` : ''}</td>
     <td><span class="selo ${o.etapa === 'fechado' ? 'ok' : o.etapa === 'perdido' ? 'erro' : o.etapa === 'prospectar' ? 'neutro' : 'escuro'}">${NOME_ETAPA[o.etapa]}</span>
       ${aberta(o) && o.proximo_contato_em ? `<div class="peq${atrasado(o) ? ' kb-atraso' : ' apagado'}">${atrasado(o) ? '⚠ ' : '📅 '}${dataBR(o.proximo_contato_em)}</div>` : ''}</td>
-    <td style="white-space:nowrap"><button class="btn peq" type="button" data-acao="liguei" data-op="${o.id}">📞 Liguei</button> <button class="btn peq" type="button" data-acao="email" data-op="${o.id}" title="Mandar e-mail">✉</button> ${botaoBuscarRh(e, 'btn peq', '🔎 RH')}</td></tr>`;
+    <td style="white-space:nowrap"><button class="btn peq" type="button" data-acao="liguei" data-op="${o.id}">📞 Liguei</button> <button class="btn peq" type="button" data-acao="email" data-op="${o.id}" title="Mandar e-mail">✉</button> ${botaoBuscarRh(e)}</td></tr>`;
 }
 
 

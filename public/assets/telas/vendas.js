@@ -4,7 +4,7 @@
 import { sb, esc, avatar, dataBR, dataHoraBR, hojeISO, avisar, explicarErro, localParaISO, isoParaLocal } from '../base.js';
 import { janela, api, primeiroNome, faltaScript } from './agenda-dados.js';
 import { opcoesModelos, escolherModelo, modelosDoCanal, janelaRoteiro, PUBLICOS, CANAIS, ROTEIROS_PADRAO, salvarModelo } from './vendas-roteiros.js';
-import { botaoBuscarRh, linkEmpresaLinkedin } from '../buscar-rh.js';
+import { botaoBuscarRh, linkEmpresaLinkedin, usarContatos, perfilDoContato } from '../buscar-rh.js';
 import { corteAtivo, TEXTO_ATIVO } from '../cliente-ativo.js';
 import { lerRepasses, seloRepasse, faixaOportunidade, ligarBlocoRepasses, janelaPassar } from '../repasses.js';
 
@@ -175,6 +175,7 @@ export async function carregar() {
       if (x) { e.situacao_auto = x.situacao; e.ultima_compra_em = x.ultima_compra; }
     }
   }
+  usarContatos(con.data || []);
   return { falta: false, falta23: !!(s23.error && faltaScript(s23.error)), empresas: emp.data || [], contatos: con.data || [], oportunidades: ops.data || [], equipe: eq.data || [],
     programas: prog.data || [], turmas: turm.data || [], conversas, repasses };
 }
@@ -576,7 +577,7 @@ async function paginaOportunidade(ctx, el, id) {
 
 function htmlContato(c, o) {
   return `<div class="ag-bloco"><div class="linha" style="justify-content:space-between"><div><b>${esc(c.nome)}</b>${c.cargo ? ` · ${esc(c.cargo)}` : ''}${o && o.contato_id === c.id ? ' <span class="selo">principal</span>' : ''}${c.decisor ? ' <span class="selo escuro">decide</span>' : ''}${c.marketing ? ' <span class="selo neutro">recebe marketing</span>' : ''}
-      <div class="peq apagado">${[c.email, c.whatsapp].filter(Boolean).map(esc).join(' · ') || 'sem e-mail nem WhatsApp'}</div></div>
+      <div class="peq apagado">${[c.email, c.whatsapp].filter(Boolean).map(esc).join(' · ') || 'sem e-mail nem WhatsApp'}${perfilDoContato(c) ? ` · <a href="${esc(perfilDoContato(c))}" target="_blank" rel="noopener">LinkedIn</a>` : ''}</div></div>
     <div class="linha" style="gap:6px">${c.email ? `<button class="btn peq" type="button" data-c="${c.id}" data-c-acao="email">✉</button>` : ''}${c.whatsapp ? `<button class="btn peq" type="button" data-c="${c.id}" data-c-acao="whats">💬</button>` : ''}
       ${o && o.contato_id !== c.id ? `<button class="btn peq" type="button" data-c="${c.id}" data-c-acao="principal" title="Tornar contato principal">★</button>` : ''}<button class="btn peq" type="button" data-c="${c.id}" data-c-acao="editar">Editar</button></div></div></div>`;
 }
@@ -784,7 +785,7 @@ async function paginaEmpresa(ctx, el, id) {
   const comNotas = 'endereco' in e;                                                 // campos do script 32 já existem
   el.innerHTML = `
     <div class="cab"><div><a class="peq" href="#/vendas/clientes">← Clientes</a><h1>${esc(e.nome)}</h1><p class="sub">${seloSituacao(situacaoDe(e, d))} ${ops.filter(aberta).length} oportunidade(s) em aberto · ${ops.filter((o) => o.etapa === 'fechado').length} fechada(s)</p></div>
-      <div class="acoes"><a class="btn pri" href="#/vendas/empresa/${id}/historico" title="Notas fiscais, pagamentos, conversas, propostas, encontros e sessões, do mais novo para o mais antigo">📜 Histórico completo</a>${botaoBuscarRh(e, 'btn', '🔎 Buscar RH no LinkedIn')}<a class="btn" href="#/clientes/${id}" title="Formulário completo do cliente (pode mandar o link para o cliente preencher)">📋 Cadastro completo</a><button class="btn" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
+      <div class="acoes"><a class="btn pri" href="#/vendas/empresa/${id}/historico" title="Notas fiscais, pagamentos, conversas, propostas, encontros e sessões, do mais novo para o mais antigo">📜 Histórico completo</a>${botaoBuscarRh(e, 'btn')}<a class="btn" href="#/clientes/${id}" title="Formulário completo do cliente (pode mandar o link para o cliente preencher)">📋 Cadastro completo</a><button class="btn" type="button" id="nova-op">+ Nova oportunidade</button></div></div>
     <div class="grade g2" style="align-items:start">
       <div class="grade" style="gap:14px">
         <div class="cartao"><h3>Dados da empresa</h3><form id="f-emp" class="grade mt" style="gap:10px" novalidate>
